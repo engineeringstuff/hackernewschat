@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+environment="${1:-staging}"
+
+case "$environment" in
+  staging | production) ;;
+  *)
+    echo "usage: $0 staging|production" >&2
+    exit 2
+    ;;
+esac
+
+: "${BASE_URL:?Set BASE_URL to the deployed Worker origin}"
+
+node scripts/check-resources.mjs "$environment"
+
+BASE_URL="$BASE_URL" \
+EXPECTED_ENVIRONMENT="$environment" \
+WAITLIST_SMOKE_EMAIL="${WAITLIST_SMOKE_EMAIL:-}" \
+bash scripts/smoke.sh
+
+BASE_URL="$BASE_URL" \
+REQUESTS="${REQUESTS:-200}" \
+CONCURRENCY="${CONCURRENCY:-20}" \
+npm run load-test
+
+cat <<'EOF'
+
+Verification requests completed.
+Next: collect Workers Logs/Analytics Engine CPU and request metrics for this window,
+then run the D1 Time Travel restore drill against staging.
+EOF

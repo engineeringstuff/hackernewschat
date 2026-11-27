@@ -1,0 +1,16 @@
+{
+  "hits": [
+    {
+      "objectID": "1",
+      "parent_id": 1,
+      "story_id": 1,
+      "author": "pg",
+      "created_at_i": 1700000000,
+      "story_title": "Example"
+    }
+  ],
+  "nbHits": 1,
+  "page": 0,
+  "nbPages": 1,
+  "hitsPerPage": 1000
+}

@@ -1,0 +1,93 @@
+import { expect, test } from "@playwright/test";
+
+test("service worker can display a notification", async ({ context, page }) => {
+  const baseURL = String(test.info().project.use.baseURL);
+  await context.grantPermissions(["notifications"], {
+    origin: new URL(baseURL).origin
+  });
+  await page.goto("/");
+
+  const permission = await page.evaluate(() => Notification.permission);
+  expect(permission).toBe("granted");
+
+  const count = await page.evaluate(async () => {
+    const registration = await navigator.serviceWorker.ready;
+    await registration.showNotification("hackernewschat test", { body: "test" });
+    return (await registration.getNotifications()).length;
+  });
+
+  expect(count).toBeGreaterThan(0);
+});
+
+test("delivers a real push payload through the service worker", async ({ context, page }) => {
+  const origin = new URL(String(test.info().project.use.baseURL)).origin;
+  await context.grantPermissions(["notifications"], { origin });
+
+  const cdp = await context.newCDPSession(page);
+  const registrations: Array<{
+    registrationId: string;
+    scopeURL: string;
+    isDeleted: boolean;
+  }> = [];
+
+  cdp.on("ServiceWorker.workerRegistrationUpdated", (event) => {
+    registrations.push(...event.registrations);
+  });
+
+  await cdp.send("ServiceWorker.enable");
+  await page.goto("/");
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+  });
+  await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
+  expect(await page.evaluate(() => Notification.permission)).toBe("granted");
+
+  await expect
+    .poll(
+      () =>
+        registrations.find(
+          (registration) => !registration.isDeleted && registration.scopeURL.startsWith(origin)
+        )?.registrationId
+    )
+    .toBeTruthy();
+
+  const registration = registrations.find(
+    (entry) => !entry.isDeleted && entry.scopeURL.startsWith(origin)
+  );
+  if (!registration) {
+    throw new Error("service worker registration was not reported");
+  }
+
+  await cdp.send("ServiceWorker.deliverPushMessage", {
+    origin,
+    registrationId: registration.registrationId,
+    data: JSON.stringify({
+      title: "Push title",
+      body: "Push body",
+      tag: "s1",
+      url: "/item?id=1&ref=push&sub=abc&sig=def&exp=123#comment-1"
+    })
+  });
+
+  const readNotifications = () =>
+    page.evaluate(async () => {
+      const registration = await navigator.serviceWorker.ready;
+      return (await registration.getNotifications()).map((notification) => ({
+        title: notification.title,
+        body: notification.body,
+        tag: notification.tag,
+        data: notification.data
+      }));
+    });
+
+  await expect.poll(readNotifications, { timeout: 15_000 }).toEqual([
+    {
+      title: "Push title",
+      body: "Push body",
+      tag: "s1",
+      data: {
+        url: "/item?id=1#comment-1"
+      }
+    }
+  ]);
+});

@@ -1,0 +1,78 @@
+import { describe, expect, it } from "vitest";
+import {
+  cleanNotificationTarget,
+  isCacheable,
+  isNavigationRequest,
+  isPublicRequest,
+  normalisePathname,
+  readPushPayload
+} from "../public/sw-policy.js";
+
+describe("service worker cache policy", () => {
+  it("decodes pathnames before checking privacy", () => {
+    expect(normalisePathname("/%6Eotifications")).toBe("/notifications");
+    expect(isPublicRequest("/%6Eotifications")).toBe(false);
+    expect(isPublicRequest("/%61pi/health")).toBe(false);
+    expect(isPublicRequest("/%61pi/story/1/meta")).toBe(true);
+  });
+
+  it("allows only explicit public paths", () => {
+    expect(isPublicRequest("/")).toBe(true);
+    expect(isPublicRequest("/news")).toBe(true);
+    expect(isPublicRequest("/waitlist")).toBe(true);
+    expect(isPublicRequest("/item")).toBe(true);
+    expect(isPublicRequest("/notifications")).toBe(false);
+    expect(isPublicRequest("/api/unread")).toBe(false);
+    expect(isPublicRequest("/api/story/1/comments")).toBe(true);
+  });
+
+  it("refuses to cache private or no-store responses", () => {
+    expect(isCacheable(new Response("ok", { headers: { "cache-control": "no-store" } }))).toBe(
+      false
+    );
+    expect(isCacheable(new Response("ok", { headers: { "cache-control": "private" } }))).toBe(
+      false
+    );
+    expect(isCacheable(new Response("ok", { headers: { "set-cookie": "a=b" } }))).toBe(false);
+    expect(
+      isCacheable(new Response("ok", { headers: { "cache-control": "public, max-age=30" } }))
+    ).toBe(true);
+  });
+
+  it("only serves the offline page for navigations", () => {
+    expect(isNavigationRequest({ mode: "navigate", destination: "document" })).toBe(true);
+    expect(isNavigationRequest({ mode: "cors", destination: "" })).toBe(false);
+    expect(isNavigationRequest({ mode: "same-origin", destination: "script" })).toBe(false);
+  });
+
+  it("keeps notification click targets same-origin and strips signed parameters", () => {
+    const origin = "https://example.com";
+    expect(
+      cleanNotificationTarget(
+        "https://example.com/item?id=1&ref=push&sub=2&sig=abc&exp=3#comment-1",
+        origin
+      )
+    ).toBe("/item?id=1#comment-1");
+    expect(cleanNotificationTarget("https://evil.example/item?id=1", origin)).toBe(
+      "/notifications"
+    );
+    expect(cleanNotificationTarget("javascript:alert(1)", origin)).toBe("/notifications");
+    expect(cleanNotificationTarget("/notifications?ref=push&sub=2", origin)).toBe("/notifications");
+  });
+
+  it("parses push payloads defensively", () => {
+    expect(readPushPayload({ data: { json: () => ({ title: "Reply" }) } })).toEqual({
+      title: "Reply"
+    });
+    expect(readPushPayload({})).toEqual({});
+    expect(
+      readPushPayload({
+        data: {
+          json: () => {
+            throw new Error("bad payload");
+          }
+        }
+      })
+    ).toEqual({});
+  });
+});

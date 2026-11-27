@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+npm audit --audit-level=high
+npm run typecheck
+npm run typecheck:e2e
+npm run version:check
+npm run headers:check
+npm run wrangler:check
+npm run paths:check
+npm run lint
+npm run format:check
+npm run db:migrate:local
+npm test
+npm run dry-run
+npm run dry-run:staging
+npm run dry-run:production
+npm run test:e2e

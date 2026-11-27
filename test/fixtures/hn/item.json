@@ -1,0 +1,9 @@
+{
+  "id": 42,
+  "type": "story",
+  "title": "Example",
+  "by": "pg",
+  "score": 10,
+  "descendants": 2,
+  "time": 1700000000
+}

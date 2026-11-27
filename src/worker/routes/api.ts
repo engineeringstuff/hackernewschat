@@ -1,0 +1,126 @@
+import { Hono } from "hono";
+import { RATE_LIMITS, TTL } from "../../shared/config";
+import type { AppEnv } from "../../shared/env";
+import { fetchItem } from "../../shared/hn";
+import { parsePositiveInt } from "../../shared/ids";
+import { MAX_LIST_ITEMS } from "../../shared/lists";
+import { RENDER_VERSION, SANITIZER_VERSION } from "../../shared/version";
+import { normaliseEmail } from "../../shared/waitlist";
+import { cacheKey, cachedJson } from "../cache";
+import { DEV_ITEM_ID, devStory, devTree } from "../dev-fixtures";
+import { refreshListSnapshots } from "../lists";
+import { saveWaitlistEmail } from "../waitlist";
+import { csrfGuard } from "../middleware";
+import { rateLimit } from "../rate-limit";
+
+export const api = new Hono<AppEnv>();
+
+api.get("/health", (c) => {
+  c.header("Cache-Control", "no-store");
+  return c.json({
+    ok: true,
+    environment: c.env.ENVIRONMENT,
+    renderVersion: RENDER_VERSION,
+    sanitizerVersion: SANITIZER_VERSION,
+    now: Date.now()
+  });
+});
+
+api.get(
+  "/story/:id/meta",
+  rateLimit("meta", RATE_LIMITS.meta.limit, RATE_LIMITS.meta.windowMs),
+  async (c) => {
+    const id = parsePositiveInt(c.req.param("id"));
+    if (id === null) {
+      return c.json({ error: "invalid_id" }, 400);
+    }
+
+    const meta = await cachedJson(cacheKey("meta", id), TTL.meta, async () => {
+      const item = await fetchItem(c.env, id);
+
+      if (!item) {
+        return {
+          id,
+          missing: true,
+          title: null,
+          type: null,
+          descendants: 0
+        };
+      }
+
+      return {
+        id,
+        missing: false,
+        title: item.title ?? null,
+        type: item.type ?? null,
+        descendants: item.descendants ?? 0
+      };
+    });
+
+    c.header("Cache-Control", `public, max-age=${TTL.meta}`);
+    return c.json(meta);
+  }
+);
+
+api.get(
+  "/story/:id/comments",
+  rateLimit("comments", RATE_LIMITS.comments.limit, RATE_LIMITS.comments.windowMs),
+  (c) => {
+    c.header("X-Robots-Tag", "noindex, nofollow");
+    return c.json({ error: "not_implemented" }, 501);
+  }
+);
+
+api.post(
+  "/waitlist",
+  rateLimit("waitlist", RATE_LIMITS.waitlist.limit, RATE_LIMITS.waitlist.windowMs),
+  csrfGuard,
+  async (c) => {
+    const body = await c.req.json<{ email?: unknown }>().catch(() => null);
+    const email = normaliseEmail(body?.email);
+
+    if (!email) {
+      return c.json({ error: "invalid_email" }, 400);
+    }
+
+    await saveWaitlistEmail(c.env, email);
+    return c.json({ ok: true });
+  }
+);
+
+api.post("/dev/refresh-lists", async (c) => {
+  if (c.env.ENVIRONMENT !== "development") {
+    return c.json({ error: "not_found" }, 404);
+  }
+
+  const requested = parsePositiveInt(c.req.query("limit"));
+  const limit = Math.min(requested ?? 60, MAX_LIST_ITEMS);
+  const counts = await refreshListSnapshots(c.env, limit);
+
+  return c.json({ ok: true, counts });
+});
+
+api.post("/dev/seed-item", async (c) => {
+  if (c.env.ENVIRONMENT !== "development") {
+    return c.json({ error: "not_found" }, 404);
+  }
+
+  const headers = {
+    "content-type": "application/json",
+    "cache-control": "public, max-age=86400",
+    "x-cached-at": String(Date.now())
+  };
+
+  await caches.default.put(
+    cacheKey("tree", DEV_ITEM_ID),
+    new Response(JSON.stringify(devTree), { headers })
+  );
+  await caches.default.put(
+    cacheKey("item-story", DEV_ITEM_ID),
+    new Response(JSON.stringify(devStory), { headers })
+  );
+
+  return c.json({ ok: true, id: DEV_ITEM_ID });
+});
+
+api.post("/abuse", csrfGuard, (c) => c.json({ error: "not_implemented" }, 501));

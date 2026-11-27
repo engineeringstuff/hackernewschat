@@ -1,0 +1,326 @@
+import { html } from "hono/html";
+import { HN_ORIGIN } from "../shared/config";
+import { documentShell } from "./render";
+
+const CONTACT_EMAIL = "hello@hackernewschat.com";
+const SECURITY_EMAIL = "security@hackernewschat.com";
+const ABUSE_EMAIL = "abuse@hackernewschat.com";
+const DMCA_EMAIL = "dmca@hackernewschat.com";
+const LEGAL_UPDATED = "27 November 2026";
+
+function legalPage(title: string, description: string, body: string, path: string): string {
+  return documentShell({
+    title: `${title} | hackernewschat`,
+    description,
+    body,
+    currentPath: path,
+    canonicalPath: path
+  });
+}
+
+export function renderPrivacyPage(path = "/privacy"): string {
+  const body = html`<article class="legal-page">
+    <h1>Privacy policy</h1>
+    <p class="muted">Last updated ${LEGAL_UPDATED}</p>
+    <p>
+      hackernewschat is an unofficial, read-only Hacker News reader operated by
+      <strong>Zazu Technologies Ltd.</strong> (“we”, “us”). This policy explains what we collect,
+      why, and how to exercise your rights. Contact us at
+      <a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a>.
+    </p>
+
+    <h2>What we collect</h2>
+    <ul>
+      <li>
+        <strong>Waitlist email.</strong> If you join the beta, we store the email address and signup
+        time in Cloudflare KV. We use it only to contact you about the beta. We do not sell it.
+      </li>
+      <li>
+        <strong>Technical logs.</strong> Our host may record IP address, browser/user-agent,
+        requested path, referrer, timestamps, and request IDs for security, debugging, and abuse
+        prevention. We retain operational logs for up to 30 days unless a longer period is required
+        for a security or legal matter.
+      </li>
+      <li>
+        <strong>Local preferences.</strong> Your light/dark theme choice is stored in your browser's
+        local storage. It is not sent to us.
+      </li>
+      <li>
+        <strong>Cookies.</strong> The prototype does not use analytics or advertising cookies. When
+        claim and notification features launch, we may set strictly necessary
+        <code>__Host-claim</code> and <code>__Host-csrf</code> cookies. Push subscriptions are
+        created only if you opt in and include a push endpoint, encryption keys, and a device
+        identifier.
+      </li>
+    </ul>
+
+    <h2>Why we use it</h2>
+    <ul>
+      <li>To operate, secure, debug, and protect the service (legitimate interests).</li>
+      <li>To send beta updates after you join the waitlist (consent, which you can withdraw).</li>
+      <li>To deliver push notifications after you opt in (consent).</li>
+      <li>To comply with legal obligations and respond to valid takedown or abuse reports.</li>
+    </ul>
+
+    <h2>Sharing and subprocessors</h2>
+    <p>
+      We use Cloudflare for hosting, storage, and operational logs; Hacker News/Firebase and Algolia
+      for public content retrieval; and our email provider for messages you send us. We do not sell
+      personal information or share it for cross-context behavioural advertising. These providers
+      may process data in other countries under their safeguards and data-processing terms.
+    </p>
+
+    <h2>Retention</h2>
+    <ul>
+      <li>
+        Waitlist email: until the beta opens plus 12 months, or until you ask us to delete it.
+      </li>
+      <li>Operational logs: up to 30 days, except where needed for security or legal matters.</li>
+      <li>Push subscription: while you remain subscribed; deleted on unsubscribe.</li>
+      <li>
+        Claim and notification data: described here when those features launch; retained only as
+        long as needed for the service and the published retention rules.
+      </li>
+    </ul>
+
+    <h2>Your rights</h2>
+    <p>
+      Depending on where you live, you may have rights to access, correct, delete, restrict, or
+      object to processing, receive a portable copy, or withdraw consent. Email
+      <a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a> and we will respond within the period
+      required by applicable law. UK residents can complain to the Information Commissioner's Office
+      (<a href="https://ico.org.uk" rel="noreferrer">ico.org.uk</a>); EU residents can contact their
+      local supervisory authority. We do not sell or share personal information as those terms are
+      used by the CCPA.
+    </p>
+
+    <h2>Security</h2>
+    <p>
+      We use HTTPS, access controls, minimal collection, and Cloudflare's infrastructure. No
+      internet service is completely secure; please do not send sensitive information through the
+      waitlist or abuse forms.
+    </p>
+
+    <h2>Children</h2>
+    <p>
+      The service is not directed to children under 13, and we do not knowingly collect their
+      personal information. Contact us if you believe a child has provided information.
+    </p>
+
+    <h2>Changes and contact</h2>
+    <p>
+      We may update this policy as the service changes. The date above will change when we do.
+      Privacy questions: <a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a>.
+    </p>
+  </article>`.toString();
+
+  return legalPage(
+    "Privacy policy",
+    "Privacy policy for hackernewschat, an unofficial Hacker News reader.",
+    body,
+    path
+  );
+}
+
+export function renderTermsPage(path = "/terms"): string {
+  const body = html`<article class="legal-page">
+    <h1>Terms of use</h1>
+    <p class="muted">Last updated ${LEGAL_UPDATED}</p>
+    <p>
+      These terms govern your use of hackernewschat, an unofficial read-only Hacker News reader
+      operated by <strong>Zazu Technologies Ltd.</strong> By using the service, you agree to them.
+      If you do not agree, do not use the service.
+    </p>
+
+    <h2>Unofficial service</h2>
+    <p>
+      We are not affiliated with, endorsed by, or sponsored by Y Combinator or Hacker News. “Hacker
+      News” and the Y Combinator name and logo are trademarks of their respective owners. We do not
+      use their logos and claim no rights in them.
+    </p>
+
+    <h2>Read-only service</h2>
+    <p>
+      The service displays public Hacker News stories and comments and links to Hacker News for
+      posting, voting, replying, and account actions. It does not provide HN accounts and is not a
+      substitute for the Hacker News site.
+    </p>
+
+    <h2>Content</h2>
+    <p>
+      Story titles, links, comments, usernames, and other material belong to their original authors
+      and/or Hacker News/YC. We do not claim ownership. Content is provided for personal,
+      informational use. You may not scrape, bulk-copy, resell, or use the service to build a
+      competing archive. If you believe content mirrored here infringes your rights, see the
+      <a href="/dmca">DMCA page</a>.
+    </p>
+
+    <h2>Acceptable use</h2>
+    <ul>
+      <li>Do not break the law, infringe rights, harass people, or attempt to identify others.</li>
+      <li>Do not bypass rate limits, probe for vulnerabilities, or disrupt the service.</li>
+      <li>Do not use the service for spam, bulk marketing, or automated scraping.</li>
+      <li>Do not misrepresent an affiliation with Hacker News, Y Combinator, or us.</li>
+    </ul>
+
+    <h2>Waitlist</h2>
+    <p>
+      If you join the beta, you consent to receiving beta-related email. You can withdraw at any
+      time by contacting <a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a>.
+    </p>
+
+    <h2>Third-party links</h2>
+    <p>
+      Links to Hacker News and external articles are provided for convenience. We do not control
+      those sites and are not responsible for their content, availability, or terms.
+    </p>
+
+    <h2>Availability and disclaimer</h2>
+    <p>
+      The service is provided “as is” and “as available”, without warranties of any kind to the
+      maximum extent permitted by law. We may change, suspend, or discontinue it at any time. We do
+      not guarantee completeness, freshness, or uninterrupted access; upstream data may lag or be
+      unavailable.
+    </p>
+
+    <h2>Limitation of liability</h2>
+    <p>
+      To the maximum extent permitted by law, Zazu Technologies Ltd. is not liable for indirect,
+      incidental, special, consequential, or punitive damages, or for lost data, profits, or
+      opportunities arising from your use of the service. Nothing in these terms excludes liability
+      that cannot lawfully be excluded.
+    </p>
+
+    <h2>Indemnity</h2>
+    <p>
+      You agree to indemnify Zazu Technologies Ltd. against claims and costs arising from your
+      misuse of the service or breach of these terms, to the extent permitted by law.
+    </p>
+
+    <h2>Intellectual property and takedowns</h2>
+    <p>
+      We respond to valid copyright and abuse reports. See the <a href="/dmca">DMCA page</a> and the
+      <a href="/security">security page</a> for contacts. We may remove or disable access to
+      material and may suspend access to the service.
+    </p>
+
+    <h2>Privacy</h2>
+    <p>
+      Our <a href="/privacy">privacy policy</a> explains how we handle waitlist and operational
+      data.
+    </p>
+
+    <h2>Changes and governing law</h2>
+    <p>
+      We may update these terms; the date above will change. These terms are governed by the laws of
+      England and Wales, and the courts of England and Wales have exclusive jurisdiction, unless
+      mandatory consumer law says otherwise. Questions:
+      <a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a>.
+    </p>
+  </article>`.toString();
+
+  return legalPage(
+    "Terms of use",
+    "Terms of use for hackernewschat, an unofficial Hacker News reader.",
+    body,
+    path
+  );
+}
+
+export function renderSecurityPage(path = "/security"): string {
+  const body = html`<article class="legal-page">
+    <h1>Security</h1>
+    <p class="muted">Last updated ${LEGAL_UPDATED}</p>
+    <p>
+      Please report suspected vulnerabilities to
+      <a href="mailto:${SECURITY_EMAIL}">${SECURITY_EMAIL}</a>. Include a description, reproduction
+      steps, affected URL, and any relevant logs. Do not include other people's personal data.
+    </p>
+
+    <h2>Good-faith research</h2>
+    <p>
+      We welcome good-faith, non-destructive research on
+      <strong>hnchat.mirrexa.ai</strong> and its APIs. Please do not access, modify, or exfiltrate
+      data you do not own; do not test against other users; do not disrupt the service; and do not
+      publicly disclose a vulnerability before we have had a reasonable chance to fix it. We do not
+      currently operate a paid bug bounty.
+    </p>
+
+    <h2>Abuse and takedowns</h2>
+    <p>
+      Abuse reports: <a href="mailto:${ABUSE_EMAIL}">${ABUSE_EMAIL}</a>. Copyright notices: see the
+      <a href="/dmca">DMCA page</a>. Hacker News content originates on
+      <a href="${HN_ORIGIN}" rel="noreferrer">news.ycombinator.com</a>; reports about the original
+      content should also go to Hacker News/YC.
+    </p>
+
+    <h2>Out of scope</h2>
+    <p>
+      Hacker News, Y Combinator, Firebase, Algolia, and Cloudflare infrastructure are outside our
+      control. Report issues in those services to their operators.
+    </p>
+  </article>`.toString();
+
+  return legalPage(
+    "Security",
+    "Security contact and vulnerability disclosure policy for hackernewschat.",
+    body,
+    path
+  );
+}
+
+export function renderDmcaPage(path = "/dmca"): string {
+  const body = html`<article class="legal-page">
+    <h1>DMCA and copyright</h1>
+    <p class="muted">Last updated ${LEGAL_UPDATED}</p>
+    <p>
+      hackernewschat mirrors public Hacker News content. If you believe material available through
+      this service infringes your copyright, send a notice to our designated agent:
+    </p>
+    <p class="address-block">
+      <strong>DMCA Designated Agent</strong><br />
+      Zazu Technologies Ltd.<br />
+      Attn: DMCA Agent<br />
+      Email: <a href="mailto:${DMCA_EMAIL}">${DMCA_EMAIL}</a><br />
+      Postal address and telephone: available on request by email.
+    </p>
+
+    <h2>What to include</h2>
+    <p>Under 17 U.S.C. § 512(c)(3), a notice should include:</p>
+    <ol>
+      <li>Your physical or electronic signature.</li>
+      <li>Identification of the copyrighted work claimed to be infringed.</li>
+      <li>The URL or other information reasonably sufficient to locate the material.</li>
+      <li>Your address, telephone number, and email address.</li>
+      <li>
+        A statement that you have a good-faith belief the use is not authorised by the owner, its
+        agent, or the law.
+      </li>
+      <li>
+        A statement that the information is accurate and, under penalty of perjury, that you are
+        authorised to act for the copyright owner.
+      </li>
+    </ol>
+
+    <h2>What happens next</h2>
+    <p>
+      We may remove or disable access to the identified material, notify the source where
+      appropriate, and maintain a repeat-infringer policy. If you believe material was removed by
+      mistake, you may send a counter-notice with the information required by 17 U.S.C. § 512(g).
+    </p>
+
+    <h2>Hacker News content</h2>
+    <p>
+      Many items originate on Hacker News. You may also contact Hacker News/YC through
+      <a href="${HN_ORIGIN}" rel="noreferrer">news.ycombinator.com</a>. We are not affiliated with Y
+      Combinator or Hacker News.
+    </p>
+  </article>`.toString();
+
+  return legalPage(
+    "DMCA and copyright",
+    "Copyright and DMCA contact information for hackernewschat.",
+    body,
+    path
+  );
+}

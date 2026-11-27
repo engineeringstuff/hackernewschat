@@ -1,0 +1,124 @@
+import { SELF } from "cloudflare:test";
+import { describe, expect, it } from "vitest";
+
+describe("worker", () => {
+  it("serves the health endpoint", async () => {
+    const response = await SELF.fetch("https://example.com/api/health");
+    expect(response.status).toBe(200);
+
+    const body = (await response.json()) as {
+      ok: boolean;
+      environment: string;
+      renderVersion: string;
+    };
+
+    expect(body.ok).toBe(true);
+    expect(body.environment).toBe("development");
+    expect(body.renderVersion).toBe("v2");
+  });
+
+  it("redirects reply requests to Hacker News", async () => {
+    const response = await SELF.fetch("https://example.com/reply?id=123", {
+      redirect: "manual"
+    });
+
+    expect(response.status).toBe(302);
+    expect(response.headers.get("location")).toBe("https://news.ycombinator.com/reply?id=123");
+  });
+
+  it("returns JSON 404s for unknown API routes", async () => {
+    const response = await SELF.fetch("https://example.com/api/missing");
+    expect(response.status).toBe(404);
+    await expect(response.json()).resolves.toEqual({ error: "not_found" });
+  });
+
+  it("sets baseline security headers", async () => {
+    const response = await SELF.fetch("https://example.com/");
+
+    expect(response.headers.get("content-security-policy")).toContain("default-src 'self'");
+    expect(response.headers.get("referrer-policy")).toBe("no-referrer");
+    expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+  });
+
+  it("marks item pages noindex", async () => {
+    const response = await SELF.fetch("https://example.com/item");
+    expect(response.status).toBe(404);
+    expect(response.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+  });
+
+  it("bounds list pages before opening a cache entry", async () => {
+    const outOfRange = await SELF.fetch("https://example.com/news?p=18");
+    expect(outOfRange.status).toBe(404);
+
+    const hugePage = await SELF.fetch("https://example.com/news?p=9007199254740991");
+    expect(hugePage.status).toBe(404);
+  });
+
+  it("does not cache the unavailable list page", async () => {
+    const response = await SELF.fetch("https://example.com/newest?p=2");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+  });
+
+  it("marks the comments API noindex", async () => {
+    const response = await SELF.fetch("https://example.com/api/story/1/comments");
+    expect(response.status).toBe(501);
+    expect(response.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+  });
+
+  it("rejects write requests without a matching Origin", async () => {
+    const response = await SELF.fetch("https://example.com/api/claim", {
+      method: "POST",
+      body: JSON.stringify({ username: "pg" })
+    });
+
+    expect(response.status).toBe(403);
+    await expect(response.json()).resolves.toEqual({ error: "csrf_origin_mismatch" });
+  });
+
+  it("serves the privacy, terms, security, and DMCA pages", async () => {
+    const expected = {
+      "/privacy": "Privacy policy",
+      "/terms": "Terms of use",
+      "/security": "security@hackernewschat.com",
+      "/dmca": "DMCA Designated Agent"
+    };
+
+    for (const [path, marker] of Object.entries(expected)) {
+      const response = await SELF.fetch(`https://example.com${path}`);
+      expect(response.status).toBe(200);
+      const html = await response.text();
+      expect(html).toContain(marker);
+    }
+  });
+
+  it("rate limits the comments API per IP", async () => {
+    const ip = "203.0.113.250";
+    let last: Response | null = null;
+
+    for (let index = 0; index < 31; index += 1) {
+      last = await SELF.fetch("https://example.com/api/story/1/comments", {
+        headers: {
+          "cf-connecting-ip": ip
+        }
+      });
+    }
+
+    expect(last?.status).toBe(429);
+    expect(last?.headers.get("retry-after")).toBeTruthy();
+    expect(last?.headers.get("x-ratelimit-remaining")).toBe("0");
+  });
+
+  it("accepts write stubs with a matching Origin", async () => {
+    const response = await SELF.fetch("https://example.com/api/claim", {
+      method: "POST",
+      headers: {
+        origin: "https://example.com",
+        "content-type": "application/json"
+      },
+      body: JSON.stringify({ username: "pg" })
+    });
+
+    expect(response.status).toBe(501);
+  });
+});

@@ -1,0 +1,5 @@
+Contact: mailto:security@hackernewschat.com
+Expires: 2027-11-27T00:00:00.000Z
+Preferred-Languages: en
+Canonical: https://hnchat.mirrexa.ai/.well-known/security.txt
+Policy: https://hnchat.mirrexa.ai/security

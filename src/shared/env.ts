@@ -1,0 +1,34 @@
+import type { PushMessage } from "./queue";
+
+export interface Env {
+  DB: D1Database;
+  LISTS: R2Bucket;
+  WAITLIST: KVNamespace;
+  PUSH_QUEUE: Queue<PushMessage>;
+  TICKER: DurableObjectNamespace;
+  ASSETS: Fetcher;
+  ENVIRONMENT: string;
+  ALGOLIA_BASE_URL: string;
+  FIREBASE_BASE_URL: string;
+  PAIRING_HMAC_SECRET?: string;
+  TOKEN_HMAC_SECRET?: string;
+  CLICK_HMAC_SECRET?: string;
+  TURNSTILE_SECRET_KEY?: string;
+  VAPID_PUBLIC_KEY?: string;
+  VAPID_PRIVATE_KEY?: string;
+  VAPID_SUBJECT?: string;
+  ITEM_RATE_LIMITER?: RateLimit;
+  COMMENTS_RATE_LIMITER?: RateLimit;
+  META_RATE_LIMITER?: RateLimit;
+  WAITLIST_RATE_LIMITER?: RateLimit;
+}
+
+export interface Variables {
+  cspNonce: string;
+  requestId: string;
+}
+
+export type AppEnv = {
+  Bindings: Env;
+  Variables: Variables;
+};

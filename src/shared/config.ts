@@ -1,0 +1,33 @@
+export const HN_ORIGIN = "https://news.ycombinator.com";
+
+export const TTL = {
+  listHtml: 60,
+  itemHtml: 60,
+  meta: 60,
+  tree: 60,
+  stale: 86_400
+} as const;
+
+export const MAX_TREE_BYTES = 4 * 1024 * 1024;
+export const MAX_RENDER_NODES = 2_000;
+export const MAX_JSON_BODY_BYTES = 64 * 1024;
+
+export const HN_FETCH_TIMEOUT_MS = 10_000;
+export const HN_FETCH_RETRIES = 2;
+export const HN_RETRY_BACKOFF_MS = 250;
+
+export const LIST_FETCH_CONCURRENCY = 10;
+export const LIST_REFRESH_DEADLINE_MS = 45_000;
+export const LIST_SNAPSHOT_LEASE_SECONDS = 120;
+export const LIST_REFRESH_INTERVALS = {
+  topstories: 55,
+  newest: 300
+} as const;
+export const WAITLIST_KEY_PREFIX = "waitlist:";
+
+export const RATE_LIMITS = {
+  item: { limit: 60, windowMs: 60_000 },
+  comments: { limit: 30, windowMs: 60_000 },
+  meta: { limit: 120, windowMs: 60_000 },
+  waitlist: { limit: 10, windowMs: 60_000 }
+} as const;

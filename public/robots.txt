@@ -1,0 +1,6 @@
+User-agent: *
+Disallow: /api/
+Disallow: /notifications
+Disallow: /user
+Disallow: /threads
+Allow: /

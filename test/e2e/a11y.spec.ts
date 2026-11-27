@@ -1,0 +1,63 @@
+import AxeBuilder from "@axe-core/playwright";
+import type { Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
+
+const TAGS = ["wcag2a", "wcag2aa"];
+
+async function expectNoViolations(page: Page): Promise<void> {
+  const results = await new AxeBuilder({ page }).withTags(TAGS).analyze();
+  expect(results.violations).toEqual([]);
+}
+
+test("home page has no WCAG A/AA violations", async ({ page }) => {
+  await page.goto("/");
+  await expectNoViolations(page);
+});
+
+test("waitlist page has no WCAG A/AA violations", async ({ page }) => {
+  await page.goto("/waitlist");
+  await expectNoViolations(page);
+});
+
+test("hovered links and keyboard focus remain accessible", async ({ page }) => {
+  await page.goto("/");
+
+  await page.locator("main a").first().hover();
+  const results = await new AxeBuilder({ page }).withTags(TAGS).analyze();
+  expect(results.violations).toEqual([]);
+
+  await page.keyboard.press("Tab");
+  const outline = await page.evaluate(() => {
+    const active = document.activeElement;
+    if (!active) {
+      return null;
+    }
+    const style = getComputedStyle(active);
+    return { width: style.outlineWidth, style: style.outlineStyle };
+  });
+
+  expect(outline?.width).not.toBe("0px");
+  expect(outline?.style).not.toBe("none");
+});
+
+test("item page has no WCAG A/AA violations", async ({ page, request }) => {
+  await request.post("/api/dev/seed-item");
+  await page.goto("/item?id=4242");
+  await expectNoViolations(page);
+});
+
+test("offline page has no WCAG A/AA violations", async ({ page }) => {
+  await page.goto("/offline");
+  await expectNoViolations(page);
+});
+
+test("dark mode home has no WCAG A/AA violations", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.goto("/");
+  await expectNoViolations(page);
+});
+
+test("privacy page has no WCAG A/AA violations", async ({ page }) => {
+  await page.goto("/privacy");
+  await expectNoViolations(page);
+});

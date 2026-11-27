@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+source "$(dirname "$0")/account.sh"
+require_cloudflare_account
+
+environment="${1:-}"
+
+case "$environment" in
+  staging | production) ;;
+  *)
+    echo "usage: $0 staging|production" >&2
+    exit 2
+    ;;
+esac
+
+config="wrangler.${environment}.toml"
+database="hackernewschat-${environment}"
+source "$(dirname "$0")/lock.sh"
+acquire_deploy_lock
+
+node scripts/check-resources.mjs "$environment"
+
+read -r -p "Deploy to ${environment}? [y/N] " answer
+if [[ ! "$answer" =~ ^[Yy]$ ]]; then
+  exit 1
+fi
+
+npx wrangler d1 migrations apply "$database" --remote --config "$config"
+npx wrangler deploy --config "$config"
+
+if [[ -n "${BASE_URL:-}" ]]; then
+  EXPECTED_ENVIRONMENT="$environment" BASE_URL="$BASE_URL" bash scripts/smoke.sh
+else
+  echo "Set BASE_URL to run the post-deploy smoke test."
+fi

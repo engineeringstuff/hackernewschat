@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="hackernewschat">
+  <rect width="64" height="64" rx="12" fill="#ff6600"/>
+  <path d="M14 18h7l6 12 6-12h7L30 39v9h-6v-9z" fill="#ffffff"/>
+  <circle cx="46" cy="44" r="4" fill="#ffffff"/>
+</svg>

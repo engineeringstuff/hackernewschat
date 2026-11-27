@@ -1,0 +1,56 @@
+name = "hackernewschat"
+main = "src/worker/index.ts"
+compatibility_date = "2026-11-25"
+compatibility_flags = ["nodejs_compat"]
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+
+[observability]
+enabled = true
+
+[vars]
+ENVIRONMENT = "development"
+ALGOLIA_BASE_URL = "https://hn.algolia.com/api/v1"
+FIREBASE_BASE_URL = "https://hacker-news.firebaseio.com/v0"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "hackernewschat"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
+[[r2_buckets]]
+binding = "LISTS"
+bucket_name = "hackernewschat-lists"
+
+[[kv_namespaces]]
+binding = "WAITLIST"
+id = "00000000000000000000000000000000"
+
+[[queues.producers]]
+binding = "PUSH_QUEUE"
+queue = "hackernewschat-push"
+
+[[queues.consumers]]
+queue = "hackernewschat-push"
+max_batch_size = 25
+max_batch_timeout = 5
+max_retries = 5
+dead_letter_queue = "hackernewschat-push-dlq"
+
+[[durable_objects.bindings]]
+name = "TICKER"
+class_name = "Ticker"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Ticker"]
+
+[limits]
+subrequests = 10000
+cpu_ms = 30000
+
+[triggers]
+crons = ["* * * * *"]
