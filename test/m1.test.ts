@@ -585,11 +585,20 @@ describe("M1 claims and inbox", () => {
     )
       .bind(Math.floor(Date.now() / 1000))
       .run();
-    await env.DB.prepare(
-      "INSERT INTO push_subs (username, device_id, endpoint, p256dh, auth) VALUES ('alice', 'device', 'https://fcm.googleapis.com/wp/export', ?, ?)"
+    const pushRow = await env.DB.prepare(
+      "INSERT INTO push_subs (username, device_id, endpoint, p256dh, auth) VALUES ('alice', 'device', 'https://fcm.googleapis.com/wp/export', ?, ?) RETURNING id"
     )
       .bind(TEST_P256DH, TEST_AUTH)
-      .run();
+      .run<{ id: number }>();
+    const pushId = pushRow.results?.[0]?.id as number;
+    await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO push_dlq (subscription_id, username, notification_id, comment_id, payload, reason, created_at) VALUES (?, 'alice', 1, 2, '{}', 'not_found', ?)"
+      ).bind(pushId, Math.floor(Date.now() / 1000)),
+      env.DB.prepare(
+        "INSERT INTO push_clicks (sig_hash, subscription_id, used_at) VALUES ('export-click', ?, ?)"
+      ).bind(pushId, Math.floor(Date.now() / 1000))
+    ]);
 
     const exported = await SELF.fetch(`${origin}/api/account/export`, {
       headers: { cookie }
@@ -599,6 +608,8 @@ describe("M1 claims and inbox", () => {
       rateEvents: Array<{ key: string; n: number }>;
       commentAuthors: Array<{ author: string }>;
       pushSubs: Array<{ endpoint: string }>;
+      pushDlq: Array<{ reason: string }>;
+      pushClicks: Array<{ sig_hash: string }>;
     };
     expect(data.rateEvents).toContainEqual(
       expect.objectContaining({ key: "pair:user:alice", n: 1 })
@@ -607,6 +618,8 @@ describe("M1 claims and inbox", () => {
     expect(
       data.pushSubs.some((row) => row.endpoint === "https://fcm.googleapis.com/wp/export")
     ).toBe(true);
+    expect(data.pushDlq.some((row) => row.reason === "not_found")).toBe(true);
+    expect(data.pushClicks.some((row) => row.sig_hash === "export-click")).toBe(true);
 
     const purge = await SELF.fetch(`${origin}/api/account/purge`, {
       method: "POST",
@@ -627,9 +640,17 @@ describe("M1 claims and inbox", () => {
       "SELECT comment_id FROM comment_authors WHERE author = 'alice'"
     ).first();
     const push = await env.DB.prepare("SELECT id FROM push_subs WHERE username = 'alice'").first();
+    const pushDlq = await env.DB.prepare(
+      "SELECT id FROM push_dlq WHERE username = 'alice'"
+    ).first();
+    const pushClick = await env.DB.prepare(
+      "SELECT sig_hash FROM push_clicks WHERE sig_hash = 'export-click'"
+    ).first();
     expect(rateEvent).toBeNull();
     expect(author).toBeNull();
     expect(push).toBeNull();
+    expect(pushDlq).toBeNull();
+    expect(pushClick).toBeNull();
   });
 
   it("mints a missing CSRF cookie for a valid session and protects backfill data", async () => {
@@ -1343,6 +1364,21 @@ describe("M1 claims and inbox", () => {
       })
     });
     expect(overLimit.status).toBe(409);
+
+    const refreshOverLimit = await SELF.fetch(`${origin}/api/push/refresh`, {
+      method: "POST",
+      headers: {
+        origin,
+        cookie: session.cookie,
+        "content-type": "application/json",
+        "x-push-refresh": "1"
+      },
+      body: JSON.stringify({
+        endpoint: "https://fcm.googleapis.com/wp/refresh-over-limit",
+        keys: { p256dh: TEST_P256DH, auth: TEST_AUTH }
+      })
+    });
+    expect(refreshOverLimit.status).toBe(409);
 
     await env.DB.prepare("UPDATE push_subs SET disabled_at = ? WHERE username = 'alice'")
       .bind(Math.floor(Date.now() / 1000))

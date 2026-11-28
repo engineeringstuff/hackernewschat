@@ -183,8 +183,14 @@ self.addEventListener("pushsubscriptionchange", (event) => {
 
       const clients = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
       for (const client of clients) {
-        if ("focus" in client) {
-          return client.focus();
+        try {
+          await client.focus();
+          if (typeof client.navigate === "function") {
+            await client.navigate("/settings");
+            return;
+          }
+        } catch {
+          // Try the next client or open a new settings window.
         }
       }
       return self.clients.openWindow("/settings");
@@ -201,21 +207,27 @@ self.addEventListener("notificationclick", (event) => {
 
   event.waitUntil(
     (async () => {
-      try {
-        if (clickData.click) {
-          await fetch("/api/push/click", {
-            method: "POST",
-            headers: {
-              "content-type": "application/json",
-              "x-push-click": "1"
-            },
-            body: JSON.stringify(clickData.click)
-          });
-        }
-      } catch {
-        // Click attribution is best effort; still open the target.
+      if (!clickData.click) {
+        return;
       }
+      try {
+        await fetch("/api/push/click", {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "x-push-click": "1"
+          },
+          body: JSON.stringify(clickData.click),
+          signal: AbortSignal.timeout(2_000)
+        });
+      } catch {
+        // Click attribution is best effort.
+      }
+    })()
+  );
 
+  event.waitUntil(
+    (async () => {
       const clients = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
       const preferred = pickNotificationClient(clients, target, self.location.origin);
       const ordered = preferred

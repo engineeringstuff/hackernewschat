@@ -100,10 +100,8 @@ npm run load-test           # includes list, item, meta, and comment-summary pat
 Run `npm run ci` for the current test and coverage gate. Browser `app.js` and `sw.js` are covered by
 Playwright; `public/sw-policy.js` is also line-instrumented.
 
-CI runs locally with `npm run ci`. GitHub Actions is currently manual-only
-(`workflow_dispatch`) until the repository is ready for public contributions; restore the
-push/pull-request triggers in `.github/workflows/ci.yml` when that changes. The workflow never
-deploys; staging and production deploys remain manual.
+CI runs locally with `npm run ci` and on GitHub Actions for pushes and pull requests. The workflow
+never deploys; staging and production deploys remain manual.
 
 ## Deploying
 

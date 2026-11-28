@@ -172,7 +172,9 @@ function storyRow(item: StorySummary, rank: number): string {
             >`
           : ""
       }
-      <p class="meta">${points} points by ${author}${age ? ` ${age}` : ""}</p>
+      <p class="meta">
+        ${points} ${points === 1 ? "point" : "points"} by ${author}${age ? ` ${age}` : ""}
+      </p>
     </div>
     <a class="story-comments" href="/item?id=${item.id}">${commentsLabel}</a>
   </li>`.toString();
@@ -328,7 +330,7 @@ export function renderItemPage(options: ItemPageOptions): string {
     <header class="page-heading">
       <h1>${titleLink}</h1>
       <p class="meta">
-        ${points} points by ${author}${age ? ` ${age}` : ""} |
+        ${points} ${points === 1 ? "point" : "points"} by ${author}${age ? ` ${age}` : ""} |
         ${
           domain && externalUrl
             ? html`<a href="${externalUrl}" rel="noreferrer">${domain}</a> | `
@@ -361,7 +363,7 @@ export function renderItemPage(options: ItemPageOptions): string {
       }
     >
       <h2>${commentsHeading} (${options.comments.total})</h2>
-      <div id="live-comments" class="live-comments" role="status" aria-live="polite" hidden></div>
+      <div id="live-comments" class="live-comments" hidden></div>
       ${
         options.comments.total > 0
           ? html`<ol class="comment-list">

@@ -45,7 +45,10 @@ async function disableSubscription(env: Env, id: number): Promise<void> {
 }
 
 async function deleteSubscription(env: Env, id: number): Promise<void> {
-  await env.DB.prepare("DELETE FROM push_subs WHERE id = ?").bind(id).run();
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM push_clicks WHERE subscription_id = ?").bind(id),
+    env.DB.prepare("DELETE FROM push_subs WHERE id = ?").bind(id)
+  ]);
 }
 
 async function recordPushDlq(env: Env, message: PushMessage, reason: string): Promise<void> {

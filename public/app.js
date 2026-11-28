@@ -1182,11 +1182,13 @@ if (commentsSection && liveComments && commentsSection.dataset.storyId) {
     updated.className = "live-updated";
     updated.textContent = `Updated ${new Date().toLocaleTimeString()}`;
     liveComments.append(text, updated);
+    announce(message);
     if (action) {
       const button = document.createElement("button");
       button.type = "button";
       button.className = "text-button";
       button.textContent = actionLabel;
+      button.setAttribute("aria-label", actionLabel);
       button.addEventListener("click", () => {
         try {
           sessionStorage.setItem("comments-scroll", String(window.scrollY));
@@ -1276,7 +1278,8 @@ if (commentsSection && liveComments && commentsSection.dataset.storyId) {
                 comments.truncated || comments.treeTruncated
                   ? "Many new comments are available."
                   : `${count} new ${count === 1 ? "comment" : "comments"}.`,
-                true
+                true,
+                "Load new comments"
               );
             }
             if (!comments.truncated && !comments.treeTruncated && count > 0) {
@@ -1324,9 +1327,9 @@ if (commentsSection && liveComments && commentsSection.dataset.storyId) {
         const data = await response.json().catch(() => null);
         const nextLast = Number(data?.lastCommentId ?? 0);
         if (nextLast > lastCommentId) {
-          showLiveMessage("New comments are available.", true, "Load");
+          showLiveMessage("New comments are available.", true, "Load new comments");
         } else {
-          showLiveMessage("Comments were edited or deleted.", true, "Refresh");
+          showLiveMessage("Comments were edited or deleted.", true, "Refresh comments");
         }
       }
     } catch {

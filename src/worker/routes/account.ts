@@ -50,6 +50,22 @@ async function withSession(
   };
 }
 
+async function pushCapacityAvailable(
+  env: AppEnv["Bindings"],
+  username: string,
+  existing: { disabled_at: number | null } | null
+): Promise<boolean> {
+  if (existing?.disabled_at === null) {
+    return true;
+  }
+  const count = await env.DB.prepare(
+    "SELECT COUNT(*) AS n FROM push_subs WHERE username = ? AND disabled_at IS NULL"
+  )
+    .bind(username)
+    .first<{ n: number }>();
+  return (count?.n ?? 0) < PUSH_MAX_SUBSCRIPTIONS_PER_USER;
+}
+
 account.get("/unread", async (c) => {
   const session = await withSession(c);
   if (session instanceof Response) {
@@ -347,7 +363,9 @@ account.get("/account/export", async (c) => {
     dlq,
     rateEvents,
     commentAuthors,
-    pushSubs
+    pushSubs,
+    pushDlq,
+    pushClicks
   ] = await Promise.all([
     c.env.DB.prepare(
       "SELECT username, created_at, notify_since, last_seen_at, verified_at, prefs_json FROM claims WHERE username = ?"
@@ -393,6 +411,18 @@ account.get("/account/export", async (c) => {
         WHERE username = ?`
     )
       .bind(session.username)
+      .all(),
+    c.env.DB.prepare(
+      "SELECT subscription_id, notification_id, comment_id, payload, reason, created_at FROM push_dlq WHERE username = ?"
+    )
+      .bind(session.username)
+      .all(),
+    c.env.DB.prepare(
+      `SELECT sig_hash, subscription_id, used_at
+         FROM push_clicks
+        WHERE subscription_id IN (SELECT id FROM push_subs WHERE username = ?)`
+    )
+      .bind(session.username)
       .all()
   ]);
 
@@ -410,7 +440,9 @@ account.get("/account/export", async (c) => {
     dlq: dlq.results ?? [],
     rateEvents: rateEvents.results ?? [],
     commentAuthors: commentAuthors.results ?? [],
-    pushSubs: pushSubs.results ?? []
+    pushSubs: pushSubs.results ?? [],
+    pushDlq: pushDlq.results ?? [],
+    pushClicks: pushClicks.results ?? []
   });
 });
 
@@ -423,6 +455,7 @@ account.post("/account/purge", async (c) => {
   const tables = [
     "notifications",
     "notify_dlq",
+    "push_dlq",
     "cap_seen",
     "cap_counters",
     "claim_proofs",
@@ -487,20 +520,13 @@ account.post(
       .bind(endpoint, session.username)
       .run();
     const existing = await c.env.DB.prepare(
-      "SELECT id FROM push_subs WHERE username = ? AND endpoint = ?"
+      "SELECT id, disabled_at FROM push_subs WHERE username = ? AND endpoint = ?"
     )
       .bind(session.username, endpoint)
-      .first<{ id: number }>();
+      .first<{ id: number; disabled_at: number | null }>();
 
-    if (!existing) {
-      const count = await c.env.DB.prepare(
-        "SELECT COUNT(*) AS n FROM push_subs WHERE username = ? AND disabled_at IS NULL"
-      )
-        .bind(session.username)
-        .first<{ n: number }>();
-      if ((count?.n ?? 0) >= PUSH_MAX_SUBSCRIPTIONS_PER_USER) {
-        return c.json({ error: "subscription_limit" }, 409);
-      }
+    if (!(await pushCapacityAvailable(c.env, session.username, existing ?? null))) {
+      return c.json({ error: "subscription_limit" }, 409);
     }
 
     await c.env.DB.prepare(
@@ -535,37 +561,48 @@ account.post(
   }
 );
 
-account.post("/push/refresh", async (c) => {
-  if (c.req.header("x-push-refresh") !== "1") {
-    return c.json({ error: "invalid_refresh" }, 403);
-  }
-  const session = await withSession(c);
-  if (session instanceof Response) {
-    return session;
-  }
-  if (session.verifiedAt === null) {
-    return c.json({ error: "verification_required" }, 403);
-  }
-  if (!pushConfigured(c.env)) {
-    return c.json({ error: "push_unavailable" }, 503);
-  }
+account.post(
+  "/push/refresh",
+  rateLimit("account", RATE_LIMITS.account.limit, RATE_LIMITS.account.windowMs),
+  async (c) => {
+    if (c.req.header("x-push-refresh") !== "1") {
+      return c.json({ error: "invalid_refresh" }, 403);
+    }
+    const session = await withSession(c);
+    if (session instanceof Response) {
+      return session;
+    }
+    if (session.verifiedAt === null) {
+      return c.json({ error: "verification_required" }, 403);
+    }
+    if (!pushConfigured(c.env)) {
+      return c.json({ error: "push_unavailable" }, 503);
+    }
 
-  const body = await c.req
-    .json<{ endpoint?: unknown; keys?: { p256dh?: unknown; auth?: unknown } }>()
-    .catch(() => null);
-  const endpoint = validatePushEndpoint(body?.endpoint);
-  if (!endpoint || !validatePushKeys(body?.keys?.p256dh, body?.keys?.auth)) {
-    return c.json({ error: "invalid_subscription" }, 400);
-  }
+    const body = await c.req
+      .json<{ endpoint?: unknown; keys?: { p256dh?: unknown; auth?: unknown } }>()
+      .catch(() => null);
+    const endpoint = validatePushEndpoint(body?.endpoint);
+    if (!endpoint || !validatePushKeys(body?.keys?.p256dh, body?.keys?.auth)) {
+      return c.json({ error: "invalid_subscription" }, 400);
+    }
 
-  const now = Math.floor(Date.now() / 1000);
-  const ua = (c.req.header("user-agent") ?? "").slice(0, 200) || null;
-  const fingerprint = await vapidFingerprint(c.env);
-  await c.env.DB.prepare("DELETE FROM push_subs WHERE endpoint = ? AND username <> ?")
-    .bind(endpoint, session.username)
-    .run();
-  await c.env.DB.prepare(
-    `INSERT INTO push_subs
+    const now = Math.floor(Date.now() / 1000);
+    const ua = (c.req.header("user-agent") ?? "").slice(0, 200) || null;
+    const fingerprint = await vapidFingerprint(c.env);
+    const existing = await c.env.DB.prepare(
+      "SELECT id, disabled_at FROM push_subs WHERE username = ? AND endpoint = ?"
+    )
+      .bind(session.username, endpoint)
+      .first<{ id: number; disabled_at: number | null }>();
+    if (!(await pushCapacityAvailable(c.env, session.username, existing ?? null))) {
+      return c.json({ error: "subscription_limit" }, 409);
+    }
+    await c.env.DB.prepare("DELETE FROM push_subs WHERE endpoint = ? AND username <> ?")
+      .bind(endpoint, session.username)
+      .run();
+    await c.env.DB.prepare(
+      `INSERT INTO push_subs
        (username, device_id, endpoint, p256dh, auth, vapid_version, vapid_fingerprint, ua, created_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(username, endpoint) DO UPDATE SET
@@ -578,21 +615,22 @@ account.post("/push/refresh", async (c) => {
        created_at = excluded.created_at,
        last_used_at = NULL,
        disabled_at = NULL`
-  )
-    .bind(
-      session.username,
-      session.deviceId,
-      endpoint,
-      body?.keys?.p256dh,
-      body?.keys?.auth,
-      PUSH_VAPID_VERSION,
-      fingerprint,
-      ua,
-      now
     )
-    .run();
-  return c.json({ ok: true });
-});
+      .bind(
+        session.username,
+        session.deviceId,
+        endpoint,
+        body?.keys?.p256dh,
+        body?.keys?.auth,
+        PUSH_VAPID_VERSION,
+        fingerprint,
+        ua,
+        now
+      )
+      .run();
+    return c.json({ ok: true });
+  }
+);
 
 account.post(
   "/push/test",

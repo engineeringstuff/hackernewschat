@@ -1,6 +1,14 @@
 # Changelog
 
-## Unreleased
+## 0.3.1
+
+- Complete push data export/purge, including push DLQ and one-time click records.
+- Enforce push-subscription capacity/rate limits on refresh and reactivation.
+- Fix live-banner layout, labels, and live-region announcements.
+- Make notification clicks non-blocking and route failed subscription changes to settings.
+- Add release/domain/mailbox/community checks and improve M3 cache/test behavior.
+
+## 0.3.0
 
 - M3 live comment polling: meta/incremental updates, conditional ETag checks, hidden-tab backoff,
   overlap handling, load/refresh affordances, and accessible live status.

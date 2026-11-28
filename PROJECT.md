@@ -15,7 +15,7 @@ service never posts on a user's behalf; reply actions open Hacker News.
 - Planned production domain: `hackandchat.com` (not yet attached to Cloudflare).
 - Production is not provisioned. Creating Cloudflare resources is billable and requires explicit
   maintainer action. Existing staging resources retain the legacy `hackernewschat` prefix.
-- CI runs locally (`npm run ci`). GitHub Actions is manual-only (`workflow_dispatch`) until release readiness; deploys remain manual.
+- CI runs locally (`npm run ci`) and on GitHub Actions; deploys remain manual.
 
 Read next:
 
@@ -184,8 +184,7 @@ apply remote migrations before deployment.
 6. Deploy staging manually, then run `npm run verify:staging`. Do not deploy production without
    explicit approval.
 7. Do not commit `.dev.vars`, secrets, `.wrangler/`, `dist/`, or test artifacts. Do not add hosted
-   deploy workflows; CI remains validation-only and manual-only until release readiness. Do not
-   commit or push unless asked.
+   deploy workflows; CI remains validation-only. Do not commit or push unless asked.
 
 ## Limitations
 
