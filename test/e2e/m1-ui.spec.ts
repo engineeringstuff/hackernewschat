@@ -119,7 +119,6 @@ test("settings push controls send a test and revoke the device subscription", as
     .getByRole("button", { name: /Revoke push/ })
     .first()
     .click();
-  await page.waitForTimeout(200);
   await page.reload();
   await expect(page.getByText("Push enabled")).toHaveCount(0);
 });

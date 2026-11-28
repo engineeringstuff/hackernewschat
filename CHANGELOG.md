@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.2
+
+- Correct live cursor state, ETag cache alignment, cap serialization, and claimed-story retention.
+- Keep inbox unread counts synchronized across actions.
+- Restore one-year HSTS and make meta responses no-store.
+
 ## 0.3.1
 
 - Complete push data export/purge, including push DLQ and one-time click records.
