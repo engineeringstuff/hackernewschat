@@ -125,7 +125,7 @@ api.get(
       };
     });
 
-    c.header("Cache-Control", `public, max-age=${TTL.meta}`);
+    c.header("Cache-Control", "no-store");
     return c.json(meta);
   }
 );

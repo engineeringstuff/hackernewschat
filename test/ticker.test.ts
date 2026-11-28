@@ -812,3 +812,70 @@ describe("push hourly cap", () => {
     expect(row?.suppressed).toBe(1);
   });
 });
+
+describe("cap serialization", () => {
+  it("does not exceed a daily story cap within one wave", async () => {
+    const now = Math.floor(Date.now() / 1000);
+    const day = new Date(now * 1000).toISOString().slice(0, 10);
+    await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO claims (username, created_at, notify_since) VALUES ('alice', ?, ?)"
+      ).bind(now, now),
+      env.DB.prepare(
+        "INSERT INTO claimed_comments (comment_id, username, created_at_i) VALUES (800, 'alice', ?)"
+      ).bind(now - 60),
+      env.DB.prepare(
+        "INSERT INTO cap_counters (username, kind, scope_id, day, n, suppressed) VALUES ('alice', 'inbox_story', '700', ?, 19, 0)"
+      ).bind(day)
+    ]);
+
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      const url = urlOf(input);
+      if (url.includes("search_by_date")) {
+        return searchResponse([
+          {
+            objectID: "950",
+            parent_id: 800,
+            story_id: 700,
+            author: "bob",
+            created_at_i: now,
+            story_title: "A story"
+          },
+          {
+            objectID: "951",
+            parent_id: 800,
+            story_id: 700,
+            author: "carol",
+            created_at_i: now,
+            story_title: "A story"
+          }
+        ]);
+      }
+      const match = url.match(/\/item\/(\d+)\.json/);
+      if (match) {
+        const id = Number(match[1]);
+        return json({
+          id,
+          type: "comment",
+          by: id === 950 ? "bob" : "carol",
+          parent: 800,
+          time: now,
+          text: `<p>${id}</p>`
+        });
+      }
+      return new Response("not found", { status: 404 });
+    });
+
+    await runNotificationTick(env);
+
+    const count = await env.DB.prepare(
+      "SELECT COUNT(*) AS n FROM notifications WHERE comment_id IN (950, 951)"
+    ).first<{ n: number }>();
+    const cap = await env.DB.prepare(
+      "SELECT n, suppressed FROM cap_counters WHERE username = 'alice' AND kind = 'inbox_story'"
+    ).first<{ n: number; suppressed: number }>();
+    expect(count?.n).toBe(1);
+    expect(cap?.n).toBe(20);
+    expect(cap?.suppressed).toBe(1);
+  });
+});

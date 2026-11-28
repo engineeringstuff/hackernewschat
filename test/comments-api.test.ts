@@ -105,3 +105,45 @@ describe("comments API", () => {
     expect(invalid.status).toBe(400);
   });
 });
+
+describe("comments API limits", () => {
+  it("bounds incremental windows and validates sinceTime", async () => {
+    const children = Array.from({ length: 205 }, (_, index) => ({
+      id: 1000 + index,
+      type: "comment",
+      author: "user",
+      created_at_i: 100 + index,
+      parent_id: 999,
+      story_id: 999,
+      text: "<p>x</p>",
+      children: []
+    }));
+    vi.stubGlobal("fetch", async () =>
+      json({ id: 999, type: "story", author: "pg", created_at_i: 1, children })
+    );
+
+    const invalid = await SELF.fetch(
+      "https://example.com/api/story/999/comments?since=0&sinceTime=nope"
+    );
+    expect(invalid.status).toBe(400);
+
+    const response = await SELF.fetch(
+      "https://example.com/api/story/999/comments?since=0&sinceTime=100"
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(await response.json()).toMatchObject({
+      count: 200,
+      truncated: true,
+      lastCommentId: 1199,
+      treeLastCommentId: 1204,
+      treeTruncated: false
+    });
+  });
+
+  it("returns 404 for a missing tree", async () => {
+    vi.stubGlobal("fetch", async () => new Response("null", { status: 404 }));
+    const response = await SELF.fetch("https://example.com/api/story/998/comments");
+    expect(response.status).toBe(404);
+  });
+});

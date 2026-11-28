@@ -13,7 +13,12 @@ test("seeded M1 inbox renders and supports dismiss/restore", async ({ page, cont
   const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
   expect(results.violations).toEqual([]);
   await expect(page.locator("#unread-count")).toHaveText("1");
+  await expect(page.locator("#unread-badge")).toHaveText("1");
   await expect(page.getByText("Dev reply")).toBeVisible();
+
+  await page.getByRole("button", { name: "Mark read" }).click();
+  await expect(page.locator("#unread-count")).toHaveText("0");
+  await expect(page.locator("#unread-badge")).toBeHidden();
 
   await Promise.all([
     page.waitForEvent("load"),
@@ -32,7 +37,9 @@ test("bulk dismiss and undo", async ({ context, page }) => {
     .getByRole("checkbox", { name: /Select reply/ })
     .first()
     .check();
+  await expect(page.locator("#unread-badge")).toHaveText("1");
   await page.getByRole("button", { name: "Dismiss selected" }).click();
+  await expect(page.locator("#unread-badge")).toBeHidden();
   await expect(page.getByRole("button", { name: "Undo" })).toBeVisible();
 
   await Promise.all([

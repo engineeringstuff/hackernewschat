@@ -114,6 +114,19 @@ describe("worker", () => {
     expect(response.headers.get("x-robots-tag")).toBe("noindex, nofollow");
   });
 
+  it("serves live metadata without advertising it as public-cacheable", async () => {
+    vi.stubGlobal(
+      "fetch",
+      async () =>
+        new Response(JSON.stringify({ id: 1, type: "story", descendants: 2 }), {
+          headers: { "content-type": "application/json" }
+        })
+    );
+    const response = await SELF.fetch("https://example.com/api/story/1/meta");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+  });
+
   it("rejects write requests without a matching Origin", async () => {
     const response = await SELF.fetch("https://example.com/api/claim", {
       method: "POST",

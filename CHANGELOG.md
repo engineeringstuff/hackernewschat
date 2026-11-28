@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.3
+
+- Add M3 cursor/dismiss, comments-window, cap-serialization, unread-sync, and metadata cache tests.
+- Make live metadata responses no-store.
+
 ## 0.3.2
 
 - Correct live cursor state, ETag cache alignment, cap serialization, and claimed-story retention.
