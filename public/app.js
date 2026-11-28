@@ -1167,6 +1167,43 @@ if (pushToggle) {
 
 const commentsSection = document.querySelector("#comments[data-story-id]");
 const liveComments = document.querySelector("#live-comments");
+const liveMetricQueue = [];
+let liveMetricFlushTimer;
+
+const metricBucket = (milliseconds) => {
+  if (milliseconds < 100) return "lt100";
+  if (milliseconds < 250) return "lt250";
+  if (milliseconds < 500) return "lt500";
+  if (milliseconds < 1000) return "lt1000";
+  if (milliseconds < 3000) return "lt3000";
+  if (milliseconds < 10000) return "lt10000";
+  if (milliseconds < 60000) return "lt60000";
+  return "gte60000";
+};
+
+const queueLiveMetric = (event, milliseconds) => {
+  liveMetricQueue.push({ event, bucket: metricBucket(milliseconds), count: 1 });
+  if (liveMetricQueue.length >= 20) {
+    flushLiveMetrics();
+  } else {
+    window.clearTimeout(liveMetricFlushTimer);
+    liveMetricFlushTimer = window.setTimeout(flushLiveMetrics, 30_000);
+  }
+};
+
+const flushLiveMetrics = () => {
+  if (liveMetricQueue.length === 0) {
+    return;
+  }
+  const events = liveMetricQueue.splice(0, 50);
+  fetch("/api/live/metrics", {
+    method: "POST",
+    credentials: "same-origin",
+    keepalive: true,
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ events })
+  }).catch(() => undefined);
+};
 
 if (commentsSection && liveComments && commentsSection.dataset.storyId) {
   const storyId = commentsSection.dataset.storyId;
@@ -1255,11 +1292,13 @@ if (commentsSection && liveComments && commentsSection.dataset.storyId) {
     }
     metaInFlight = true;
     let backoff;
+    const metaStarted = performance.now();
     try {
       const response = await fetch(`/api/story/${storyId}/meta`, {
         cache: "no-store",
         signal: AbortSignal.timeout(10_000)
       });
+      queueLiveMetric("meta_poll", performance.now() - metaStarted);
       if (!response.ok) {
         backoff = retryDelay(response);
         return;
@@ -1278,6 +1317,13 @@ if (commentsSection && liveComments && commentsSection.dataset.storyId) {
           }
           if (commentsResponse.ok) {
             const comments = await commentsResponse.json();
+            const newest = (comments.comments ?? []).reduce(
+              (max, comment) => Math.max(max, Number(comment.createdAt) || 0),
+              0
+            );
+            if (newest > 0) {
+              queueLiveMetric("new_comment_age", Math.max(0, Date.now() / 1000 - newest) * 1000);
+            }
             const unseen = (comments.comments ?? []).filter(
               (comment) => !document.getElementById(`comment-${comment.id}`)
             ).length;
@@ -1315,12 +1361,14 @@ if (commentsSection && liveComments && commentsSection.dataset.storyId) {
     }
     fullInFlight = true;
     let backoff;
+    const fullStarted = performance.now();
     try {
       const response = await fetch(`/api/story/${storyId}/comments?summary=1`, {
         cache: "no-store",
         headers: { "If-None-Match": etag },
         signal: AbortSignal.timeout(10_000)
       });
+      queueLiveMetric("full_check", performance.now() - fullStarted);
       if (response.status === 429 || response.status >= 500) {
         backoff = retryDelay(response);
         return;
@@ -1384,6 +1432,7 @@ if (commentsSection && liveComments && commentsSection.dataset.storyId) {
     stopped = true;
     window.clearTimeout(metaTimer);
     window.clearTimeout(fullTimer);
+    flushLiveMetrics();
   });
 
   scheduleMeta();

@@ -1,4 +1,4 @@
-import { SELF } from "cloudflare:test";
+import { env, SELF } from "cloudflare:test";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 function stubCommentTree(): void {
@@ -45,7 +45,7 @@ describe("worker", () => {
 
     expect(body.ok).toBe(true);
     expect(body.environment).toBe("development");
-    expect(body.renderVersion).toBe("v25");
+    expect(body.renderVersion).toBe("v26");
     expect(body.push.configured).toBe(true);
     expect(body.push.keyPairValid).toBe(true);
   });
@@ -125,6 +125,43 @@ describe("worker", () => {
     const response = await SELF.fetch("https://example.com/api/story/1/meta");
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("no-store");
+  });
+
+  it("accepts bucketed live metrics and rejects invalid payloads", async () => {
+    const accepted = await SELF.fetch("https://example.com/api/live/metrics", {
+      method: "POST",
+      headers: { origin: "https://example.com", "content-type": "application/json" },
+      body: JSON.stringify({
+        events: [
+          { event: "meta_poll", bucket: "lt100", count: 1 },
+          { event: "new_comment_age", bucket: "lt3000", count: 2 },
+          { event: "not_an_event", bucket: "lt100", count: 1 }
+        ]
+      })
+    });
+    expect(accepted.status).toBe(200);
+    expect(await accepted.json()).toEqual({ ok: true, accepted: 2 });
+    const rows = await env.DB.prepare(
+      "SELECT event, bucket, count FROM live_metrics ORDER BY event"
+    ).all<{ event: string; bucket: string; count: number }>();
+    expect(rows.results).toEqual([
+      { event: "meta_poll", bucket: "lt100", count: 1 },
+      { event: "new_comment_age", bucket: "lt3000", count: 2 }
+    ]);
+
+    const invalid = await SELF.fetch("https://example.com/api/live/metrics", {
+      method: "POST",
+      headers: { origin: "https://example.com", "content-type": "application/json" },
+      body: JSON.stringify({ events: "nope" })
+    });
+    expect(invalid.status).toBe(400);
+
+    const wrongOrigin = await SELF.fetch("https://example.com/api/live/metrics", {
+      method: "POST",
+      headers: { origin: "https://evil.example", "content-type": "application/json" },
+      body: JSON.stringify({ events: [] })
+    });
+    expect(wrongOrigin.status).toBe(403);
   });
 
   it("rejects write requests without a matching Origin", async () => {

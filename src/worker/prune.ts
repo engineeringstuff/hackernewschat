@@ -70,6 +70,9 @@ export async function prune(env: Env, now = Math.floor(Date.now() / 1000)): Prom
     env.DB.prepare("DELETE FROM rate_events WHERE day < ?").bind(
       new Date((now - 2 * DAY) * 1000).toISOString().slice(0, 10)
     ),
+    env.DB.prepare("DELETE FROM live_metrics WHERE day < ?").bind(
+      new Date((now - 90 * DAY) * 1000).toISOString().slice(0, 10)
+    ),
     env.DB.prepare(
       `DELETE FROM claim_tokens
         WHERE token_hash IN (

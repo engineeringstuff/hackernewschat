@@ -1,6 +1,6 @@
 {
   "name": "hackandchat",
-  "version": "0.3.3",
+  "version": "0.3.4",
   "private": true,
   "type": "module",
   "engines": {
@@ -55,6 +55,7 @@
     "verify:production": "bash scripts/verify-deployed.sh production",
     "metrics:workers": "node scripts/workers-metrics.mjs",
     "push:status": "bash scripts/push-status.sh",
+    "live:metrics": "bash scripts/live-metrics.sh",
     "check:domain": "bash scripts/check-domain.sh",
     "vapid:generate": "node scripts/generate-vapid.mjs",
     "predev": "bash scripts/ensure-dev-secrets.sh",

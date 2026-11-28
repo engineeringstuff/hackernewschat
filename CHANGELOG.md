@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.4
+
+- Add aggregate, identifier-free live-polling latency/new-comment-age telemetry.
+- Add the M4 trigger/review gate and 90-day metric retention.
+
 ## 0.3.3
 
 - Add M3 cursor/dismiss, comments-window, cap-serialization, unread-sync, and metadata cache tests.

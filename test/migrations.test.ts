@@ -13,6 +13,7 @@ const expectedTables = [
   "claims",
   "comment_authors",
   "cursor",
+  "live_metrics",
   "notifications",
   "notify_dlq",
   "notify_pending",

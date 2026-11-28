@@ -15,6 +15,7 @@ import { saveWaitlistEmail } from "../waitlist";
 import { csrfGuard } from "../middleware";
 import { applyPushClick } from "../push";
 import { rateLimit } from "../rate-limit";
+import { recordLiveMetrics } from "../live-metrics";
 import { issueSession } from "../identity";
 
 export const api = new Hono<AppEnv>();
@@ -418,6 +419,20 @@ api.post("/dev/seed-session", async (c) => {
   }
   c.header("Cache-Control", "no-store");
   return c.json({ ok: true, username });
+});
+
+api.post("/live/metrics", rateLimit("live-metrics", 120, 60_000), async (c) => {
+  const origin = c.req.header("origin");
+  if (origin && origin !== new URL(c.req.url).origin) {
+    return c.json({ error: "origin_mismatch" }, 403);
+  }
+  const body = await c.req.json<{ events?: unknown }>().catch(() => null);
+  if (!Array.isArray(body?.events)) {
+    return c.json({ error: "invalid_metrics" }, 400);
+  }
+  const accepted = await recordLiveMetrics(c.env, body.events as never[]);
+  c.header("Cache-Control", "no-store");
+  return c.json({ ok: true, accepted });
 });
 
 api.post("/abuse", csrfGuard, (c) => c.json({ error: "not_implemented" }, 501));

@@ -168,7 +168,8 @@ Important semantics:
   `pushsubscriptionchange` posts renewals through `/api/push/refresh`.
 - Abuse limits are layered: per-isolate buckets, D1 daily counters, optional Turnstile, edge rules.
 - Live polling meta/summary responses are no-store; full comment payloads are ETag-cached and
-  incremental responses are no-store.
+  incremental responses are no-store. Bucketed poll-age/latency metrics are stored without
+  identifiers for the M4 gate.
 - Retention/prune and revalidation are required for deletions; do not remove them.
 - Logs use `src/shared/log.ts`; alerts use `src/shared/alert.ts`. Never log secrets or tokens.
 
