@@ -5,27 +5,27 @@ export const DEV_ITEM_ID = 4242;
 export const devTree: AlgoliaItem = {
   id: DEV_ITEM_ID,
   type: "story",
-  created_at_i: 1,
+  created_at_i: Math.floor(Date.now() / 1000) - 3600,
   author: "pg",
-  title: "Fixture story",
+  title: "Ask HN: What are you working on this week?",
   children: [
     {
       id: 4243,
       type: "comment",
-      created_at_i: 2,
+      created_at_i: Math.floor(Date.now() / 1000) - 1800,
       author: "dang",
       parent_id: DEV_ITEM_ID,
       story_id: DEV_ITEM_ID,
-      text: '<p>Fixture comment with a <a href="https://example.com">link</a>.</p>',
+      text: "<p>I am building a small Postgres-backed side project and learning to keep the stack boring.</p>",
       children: [
         {
           id: 4244,
           type: "comment",
-          created_at_i: 3,
+          created_at_i: Math.floor(Date.now() / 1000) - 900,
           author: "sama",
           parent_id: 4243,
           story_id: DEV_ITEM_ID,
-          text: "<p>Nested fixture reply.</p>",
+          text: "<p>This is the part I keep coming back to: boring infrastructure, interesting product.</p>",
           children: []
         }
       ]
@@ -37,9 +37,8 @@ export const devStory: HnItem = {
   id: DEV_ITEM_ID,
   type: "story",
   by: "pg",
-  title: "Fixture story",
-  score: 1,
+  title: "Ask HN: What are you working on this week?",
+  score: 128,
   descendants: 2,
-  time: 1,
-  url: "https://example.com/fixture"
+  time: Math.floor(Date.now() / 1000) - 3600
 };

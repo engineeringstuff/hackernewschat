@@ -433,9 +433,11 @@ export function renderWaitlistPage(options: WaitlistPageOptions = {}): string {
   const message =
     options.status === "ok"
       ? "You're on the list."
-      : options.error === "invalid"
-        ? "Enter a valid email address."
-        : "";
+      : options.status === "removed"
+        ? "That email was removed."
+        : options.error === "invalid"
+          ? "Enter a valid email address."
+          : "";
   const messageClass =
     options.status === "ok" ? "status-success" : options.error === "invalid" ? "status-error" : "";
 

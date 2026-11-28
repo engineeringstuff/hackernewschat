@@ -39,7 +39,7 @@ import {
 } from "../render";
 import { pushConfigured } from "../../shared/push";
 import { recordPushClick } from "../push";
-import { saveWaitlistEmail } from "../waitlist";
+import { deleteWaitlistEmail, saveWaitlistEmail } from "../waitlist";
 import { renderDmcaPage, renderPrivacyPage, renderSecurityPage, renderTermsPage } from "../legal";
 
 export const pages = new Hono<AppEnv>();
@@ -250,6 +250,21 @@ pages.get("/waitlist", (c) =>
       error: c.req.query("error")
     })
   )
+);
+
+pages.post(
+  "/waitlist/delete",
+  rateLimit("waitlist", RATE_LIMITS.waitlist.limit, RATE_LIMITS.waitlist.windowMs),
+  csrfGuard,
+  async (c) => {
+    const form = await c.req.parseBody().catch(() => null);
+    const email = normalizeEmail(typeof form?.email === "string" ? form.email : undefined);
+    if (!email) {
+      return c.redirect("/waitlist?error=invalid", 303);
+    }
+    await deleteWaitlistEmail(c.env, email);
+    return c.redirect("/waitlist?status=removed", 303);
+  }
 );
 
 pages.post(

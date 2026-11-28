@@ -12,7 +12,7 @@ service never posts on a user's behalf; reply actions open Hacker News.
   Wrangler, Vitest, Playwright.
 - Runtime: Node.js >= 22.12, npm 11.
 - Staging: `https://hnchat.mirrexa.ai` (existing Worker retains the legacy `hackernewschat-staging` resource name).
-- Current release: `v0.3.3` (`a5541b0`), deployed to staging as `d917a642`.
+- Current release: `v0.3.4` (`8e5a1b7`), deployed to staging as `a3b19b71`; the worktree may be ahead with unreleased checks.
 - Planned production domain: `hackandchat.com` (not yet attached to Cloudflare; no DNS or MX records).
 - Production is not provisioned. Creating Cloudflare resources is billable and requires explicit
   maintainer action. Existing staging resources retain the legacy `hackernewschat` prefix.

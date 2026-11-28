@@ -87,3 +87,35 @@ describe("waitlist", () => {
     );
   });
 });
+
+it("removes an email through the no-JS form", async () => {
+  await SELF.fetch("https://example.com/waitlist", {
+    method: "POST",
+    headers: {
+      "content-type": "application/x-www-form-urlencoded",
+      origin: "https://example.com",
+      "cf-connecting-ip": "203.0.113.91"
+    },
+    body: "email=remove-me%40example.com",
+    redirect: "manual"
+  });
+
+  const response = await SELF.fetch("https://example.com/waitlist/delete", {
+    method: "POST",
+    headers: {
+      "content-type": "application/x-www-form-urlencoded",
+      origin: "https://example.com",
+      "cf-connecting-ip": "203.0.113.92"
+    },
+    body: "email=remove-me%40example.com",
+    redirect: "manual"
+  });
+  expect(response.status).toBe(303);
+  expect(response.headers.get("location")).toContain("status=removed");
+
+  const keys = await env.WAITLIST.list({ prefix: "waitlist:" });
+  const values = await Promise.all(keys.keys.map(async (key) => env.WAITLIST.get(key.name)));
+  expect(
+    values.some((value) => JSON.parse(value as string).email === "remove-me@example.com")
+  ).toBe(false);
+});

@@ -78,7 +78,8 @@ export function renderPrivacyPage(path = "/privacy"): string {
     <h2>Retention</h2>
     <ul>
       <li>
-        Waitlist email: until the beta opens plus 12 months, or until you ask us to delete it.
+        Waitlist email: up to 12 months from submission, or immediately when you remove it from the
+        waitlist page.
       </li>
       <li>Operational logs: up to 30 days, except where needed for security or legal matters.</li>
       <li>

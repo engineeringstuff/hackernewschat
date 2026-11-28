@@ -11,7 +11,7 @@ const tree = {
   type: "story",
   created_at_i: 1,
   author: "pg",
-  title: "Fixture story",
+  title: "Ask HN: What are you working on this week?",
   children: [
     {
       id: commentId,
@@ -20,7 +20,7 @@ const tree = {
       author: "dang",
       parent_id: storyId,
       story_id: storyId,
-      text: "<p>Fixture comment</p>",
+      text: "<p>Postgres-backed side project</p>",
       children: []
     }
   ]
@@ -30,7 +30,7 @@ const story = {
   id: storyId,
   type: "story",
   by: "pg",
-  title: "Fixture story",
+  title: "Ask HN: What are you working on this week?",
   score: 1,
   descendants: 1,
   time: 1
@@ -55,8 +55,8 @@ describe("item route", () => {
     expect(first.status).toBe(200);
 
     const html = await first.text();
-    expect(html).toContain("Fixture story");
-    expect(html).toContain("Fixture comment");
+    expect(html).toContain("Ask HN: What are you working on this week?");
+    expect(html).toContain("Postgres-backed side project");
     expect(html).toContain(`id="comment-${commentId}"`);
     expect(html).not.toContain("comments-data");
 

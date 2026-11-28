@@ -56,6 +56,16 @@ The Worker renders pages and serves cached read APIs. A Durable Object scans rec
 schedule, matches them to claimed comments and stories, and writes inbox notifications. Push is
 opt-in and only for verified claims.
 
+## Why this stack?
+
+The read path is deliberately small: one Worker, the Cache API, R2 list snapshots, and Hacker News
+as upstream. Claims, inbox, push, and live polling add D1, KV, Queues, and Durable Objects because
+they need durable identity, delivery retries, and scheduled work.
+
+If you only want a read-only HN client, ignore those optional layers and deploy the routes, cache,
+and R2 snapshot pieces. The extra infrastructure is isolated to the inbox/push product surface rather
+than required to render stories and comments. The contributor guide documents the boundaries.
+
 ## Local development
 
 Requirements:
