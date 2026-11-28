@@ -12,10 +12,12 @@ service never posts on a user's behalf; reply actions open Hacker News.
   Wrangler, Vitest, Playwright.
 - Runtime: Node.js >= 22.12, npm 11.
 - Staging: `https://hnchat.mirrexa.ai` (existing Worker retains the legacy `hackernewschat-staging` resource name).
-- Planned production domain: `hackandchat.com` (not yet attached to Cloudflare).
+- Current release: `v0.3.3` (`a5541b0`), deployed to staging as `d917a642`.
+- Planned production domain: `hackandchat.com` (not yet attached to Cloudflare; no DNS or MX records).
 - Production is not provisioned. Creating Cloudflare resources is billable and requires explicit
   maintainer action. Existing staging resources retain the legacy `hackernewschat` prefix.
-- CI runs locally (`npm run ci`) and on GitHub Actions; deploys remain manual.
+- CI runs locally (`npm run ci`) and on GitHub Actions; deploys remain manual. Hosted CI currently
+  depends on resolving the GitHub Actions billing/spending-limit failure.
 
 Read next:
 
@@ -33,11 +35,24 @@ Read next:
 - Web Push: implemented (VAPID, subscription UI, Queue delivery, signed single-use click
   attribution, per-device controls, DLQ). Live provider/browser delivery remains a manual release
   check.
-- Live polling: implemented (meta/incremental/conditional refresh, hidden-tab backoff, load-new affordance).
+- Live polling: implemented (meta/incremental/conditional refresh, lightweight summary checks,
+  hidden-tab backoff, load-new affordance).
 - Public launch: not cleared. Content permission, trademark, DMCA/mailboxes, counsel review, and
   production provisioning remain external gates.
 - The local gate is `npm run ci`; it enforces coverage thresholds and includes
   `public/sw-policy.js` in the coverage set.
+
+## Release blockers
+
+- `hackandchat.com` has no Cloudflare zone, A/AAAA, or MX records; `npm run check:domain` must pass.
+- `hello@`, `security@`, `abuse@`, and `dmca@hackandchat.com` are not deliverable until Email Routing
+  and mailbox testing are complete.
+- Hosted CI currently fails before starting because of GitHub account billing/spending limits.
+- Real-provider Web Push delivery (including iOS/iPadOS installed PWA) and real-browser Turnstile
+  remain manual validation.
+- Counsel review, DMCA agent registration, and the public-launch go/no-go are outstanding.
+- See [`RELEASE.md`](RELEASE.md) for the full gate and [`docs/05. LEGAL-GATES.md`](docs/05.%20LEGAL-GATES.md)
+  for legal context.
 
 ## Quick start
 
@@ -64,6 +79,7 @@ npm test -- test/m1.test.ts # one Vitest file
 npx playwright test test/e2e/m1-ui.spec.ts
 npm run test:e2e:install
 npm run push:status staging
+npm run check:domain
 npm run vapid:generate
 ```
 
@@ -93,7 +109,8 @@ Main entry points:
 - `src/worker/index.ts` — Worker export (fetch, queue, scheduled).
 - `src/worker/app.ts` — Hono composition, body limit, error handling.
 - `src/worker/routes/pages.ts` — SSR pages.
-- `src/worker/routes/api.ts` — read APIs, waitlist, health, development seed endpoints.
+- `src/worker/routes/api.ts` — read APIs, live comment summary/incremental APIs, waitlist, health,
+  development seed endpoints.
 - `src/worker/routes/claims.ts` — claim/verify/pair/recover/backfill APIs.
 - `src/worker/routes/account.ts` — preferences, devices, push, export, purge, logout.
 - `src/worker/identity.ts` — cookies, CSRF, idle expiry, device tokens.
@@ -150,6 +167,8 @@ Important semantics:
   `/api/push/click`. VAPID fingerprints invalidate old subscriptions after rotation;
   `pushsubscriptionchange` posts renewals through `/api/push/refresh`.
 - Abuse limits are layered: per-isolate buckets, D1 daily counters, optional Turnstile, edge rules.
+- Live polling meta/summary responses are no-store; full comment payloads are ETag-cached and
+  incremental responses are no-store.
 - Retention/prune and revalidation are required for deletions; do not remove them.
 - Logs use `src/shared/log.ts`; alerts use `src/shared/alert.ts`. Never log secrets or tokens.
 
@@ -195,4 +214,6 @@ apply remote migrations before deployment.
   admin dashboard or provider-specific paging.
 - `public/app.js` and `public/sw.js` are E2E-covered; only `public/sw-policy.js` is line-instrumented.
 - Content permission, trademark, DMCA/mailboxes, counsel review, and production provisioning remain
-  external.
+  external. The waitlist currently has no TTL/deletion path.
+- M3 browser coverage remains limited: no real notificationclick/subscription-change event test,
+  and no line coverage for `public/app.js`/`public/sw.js`.
