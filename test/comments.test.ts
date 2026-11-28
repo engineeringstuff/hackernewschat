@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { AlgoliaItem, HnItem } from "../src/shared/hn";
-import { buildCommentTree } from "../src/worker/comments";
+import {
+  buildCommentTree,
+  commentsEtag,
+  flattenComments,
+  lastCommentId,
+  serializeComment
+} from "../src/worker/comments";
 import { renderItemPage } from "../src/worker/render";
 
 function comment(id: number, parentId: number, overrides: Partial<AlgoliaItem> = {}): AlgoliaItem {
@@ -51,6 +57,7 @@ describe("buildCommentTree", () => {
 
     expect(tree.nodes).toHaveLength(1);
     expect(tree.nodes[0]?.id).toBe(3);
+    expect(tree.nodes[0]?.parentId).toBe(1);
     expect(tree.total).toBe(1);
     expect(tree.truncated).toBe(false);
   });
@@ -67,6 +74,43 @@ describe("buildCommentTree", () => {
 
     expect(tree.total).toBe(2);
     expect(tree.truncated).toBe(true);
+  });
+});
+
+describe("live comment helpers", () => {
+  it("flattens, serializes, and signs the comment tree", async () => {
+    const tree = buildCommentTree(story([comment(2, 1, { children: [comment(3, 2)] })]));
+    const flattened = flattenComments(tree);
+
+    expect(flattened.map((node) => node.id)).toEqual([2, 3]);
+    expect(lastCommentId(tree)).toBe(3);
+    expect(serializeComment(flattened[0]!)).toMatchObject({
+      id: 2,
+      parentId: 1,
+      author: "user2",
+      deleted: false
+    });
+    await expect(commentsEtag(1, tree)).resolves.toMatch(/^"[a-f0-9]{64}"$/);
+  });
+
+  it("exposes live-polling data on story sections", () => {
+    const tree = buildCommentTree(story([comment(2, 1)]));
+    const html = renderItemPage({
+      id: 1,
+      story: storyItem,
+      tree: story([]),
+      storyId: 1,
+      comments: tree,
+      liveEtag: '"etag"',
+      lastCommentId: 2,
+      currentPath: "/item"
+    });
+
+    expect(html).toContain('data-story-id="1"');
+    expect(html).toContain('data-descendants="10"');
+    expect(html).toContain('data-last-comment-id="2"');
+    expect(html).toContain('data-comments-etag="&quot;etag&quot;"');
+    expect(html).toContain('id="live-comments"');
   });
 });
 
@@ -95,6 +139,7 @@ describe("renderItemPage", () => {
     });
 
     expect(commentHtml).not.toContain("not loaded here");
+    expect(commentHtml).not.toContain("data-story-id=");
   });
 
   it("caps deep nesting with a continue-thread link", () => {

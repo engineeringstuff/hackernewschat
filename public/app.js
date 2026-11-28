@@ -1155,3 +1155,228 @@ if (pushToggle) {
 
   initPush();
 }
+
+const commentsSection = document.querySelector("#comments[data-story-id]");
+const liveComments = document.querySelector("#live-comments");
+
+if (commentsSection && liveComments && commentsSection.dataset.storyId) {
+  const storyId = commentsSection.dataset.storyId;
+  let etag = commentsSection.dataset.commentsEtag;
+  let lastCommentId = Number(commentsSection.dataset.lastCommentId || 0);
+  let lastCommentCreatedAt = Number(commentsSection.dataset.lastCommentCreatedAt || 0);
+  let descendants = Number(commentsSection.dataset.descendants || 0);
+  let metaTimer;
+  let fullTimer;
+  let metaInFlight = false;
+  let fullInFlight = false;
+  let stopped = false;
+
+  const jitter = (milliseconds) => Math.round(milliseconds * (0.8 + Math.random() * 0.4));
+
+  const showLiveMessage = (message, action, actionLabel = "Load") => {
+    liveComments.hidden = false;
+    liveComments.replaceChildren();
+    const text = document.createElement("span");
+    text.textContent = message;
+    const updated = document.createElement("span");
+    updated.className = "live-updated";
+    updated.textContent = `Updated ${new Date().toLocaleTimeString()}`;
+    liveComments.append(text, updated);
+    if (action) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "text-button";
+      button.textContent = actionLabel;
+      button.addEventListener("click", () => {
+        try {
+          sessionStorage.setItem("comments-scroll", String(window.scrollY));
+          sessionStorage.setItem("comments-focus", "1");
+        } catch {
+          // Reload without restoration if storage is unavailable.
+        }
+        window.location.reload();
+      });
+      liveComments.append(button);
+    }
+    const dismiss = document.createElement("button");
+    dismiss.type = "button";
+    dismiss.className = "text-button";
+    dismiss.textContent = "Dismiss";
+    dismiss.setAttribute("aria-label", "Dismiss comment update");
+    dismiss.addEventListener("click", () => {
+      liveComments.hidden = true;
+    });
+    liveComments.append(dismiss);
+  };
+
+  const scheduleMeta = (delay) => {
+    if (stopped) {
+      return;
+    }
+    window.clearTimeout(metaTimer);
+    metaTimer = window.setTimeout(pollMeta, delay ?? jitter(document.hidden ? 300_000 : 60_000));
+  };
+
+  const scheduleFull = (delay) => {
+    if (stopped) {
+      return;
+    }
+    window.clearTimeout(fullTimer);
+    fullTimer = window.setTimeout(
+      checkFullTree,
+      delay ?? jitter(document.hidden ? 1_800_000 : 300_000)
+    );
+  };
+
+  const retryDelay = (response) => {
+    const seconds = Number(response.headers.get("retry-after"));
+    return Number.isFinite(seconds) && seconds > 0
+      ? Math.min(Math.max(seconds * 1000, 30_000), 3_600_000)
+      : 60_000;
+  };
+
+  const pollMeta = async () => {
+    if (stopped || metaInFlight) {
+      if (!stopped) {
+        scheduleMeta();
+      }
+      return;
+    }
+    metaInFlight = true;
+    let backoff;
+    try {
+      const response = await fetch(`/api/story/${storyId}/meta`, {
+        cache: "no-store",
+        signal: AbortSignal.timeout(10_000)
+      });
+      if (!response.ok) {
+        backoff = retryDelay(response);
+        return;
+      }
+      if (response.ok) {
+        const data = await response.json();
+        const nextDescendants = Number(data.descendants || 0);
+        if (nextDescendants > descendants) {
+          const commentsResponse = await fetch(
+            `/api/story/${storyId}/comments?since=${lastCommentId}&sinceTime=${lastCommentCreatedAt}`,
+            { cache: "no-store", signal: AbortSignal.timeout(10_000) }
+          );
+          if (!commentsResponse.ok) {
+            backoff = retryDelay(commentsResponse);
+            return;
+          }
+          if (commentsResponse.ok) {
+            const comments = await commentsResponse.json();
+            const unseen = (comments.comments ?? []).filter(
+              (comment) => !document.getElementById(`comment-${comment.id}`)
+            ).length;
+            const count = unseen;
+            if (count > 0 || comments.truncated || comments.treeTruncated) {
+              showLiveMessage(
+                comments.truncated || comments.treeTruncated
+                  ? "Many new comments are available."
+                  : `${count} new ${count === 1 ? "comment" : "comments"}.`,
+                true
+              );
+            }
+            if (!comments.truncated && !comments.treeTruncated && count > 0) {
+              lastCommentId = Number(comments.lastCommentId ?? lastCommentId);
+              lastCommentCreatedAt = Number(comments.lastCommentCreatedAt ?? lastCommentCreatedAt);
+            }
+            if (count > 0 || comments.truncated || comments.treeTruncated) {
+              descendants = nextDescendants;
+            }
+          }
+        }
+      }
+    } catch {
+      // Polling is opportunistic; the next interval retries.
+    } finally {
+      metaInFlight = false;
+      scheduleMeta(backoff);
+    }
+  };
+
+  const checkFullTree = async () => {
+    if (stopped || !etag || fullInFlight) {
+      if (!stopped) {
+        scheduleFull();
+      }
+      return;
+    }
+    fullInFlight = true;
+    let backoff;
+    try {
+      const response = await fetch(`/api/story/${storyId}/comments?summary=1`, {
+        cache: "no-store",
+        headers: { "If-None-Match": etag },
+        signal: AbortSignal.timeout(10_000)
+      });
+      if (response.status === 429 || response.status >= 500) {
+        backoff = retryDelay(response);
+        return;
+      }
+      if (response.status === 200) {
+        const nextEtag = response.headers.get("ETag");
+        if (nextEtag) {
+          etag = nextEtag;
+        }
+        const data = await response.json().catch(() => null);
+        const nextLast = Number(data?.lastCommentId ?? 0);
+        if (nextLast > lastCommentId) {
+          showLiveMessage("New comments are available.", true, "Load");
+        } else {
+          showLiveMessage("Comments were edited or deleted.", true, "Refresh");
+        }
+      }
+    } catch {
+      // The next interval retries.
+    } finally {
+      fullInFlight = false;
+      scheduleFull(backoff);
+    }
+  };
+
+  try {
+    if (sessionStorage.getItem("comments-focus") === "1") {
+      const scrollY = Number(sessionStorage.getItem("comments-scroll") || "0");
+      sessionStorage.removeItem("comments-focus");
+      sessionStorage.removeItem("comments-scroll");
+      window.requestAnimationFrame(() => {
+        window.scrollTo(0, scrollY);
+        commentsSection.focus({ preventScroll: true });
+      });
+    }
+  } catch {
+    // Ignore unavailable session storage.
+  }
+
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) {
+      stopped = false;
+      scheduleMeta();
+      scheduleFull();
+    }
+  });
+
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) {
+      window.clearTimeout(metaTimer);
+      window.clearTimeout(fullTimer);
+      pollMeta();
+      checkFullTree();
+    } else {
+      scheduleMeta();
+      scheduleFull();
+    }
+  });
+
+  window.addEventListener("pagehide", () => {
+    stopped = true;
+    window.clearTimeout(metaTimer);
+    window.clearTimeout(fullTimer);
+  });
+
+  scheduleMeta();
+  scheduleFull();
+}

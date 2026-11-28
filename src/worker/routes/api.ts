@@ -1,14 +1,15 @@
 import { Hono } from "hono";
 import { RATE_LIMITS, TTL } from "../../shared/config";
 import type { AppEnv } from "../../shared/env";
-import { fetchItem } from "../../shared/hn";
+import { fetchItem, fetchTree, TreeTooLargeError } from "../../shared/hn";
 import { parsePositiveInt } from "../../shared/ids";
 import { MAX_LIST_ITEMS } from "../../shared/lists";
 import { pushConfigured, vapidFingerprint, vapidKeyPairValid } from "../../shared/push";
 import { RENDER_VERSION, SANITIZER_VERSION } from "../../shared/version";
 import { normalizeEmail } from "../../shared/waitlist";
-import { cacheKey, cachedJson } from "../cache";
+import { cacheKey, cachedJson, cachedResponse } from "../cache";
 import { DEV_ITEM_ID, devStory, devTree } from "../dev-fixtures";
+import { buildCommentTree, commentsEtag, flattenComments, serializeComment } from "../comments";
 import { refreshListSnapshots } from "../lists";
 import { saveWaitlistEmail } from "../waitlist";
 import { csrfGuard } from "../middleware";
@@ -132,9 +133,168 @@ api.get(
 api.get(
   "/story/:id/comments",
   rateLimit("comments", RATE_LIMITS.comments.limit, RATE_LIMITS.comments.windowMs),
-  (c) => {
+  async (c) => {
     c.header("X-Robots-Tag", "noindex, nofollow");
-    return c.json({ error: "not_implemented" }, 501);
+    const id = parsePositiveInt(c.req.param("id"));
+    if (id === null) {
+      return c.json({ error: "invalid_id" }, 400);
+    }
+
+    const sinceRaw = c.req.query("since");
+    const since =
+      sinceRaw === undefined
+        ? null
+        : /^\d+$/.test(sinceRaw) && Number.isSafeInteger(Number(sinceRaw))
+          ? Number(sinceRaw)
+          : null;
+    if (sinceRaw !== undefined && since === null) {
+      return c.json({ error: "invalid_since" }, 400);
+    }
+
+    const sinceTimeRaw = c.req.query("sinceTime");
+    const sinceTime =
+      sinceTimeRaw === undefined
+        ? null
+        : /^\d+$/.test(sinceTimeRaw) && Number.isSafeInteger(Number(sinceTimeRaw))
+          ? Number(sinceTimeRaw)
+          : null;
+    if (sinceTimeRaw !== undefined && sinceTime === null) {
+      return c.json({ error: "invalid_since_time" }, 400);
+    }
+
+    const loadComments = async (): Promise<Response> => {
+      let tree;
+      try {
+        tree = await fetchTree(c.env, id);
+      } catch (error) {
+        if (error instanceof TreeTooLargeError) {
+          return new Response(JSON.stringify({ error: "tree_too_large" }), {
+            status: 413,
+            headers: { "content-type": "application/json; charset=utf-8" }
+          });
+        }
+        throw error;
+      }
+
+      if (!tree) {
+        return new Response(JSON.stringify({ error: "not_found" }), {
+          status: 404,
+          headers: { "content-type": "application/json; charset=utf-8" }
+        });
+      }
+
+      const comments = buildCommentTree(tree);
+      const allComments = flattenComments(comments);
+      const maxId = allComments.reduce((max, comment) => Math.max(max, comment.id), 0);
+      const maxCreatedAt = allComments.reduce(
+        (max, comment) => Math.max(max, comment.createdAt),
+        0
+      );
+      const etag = await commentsEtag(id, comments);
+
+      return new Response(
+        JSON.stringify({
+          storyId: id,
+          total: comments.total,
+          truncated: comments.truncated,
+          lastCommentId: maxId,
+          lastCommentCreatedAt: maxCreatedAt,
+          comments: allComments.map(serializeComment)
+        }),
+        {
+          headers: {
+            "content-type": "application/json; charset=utf-8",
+            ETag: etag
+          }
+        }
+      );
+    };
+
+    const cached = await cachedResponse(
+      cacheKey("comments-payload", id),
+      TTL.tree,
+      loadComments,
+      since === null ? c.req.raw : undefined
+    );
+
+    const withRobots = (response: Response): Response => {
+      const headers = new Headers(response.headers);
+      headers.set("X-Robots-Tag", "noindex, nofollow");
+      return new Response(response.body, { status: response.status, headers });
+    };
+
+    if (cached.status === 304) {
+      return withRobots(cached);
+    }
+    if (!cached.ok) {
+      return withRobots(cached);
+    }
+
+    const payload = (await cached.json()) as {
+      storyId: number;
+      total: number;
+      truncated: boolean;
+      lastCommentId: number;
+      lastCommentCreatedAt: number;
+      comments: ReturnType<typeof serializeComment>[];
+    };
+
+    if (c.req.query("summary") === "1") {
+      return new Response(
+        JSON.stringify({
+          storyId: id,
+          total: payload.total,
+          truncated: payload.truncated,
+          lastCommentId: payload.lastCommentId,
+          lastCommentCreatedAt: payload.lastCommentCreatedAt
+        }),
+        {
+          status: 200,
+          headers: {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": cached.headers.get("Cache-Control") ?? `public, max-age=${TTL.tree}`,
+            "x-robots-tag": "noindex, nofollow",
+            ETag: cached.headers.get("ETag") ?? ""
+          }
+        }
+      );
+    }
+
+    if (since !== null) {
+      const overlapSince = sinceTime === null ? null : sinceTime - 30;
+      const newComments = payload.comments
+        .filter(
+          (comment) =>
+            comment.id > since || (overlapSince !== null && comment.createdAt >= overlapSince)
+        )
+        .sort((left, right) => left.id - right.id);
+      const limited = newComments.slice(0, 200);
+      const lastReturned = limited[limited.length - 1];
+      c.header("Cache-Control", "no-store");
+      return c.json({
+        storyId: id,
+        since,
+        sinceTime,
+        count: limited.length,
+        truncated: newComments.length > limited.length,
+        treeTruncated: payload.truncated,
+        lastCommentId: Math.max(since, lastReturned?.id ?? since),
+        lastCommentCreatedAt: Math.max(sinceTime ?? 0, lastReturned?.createdAt ?? sinceTime ?? 0),
+        treeLastCommentId: payload.lastCommentId,
+        total: payload.total,
+        comments: limited
+      });
+    }
+
+    return new Response(JSON.stringify(payload), {
+      status: 200,
+      headers: {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": cached.headers.get("Cache-Control") ?? `public, max-age=${TTL.tree}`,
+        "x-robots-tag": "noindex, nofollow",
+        ETag: cached.headers.get("ETag") ?? ""
+      }
+    });
   }
 );
 

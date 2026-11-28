@@ -33,4 +33,4 @@ Start with `PROJECT.md` for the project overview, architecture, invariants, and 
 - Update `public/sw-policy.js` only when adding a genuinely public cacheable route; private paths
   must remain excluded.
 - Never commit `.dev.vars`, secrets, `.wrangler/`, `dist/`, or test artifacts.
-- Update the design notes in `docs/02. PLAN.md` when behavior or tooling diverges.
+- Update the design notes in `docs/archive/02. PLAN.md` when behavior or tooling diverges.

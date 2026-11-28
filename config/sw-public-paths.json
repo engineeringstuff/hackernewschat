@@ -16,5 +16,5 @@
     "/offline",
     "/robots.txt"
   ],
-  "prefixes": ["/item", "/api/story"]
+  "prefixes": ["/item"]
 }

@@ -1,4 +1,4 @@
-// sw-build: v19-s1 policy-0f5ef490dff31336
+// sw-build: v24-s1 policy-7fd2ca74fdc587f1
 import {
   isCacheable,
   isNavigationRequest,
@@ -60,12 +60,37 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  if (url.searchParams.get("ref") === "push") {
+  if (url.searchParams.get("ref") === "push" || request.cache === "no-store") {
     return;
   }
 
-  event.respondWith(staleWhileRevalidate(event, request));
+  event.respondWith(
+    isNavigationRequest(request)
+      ? networkFirst(event, request)
+      : staleWhileRevalidate(event, request)
+  );
 });
+
+function networkFirst(event, request) {
+  const cachePromise = caches.open(PUBLIC_CACHE);
+  const network = fetch(request)
+    .then(async (response) => {
+      if (isCacheable(response)) {
+        const cache = await cachePromise;
+        await cache.put(request, response.clone()).catch(() => undefined);
+      }
+      return response;
+    })
+    .catch(() => undefined);
+
+  return network.then(async (response) => {
+    if (response) {
+      return response;
+    }
+    const cache = await cachePromise;
+    return (await cache.match(request)) ?? (await cache.match("/offline")) ?? Response.error();
+  });
+}
 
 function staleWhileRevalidate(event, request) {
   const cachePromise = caches.open(PUBLIC_CACHE);

@@ -1,11 +1,9 @@
 name: CI
 
-# Pre-release: automatic runs are intentionally disabled.
-# Restore push/pull_request when the repository is ready for public contributions.
 on:
+  push:
+  pull_request:
   workflow_dispatch:
-  # push:
-  # pull_request:
 
 permissions:
   contents: read

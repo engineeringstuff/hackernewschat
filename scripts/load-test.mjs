@@ -1,7 +1,9 @@
 const baseUrl = (process.env.BASE_URL ?? "http://127.0.0.1:8787").replace(/\/+$/, "");
 const totalRequests = Number(process.env.REQUESTS ?? 200);
 const concurrency = Number(process.env.CONCURRENCY ?? 20);
-const paths = (process.env.PATHS ?? "/,/news,/item?id=1,/api/story/1/meta")
+const paths = (
+  process.env.PATHS ?? "/,/news,/item?id=1,/api/story/1/meta,/api/story/1/comments?summary=1"
+)
   .split(",")
   .map((path) => path.trim())
   .filter(Boolean);

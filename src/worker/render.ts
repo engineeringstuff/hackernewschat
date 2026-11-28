@@ -295,6 +295,9 @@ export interface ItemPageOptions {
   tree: AlgoliaItem;
   storyId: number;
   comments: CommentTree;
+  liveEtag?: string | null;
+  lastCommentId?: number;
+  lastCommentCreatedAt?: number;
   currentPath: string;
 }
 
@@ -344,8 +347,21 @@ export function renderItemPage(options: ItemPageOptions): string {
             <a href="${hnUrl}" rel="noreferrer">View on Hacker News</a>
           </p>`
     }
-    <section class="comments-section">
+    <section
+      class="comments-section"
+      id="comments"
+      tabindex="-1"
+      ${
+        isStoryPage
+          ? html`data-story-id="${options.storyId}" data-descendants="${descendants}"
+            data-last-comment-id="${options.lastCommentId ?? 0}"
+            data-last-comment-created-at="${options.lastCommentCreatedAt ?? 0}"
+            data-comments-etag="${options.liveEtag ?? ""}"`
+          : ""
+      }
+    >
       <h2>${commentsHeading} (${options.comments.total})</h2>
+      <div id="live-comments" class="live-comments" role="status" aria-live="polite" hidden></div>
       ${
         options.comments.total > 0
           ? html`<ol class="comment-list">

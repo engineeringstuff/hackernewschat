@@ -13,6 +13,14 @@ Posting stays on Hacker News; reply actions deep-link there.
   <img src="docs/screenshots/inbox-light.png" width="49%" alt="Hack and Chat inbox">
 </p>
 
+![Hack and Chat item page with live comments](docs/screenshots/item-live.png)
+
+## Why not just use Hacker News?
+
+Use Hacker News if you only want to read and post there. Hack and Chat is for the parts HN does not
+provide: a no-login reply inbox, optional push notifications, and live comment updates on open
+threads. It never posts, votes, or submits on your behalf, and it is not affiliated with YC.
+
 ## Why
 
 Hacker News is excellent at reading and terrible at notifying you when someone replies to you. This
@@ -25,6 +33,7 @@ posting on your behalf.
 - Per-device sessions, pairing codes, recovery, export, and account deletion.
 - Optional Web Push with title-only defaults, opt-in snippets, per-device revoke, and signed
   one-time click attribution.
+- Live comment updates by polling, with a “new comments” affordance instead of forced scrolling.
 - No analytics, advertising, or third-party tracking.
 
 ## How it works
@@ -85,10 +94,11 @@ npm test                    # Vitest in the Workers runtime
 npm run test:coverage       # coverage report + thresholds
 npm run test:e2e:install    # once per machine
 npm run test:e2e
+npm run load-test           # includes list, item, meta, and comment-summary paths
 ```
 
-Current local gate: **146 Vitest / 24 Playwright tests**, with coverage thresholds enforced. Browser
-`app.js` and `sw.js` are covered by Playwright; `public/sw-policy.js` is also line-instrumented.
+Run `npm run ci` for the current test and coverage gate. Browser `app.js` and `sw.js` are covered by
+Playwright; `public/sw-policy.js` is also line-instrumented.
 
 CI runs locally with `npm run ci`. GitHub Actions is currently manual-only
 (`workflow_dispatch`) until the repository is ready for public contributions; restore the
@@ -127,7 +137,8 @@ Cloudflare zone and provisioned. Existing staging/development resource names ret
 
 - Unofficial and unaffiliated with Y Combinator or Hacker News. The project does not post, vote, or
   submit on your behalf.
-- Live polling is not implemented; the inbox is notification-driven.
+- Live comment updates use polling (meta + incremental + conditional refresh); the inbox is
+  notification-driven.
 - Push delivery and Turnstile still need validation across real browsers/providers and iOS/iPadOS
   installed PWAs before a public launch.
 - The project re-displays public HN stories and comments. No written HN/YC permission has been
@@ -142,10 +153,15 @@ Cloudflare zone and provisioned. Existing staging/development resource names ret
 - [`docs/07. OPERATIONS.md`](docs/07.%20OPERATIONS.md) — deployment, retention, alerts, runbook.
 - [`docs/05. LEGAL-GATES.md`](docs/05.%20LEGAL-GATES.md) — content/trademark/privacy gates.
 
+## Releasing
+
+See [`RELEASE.md`](RELEASE.md) for the public-launch checklist, domain/mailbox gates, live-provider
+validation, and legal sign-off.
+
 ## Contributing and security
 
-See [`CONTRIBUTING.md`](CONTRIBUTING.md) and [`SECURITY.md`](SECURITY.md). Please keep deployment
-manual; CI only validates changes.
+See [`CONTRIBUTING.md`](CONTRIBUTING.md), [`SECURITY.md`](SECURITY.md), and
+[`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md). Please keep deployment manual; CI only validates changes.
 
 ## License
 

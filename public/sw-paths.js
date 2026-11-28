@@ -15,4 +15,4 @@ export const PUBLIC_PATHS = new Set([
   "/offline",
   "/robots.txt"
 ]);
-export const PUBLIC_PREFIXES = ["/item", "/api/story"];
+export const PUBLIC_PREFIXES = ["/item"];

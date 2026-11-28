@@ -1,5 +1,35 @@
 import { SELF } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+function stubCommentTree(): void {
+  vi.stubGlobal(
+    "fetch",
+    async () =>
+      new Response(
+        JSON.stringify({
+          id: 9001,
+          type: "story",
+          children: [
+            {
+              id: 9002,
+              type: "comment",
+              parent_id: 9001,
+              story_id: 9001,
+              created_at_i: 1,
+              author: "alice",
+              text: "<p>hi</p>",
+              children: []
+            }
+          ]
+        }),
+        { headers: { "content-type": "application/json" } }
+      )
+  );
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 describe("worker", () => {
   it("serves the health endpoint", async () => {
@@ -15,7 +45,7 @@ describe("worker", () => {
 
     expect(body.ok).toBe(true);
     expect(body.environment).toBe("development");
-    expect(body.renderVersion).toBe("v19");
+    expect(body.renderVersion).toBe("v24");
     expect(body.push.configured).toBe(true);
     expect(body.push.keyPairValid).toBe(true);
   });
@@ -78,8 +108,9 @@ describe("worker", () => {
   });
 
   it("marks the comments API noindex", async () => {
-    const response = await SELF.fetch("https://example.com/api/story/1/comments");
-    expect(response.status).toBe(501);
+    stubCommentTree();
+    const response = await SELF.fetch("https://example.com/api/story/9001/comments");
+    expect(response.status).toBe(200);
     expect(response.headers.get("x-robots-tag")).toBe("noindex, nofollow");
   });
 
@@ -123,11 +154,12 @@ describe("worker", () => {
   });
 
   it("rate limits the comments API per IP", async () => {
+    stubCommentTree();
     const ip = "203.0.113.250";
     let last: Response | null = null;
 
     for (let index = 0; index < 31; index += 1) {
-      last = await SELF.fetch("https://example.com/api/story/1/comments", {
+      last = await SELF.fetch("https://example.com/api/story/9002/comments", {
         headers: {
           "cf-connecting-ip": ip
         }

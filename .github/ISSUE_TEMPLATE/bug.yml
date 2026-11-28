@@ -1,0 +1,45 @@
+name: Bug report
+description: Something is broken or behaves unexpectedly
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Do not include secrets, account tokens, or private user data. Report vulnerabilities privately via SECURITY.md.
+  - type: input
+    id: url
+    attributes:
+      label: URL or route
+      placeholder: https://hnchat.mirrexa.ai/item?id=...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior and reproduction steps
+    validations:
+      required: true
+  - type: dropdown
+    id: browser
+    attributes:
+      label: Browser
+      options: [Chrome, Firefox, Safari, Edge, Mobile browser, Installed PWA, Other]
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or screenshots
+      description: Redact tokens, cookies, email addresses, and push endpoints.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: I have not included secrets or another user's private data.
+          required: true
+        - label: This is not a security vulnerability.
+          required: true

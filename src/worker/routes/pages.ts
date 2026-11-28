@@ -24,7 +24,7 @@ import type { InboxFilter } from "../inbox";
 import { parsePreferences } from "../../shared/prefs";
 import { renderSettingsPage } from "../settings";
 import { cacheKey, cachedJson, cachedResponse } from "../cache";
-import { buildCommentTree } from "../comments";
+import { buildCommentTree, commentsEtag, lastCommentCreatedAt, lastCommentId } from "../comments";
 import { getCookie } from "hono/cookie";
 import { csrfGuard, noindex, privateNoStore } from "../middleware";
 import { rateLimit } from "../rate-limit";
@@ -206,6 +206,8 @@ pages.get(
         }
 
         const comments = buildCommentTree(tree);
+        const treeIsStory = tree.type === "story";
+        const liveEtag = treeIsStory ? await commentsEtag(id, comments) : null;
 
         return c.html(
           renderItemPage({
@@ -214,6 +216,9 @@ pages.get(
             tree,
             storyId: headerId,
             comments,
+            liveEtag,
+            lastCommentId: lastCommentId(comments),
+            lastCommentCreatedAt: lastCommentCreatedAt(comments),
             currentPath: c.req.path
           })
         );

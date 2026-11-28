@@ -19,8 +19,8 @@ service never posts on a user's behalf; reply actions open Hacker News.
 
 Read next:
 
-- [`docs/02. PLAN.md`](docs/02.%20PLAN.md) — architecture/design notes.
-- [`docs/01. DECISIONS.md`](docs/01.%20DECISIONS.md) — ADRs and rejected alternatives.
+- [`docs/archive/02. PLAN.md`](docs/archive/02.%20PLAN.md) — architecture/design notes.
+- [`docs/archive/01. DECISIONS.md`](docs/archive/01.%20DECISIONS.md) — ADRs and rejected alternatives.
 - [`docs/07. OPERATIONS.md`](docs/07.%20OPERATIONS.md) — deployment, alerts, retention, runbook.
 - [`docs/05. LEGAL-GATES.md`](docs/05.%20LEGAL-GATES.md) — content, trademark, privacy gates.
 - [`AGENTS.md`](AGENTS.md) — repository-specific agent conventions.
@@ -33,11 +33,11 @@ Read next:
 - Web Push: implemented (VAPID, subscription UI, Queue delivery, signed single-use click
   attribution, per-device controls, DLQ). Live provider/browser delivery remains a manual release
   check.
-- Live polling: not implemented.
+- Live polling: implemented (meta/incremental/conditional refresh, hidden-tab backoff, load-new affordance).
 - Public launch: not cleared. Content permission, trademark, DMCA/mailboxes, counsel review, and
   production provisioning remain external gates.
-- Last local gate: `npm run ci` passes with 146 Vitest and 24 Playwright tests, coverage thresholds,
-  and `public/sw-policy.js` in the coverage set.
+- The local gate is `npm run ci`; it enforces coverage thresholds and includes
+  `public/sw-policy.js` in the coverage set.
 
 ## Quick start
 
@@ -189,7 +189,6 @@ apply remote migrations before deployment.
 
 ## Limitations
 
-- Live polling is not implemented.
 - Web Push requires browser permission; iOS/iPadOS requires installing the PWA. Live provider
   delivery and real-browser Turnstile challenges still need manual validation.
 - VAPID fingerprint rotation disables old subscriptions, so users must re-enable push.

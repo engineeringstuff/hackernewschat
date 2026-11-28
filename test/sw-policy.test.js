@@ -15,7 +15,7 @@ describe("service worker cache policy", () => {
     expect(normalizePathname("/%6Eotifications")).toBe("/notifications");
     expect(isPublicRequest("/%6Eotifications")).toBe(false);
     expect(isPublicRequest("/%61pi/health")).toBe(false);
-    expect(isPublicRequest("/%61pi/story/1/meta")).toBe(true);
+    expect(isPublicRequest("/%61pi/story/1/meta")).toBe(false);
   });
 
   it("allows only explicit public paths", () => {
@@ -25,7 +25,7 @@ describe("service worker cache policy", () => {
     expect(isPublicRequest("/item")).toBe(true);
     expect(isPublicRequest("/notifications")).toBe(false);
     expect(isPublicRequest("/api/unread")).toBe(false);
-    expect(isPublicRequest("/api/story/1/comments")).toBe(true);
+    expect(isPublicRequest("/api/story/1/comments")).toBe(false);
   });
 
   it("refuses to cache private or no-store responses", () => {
