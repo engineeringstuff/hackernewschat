@@ -1,6 +1,6 @@
 import { env } from "cloudflare:test";
-import { beforeEach, describe, expect, it } from "vitest";
-import { checkHeartbeat, refreshLists } from "../src/worker/cron";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { checkHeartbeat, checkNotificationHealth, refreshLists } from "../src/worker/cron";
 
 beforeEach(async () => {
   await env.DB.prepare("DELETE FROM cursor").run();
@@ -47,4 +47,46 @@ describe("cron", () => {
       { name: "list_snapshot_at:topstories", value: now + 120 }
     ]);
   });
+
+  it("alerts on stale notification/prune cursors and DLQ growth", async () => {
+    const now = Math.floor(Date.now() / 1000);
+    await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO cursor (name, value) VALUES ('notify_last_success', ?) ON CONFLICT(name) DO UPDATE SET value = excluded.value"
+      ).bind(now - 1200),
+      env.DB.prepare(
+        "INSERT INTO cursor (name, value) VALUES ('last_prune_at', ?) ON CONFLICT(name) DO UPDATE SET value = excluded.value"
+      ).bind(now - 4 * 60 * 60),
+      env.DB.prepare(
+        "INSERT INTO push_dlq (subscription_id, username, notification_id, comment_id, payload, reason, created_at) VALUES (1, 'alice', 1, 1, '{}', 'not_found', ?)"
+      ).bind(now)
+    ]);
+    const dlqRows = Array.from({ length: 101 }, (_, index) =>
+      env.DB.prepare(
+        "INSERT INTO notify_dlq (comment_id, username, payload, created_at) VALUES (?, 'alice', '{}', ?)"
+      ).bind(10_000 + index, now)
+    );
+    for (let index = 0; index < dlqRows.length; index += 50) {
+      await env.DB.batch(dlqRows.slice(index, index + 50));
+    }
+
+    vi.stubGlobal("fetch", async () => new Response("ok"));
+    await checkNotificationHealth({
+      ...env,
+      ALERT_WEBHOOK_URL: "https://alert.example"
+    } as typeof env);
+
+    const alerts = await env.DB.prepare(
+      "SELECT name FROM cursor WHERE name LIKE 'alert:%' ORDER BY name"
+    ).all<{ name: string }>();
+    const names = alerts.results?.map((row) => row.name) ?? [];
+    expect(names).toContain("alert:notification_lag");
+    expect(names).toContain("alert:notification_dlq_growth");
+    expect(names).toContain("alert:push_dlq_growth");
+    expect(names).toContain("alert:prune_stale");
+  });
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
 });

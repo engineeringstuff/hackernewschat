@@ -17,6 +17,8 @@ const expectedTables = [
   "notify_dlq",
   "notify_pending",
   "pair_codes",
+  "push_clicks",
+  "push_dlq",
   "push_subs",
   "rate_events"
 ].sort();
@@ -34,6 +36,8 @@ const expectedIndexes = [
   "idx_notifications_username_created_at",
   "idx_notifications_username_dismissed_id",
   "idx_notify_pending_next_attempt_at",
+  "idx_push_clicks_used_at",
+  "idx_push_dlq_created_at",
   "idx_push_subs_device_id",
   "idx_push_subs_username",
   "idx_notifications_checked_at"

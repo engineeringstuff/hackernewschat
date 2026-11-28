@@ -1,5 +1,6 @@
 import { env } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { vapidFingerprint } from "../src/shared/push";
 import { resetClaimsCache, runNotificationTick } from "../src/ticker/ingest";
 
 function urlOf(input: RequestInfo | URL): string {
@@ -638,7 +639,10 @@ describe("push enqueue", () => {
         "INSERT INTO claimed_comments (comment_id, username, created_at_i) VALUES (?, 'alice', ?)"
       ).bind(800, now - 60),
       env.DB.prepare(
-        "INSERT INTO push_subs (username, device_id, endpoint, p256dh, auth) VALUES ('alice', 'device', 'https://fcm.googleapis.com/wp/ticker', 'key', 'auth')"
+        "INSERT INTO push_subs (username, device_id, endpoint, p256dh, auth, vapid_fingerprint) VALUES ('alice', 'device', 'https://fcm.googleapis.com/wp/ticker', 'key', 'auth', ?)"
+      ).bind(await vapidFingerprint(env)),
+      env.DB.prepare(
+        "INSERT INTO push_subs (username, device_id, endpoint, p256dh, auth, vapid_fingerprint) VALUES ('alice', 'old-device', 'https://fcm.googleapis.com/wp/old', 'key', 'auth', 'old')"
       )
     ]);
 
@@ -694,6 +698,7 @@ describe("push enqueue", () => {
 describe("push fan-out", () => {
   it("limits one notification to ten subscriptions", async () => {
     const now = Math.floor(Date.now() / 1000);
+    const fingerprint = await vapidFingerprint(env);
     await env.DB.batch([
       env.DB.prepare(
         "INSERT INTO claims (username, created_at, notify_since, verified_at) VALUES ('alice', ?, ?, ?)"
@@ -703,8 +708,8 @@ describe("push fan-out", () => {
       ).bind(now - 60),
       ...Array.from({ length: 11 }, (_, index) =>
         env.DB.prepare(
-          "INSERT INTO push_subs (username, device_id, endpoint, p256dh, auth) VALUES ('alice', 'device', ?, 'key', 'auth')"
-        ).bind(`https://fcm.googleapis.com/wp/fanout-${index}`)
+          "INSERT INTO push_subs (username, device_id, endpoint, p256dh, auth, vapid_fingerprint) VALUES ('alice', 'device', ?, 'key', 'auth', ?)"
+        ).bind(`https://fcm.googleapis.com/wp/fanout-${index}`, fingerprint)
       )
     ]);
 
@@ -745,5 +750,65 @@ describe("push fan-out", () => {
 
     const messages = sendBatch.mock.calls[0]?.[0] as Array<unknown>;
     expect(messages).toHaveLength(10);
+  });
+});
+
+describe("push hourly cap", () => {
+  it("records suppression when the hourly cap is exceeded", async () => {
+    const now = Math.floor(Date.now() / 1000);
+    const fingerprint = await vapidFingerprint(env);
+    const hour = new Date(now * 1000).toISOString().slice(0, 13);
+    const day = new Date(now * 1000).toISOString().slice(0, 10);
+    await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO claims (username, created_at, notify_since, verified_at) VALUES ('alice', ?, ?, ?)"
+      ).bind(now, now, now),
+      env.DB.prepare(
+        "INSERT INTO claimed_comments (comment_id, username, created_at_i) VALUES (800, 'alice', ?)"
+      ).bind(now - 60),
+      env.DB.prepare(
+        "INSERT INTO push_subs (username, device_id, endpoint, p256dh, auth, vapid_fingerprint) VALUES ('alice', 'device', 'https://fcm.googleapis.com/wp/capped', 'key', 'auth', ?)"
+      ).bind(fingerprint),
+      env.DB.prepare(
+        "INSERT INTO cap_counters (username, kind, scope_id, day, n, suppressed) VALUES ('alice', 'push_hour', ?, ?, 10, 0)"
+      ).bind(hour, day)
+    ]);
+
+    const sendBatch = vi.fn().mockResolvedValue(undefined);
+    const pushEnv = { ...env, PUSH_QUEUE: { sendBatch } } as unknown as typeof env;
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      const url = urlOf(input);
+      if (url.includes("search_by_date")) {
+        return searchResponse([
+          {
+            objectID: "938",
+            parent_id: 800,
+            story_id: 700,
+            author: "bob",
+            created_at_i: now,
+            story_title: "A story"
+          }
+        ]);
+      }
+      if (url.includes("/item/938.json")) {
+        return json({
+          id: 938,
+          type: "comment",
+          by: "bob",
+          parent: 800,
+          time: now,
+          text: "<p>Capped</p>"
+        });
+      }
+      return new Response("not found", { status: 404 });
+    });
+
+    await runNotificationTick(pushEnv);
+
+    expect(sendBatch).not.toHaveBeenCalled();
+    const row = await env.DB.prepare(
+      "SELECT suppressed FROM cap_counters WHERE username = 'alice' AND kind = 'push_hour'"
+    ).first<{ suppressed: number }>();
+    expect(row?.suppressed).toBe(1);
   });
 });

@@ -150,9 +150,24 @@ function encodeBase64Url(value: Uint8Array): string {
   return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
+export async function vapidFingerprint(env: Env): Promise<string | null> {
+  if (!env.VAPID_PUBLIC_KEY) {
+    return null;
+  }
+  const digest = await crypto.subtle.digest("SHA-256", encoder.encode(env.VAPID_PUBLIC_KEY));
+  return toHex(new Uint8Array(digest));
+}
+
+let vapidPairCache: { key: string; valid: boolean; expiresAt: number } | null = null;
+
 export async function vapidKeyPairValid(env: Env): Promise<boolean> {
   if (!pushConfigured(env)) {
     return false;
+  }
+
+  const cacheKey = `${env.VAPID_PUBLIC_KEY}:${env.VAPID_PRIVATE_KEY}:${env.VAPID_SUBJECT}`;
+  if (vapidPairCache && vapidPairCache.key === cacheKey && Date.now() < vapidPairCache.expiresAt) {
+    return vapidPairCache.valid;
   }
 
   const publicBytes = base64UrlToBytes(env.VAPID_PUBLIC_KEY as string);
@@ -182,19 +197,22 @@ export async function vapidKeyPairValid(env: Env): Promise<boolean> {
       false,
       ["sign"]
     );
-    const challenge = encoder.encode("hackernewschat-vapid-check");
+    const challenge = encoder.encode("hackandchat-vapid-check");
     const signature = await crypto.subtle.sign(
       { name: "ECDSA", hash: "SHA-256" },
       privateKey,
       challenge
     );
-    return crypto.subtle.verify(
+    const valid = await crypto.subtle.verify(
       { name: "ECDSA", hash: "SHA-256" },
       publicKey,
       signature,
       challenge
     );
+    vapidPairCache = { key: cacheKey, valid, expiresAt: Date.now() + 5 * 60_000 };
+    return valid;
   } catch {
+    vapidPairCache = { key: cacheKey, valid: false, expiresAt: Date.now() + 60_000 };
     return false;
   }
 }
@@ -250,6 +268,11 @@ export async function verifyPushClick(
     bytes
   );
   return valid === true;
+}
+
+export async function hashPushClickSignature(signature: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", encoder.encode(signature));
+  return toHex(new Uint8Array(digest));
 }
 
 export async function pushClickUrl(

@@ -28,7 +28,8 @@ const environments = [
     suffix: "-production",
     databaseId: resources.production.databaseId,
     kvId: resources.production.kvId,
-    turnstileSiteKey: resources.production.turnstileSiteKey ?? ""
+    turnstileSiteKey: resources.production.turnstileSiteKey ?? "",
+    customDomain: "hackandchat.com"
   }
 ];
 

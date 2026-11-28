@@ -50,6 +50,41 @@ export async function checkHeartbeat(env: Env): Promise<boolean> {
   }
 }
 
+export async function checkNotificationHealth(env: Env): Promise<void> {
+  try {
+    const now = Math.floor(Date.now() / 1000);
+    const [cursor, pending, dlq, pushDlq] = await Promise.all([
+      env.DB.prepare(
+        "SELECT name, value FROM cursor WHERE name IN ('notify_last_success','last_prune_at')"
+      ).all<{ name: string; value: number }>(),
+      env.DB.prepare("SELECT COUNT(*) AS n FROM notify_pending").first<{ n: number }>(),
+      env.DB.prepare("SELECT COUNT(*) AS n FROM notify_dlq").first<{ n: number }>(),
+      env.DB.prepare("SELECT COUNT(*) AS n FROM push_dlq").first<{ n: number }>()
+    ]);
+    const values = new Map((cursor.results ?? []).map((row) => [row.name, row.value]));
+    const notifyAt = values.get("notify_last_success");
+    const pruneAt = values.get("last_prune_at");
+
+    if (notifyAt && now - notifyAt > 15 * 60) {
+      await alert(env, "notification_lag", { lagSeconds: now - notifyAt });
+    }
+    if ((pending?.n ?? 0) > 500) {
+      await alert(env, "notification_pending_growth", { pending: pending?.n });
+    }
+    if ((dlq?.n ?? 0) > 100) {
+      await alert(env, "notification_dlq_growth", { dlq: dlq?.n });
+    }
+    if ((pushDlq?.n ?? 0) > 0) {
+      await alert(env, "push_dlq_growth", { dlq: pushDlq?.n });
+    }
+    if (pruneAt && now - pruneAt > 2 * 60 * 60) {
+      await alert(env, "prune_stale", { lagSeconds: now - pruneAt });
+    }
+  } catch (error) {
+    log("error", "notification_health_check_failed", { error: errorMessage(error) });
+  }
+}
+
 export async function refreshLists(env: Env): Promise<void> {
   try {
     const now = Math.floor(Date.now() / 1000);
@@ -173,6 +208,7 @@ export async function handleScheduled(
 ): Promise<void> {
   const staleHeartbeat = await checkHeartbeat(env);
   ctx.waitUntil(ensureTicker(env, staleHeartbeat));
+  ctx.waitUntil(checkNotificationHealth(env));
   ctx.waitUntil(refreshLists(env));
   ctx.waitUntil(refreshClaimedStories(env));
   ctx.waitUntil(pruneJob(env));

@@ -21,7 +21,7 @@ if (themeToggle) {
     themeToggle.setAttribute("aria-pressed", String(dark));
     themeToggle.setAttribute("aria-label", dark ? "Switch to light mode" : "Switch to dark mode");
     if (themeColor) {
-      themeColor.setAttribute("content", dark ? "#111111" : "#ff6600");
+      themeColor.setAttribute("content", dark ? "#0b1211" : "#2dd4bf");
     }
   };
 
@@ -65,7 +65,7 @@ if ("serviceWorker" in navigator) {
 
   window.addEventListener("load", () => {
     navigator.serviceWorker
-      .register("/sw.js", { type: "module" })
+      .register("/sw.js", { type: "module", updateViaCache: "none" })
       .then((registration) => {
         if (registration.waiting && navigator.serviceWorker.controller) {
           promptToUpdate(registration.waiting);
@@ -416,7 +416,7 @@ pairMint?.addEventListener("submit", async (event) => {
         });
         if (qrResponse.ok) {
           const image = document.createElement("img");
-          image.src = URL.createObjectURL(await qrResponse.blob());
+          image.src = `data:image/svg+xml;base64,${btoa(await qrResponse.text())}`;
           image.alt = "Pairing QR code";
           image.width = 180;
           image.height = 180;
@@ -660,7 +660,7 @@ if (notificationList) {
   });
 }
 
-const RECOVERY_KEY = "hackernewschat-recovery";
+const RECOVERY_KEY = "hackandchat-recovery";
 const recoverForm = document.querySelector("#recover-form");
 const recoverResult = document.querySelector("#recover-result");
 
@@ -1003,6 +1003,7 @@ if (pushToggle) {
   const sameKey = (left, right) =>
     left.length === right.length && left.every((value, index) => value === right[index]);
   let subscribed = pushToggle.dataset.subscribed === "true";
+  let pushInteracted = false;
 
   const initPush = async () => {
     if (
@@ -1024,6 +1025,9 @@ if (pushToggle) {
     try {
       const registration = await navigator.serviceWorker.ready;
       let current = await registration.pushManager.getSubscription();
+      if (pushInteracted) {
+        return;
+      }
       const currentKey = current?.options?.applicationServerKey;
       if (
         current &&
@@ -1038,6 +1042,19 @@ if (pushToggle) {
         setPushLabel(false);
         setPushStatus("Push was reset after a key change. Enable push again.");
         return;
+      }
+      if (current && !subscribed) {
+        const json = current.toJSON();
+        const response = await postJson("/api/push/subscribe", {
+          endpoint: json.endpoint,
+          keys: json.keys
+        });
+        if (response.ok) {
+          subscribed = true;
+          setPushLabel(true);
+          setPushStatus("Push is enabled on this device.");
+          return;
+        }
       }
       if (current) {
         setPushStatus(subscribed ? "Push is enabled on this device." : "Push is ready to enable.");
@@ -1055,6 +1072,7 @@ if (pushToggle) {
 
   const pushTest = document.querySelector("#push-test");
   pushTest?.addEventListener("click", async () => {
+    pushInteracted = true;
     pushTest.disabled = true;
     try {
       const response = await postJson("/api/push/test", {});
@@ -1070,7 +1088,17 @@ if (pushToggle) {
   });
 
   pushToggle.addEventListener("click", async () => {
+    pushInteracted = true;
     pushToggle.disabled = true;
+
+    if (!subscribed) {
+      const permission = await Notification.requestPermission();
+      if (permission !== "granted") {
+        setPushStatus("Notification permission was not granted.");
+        pushToggle.disabled = false;
+        return;
+      }
+    }
 
     try {
       const registration = await navigator.serviceWorker.ready;
@@ -1087,12 +1115,6 @@ if (pushToggle) {
         subscribed = false;
         setPushLabel(false);
         setPushStatus("Push is off on this device.");
-        return;
-      }
-
-      const permission = await Notification.requestPermission();
-      if (permission !== "granted") {
-        setPushStatus("Notification permission was not granted.");
         return;
       }
 

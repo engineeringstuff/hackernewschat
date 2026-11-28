@@ -2,9 +2,11 @@ import { env, SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import {
   pushClickUrl,
+  pushConfigured,
   signPushClick,
   validatePushEndpoint,
   validatePushKeys,
+  vapidKeyPairValid,
   verifyPushClick
 } from "../src/shared/push";
 
@@ -26,6 +28,16 @@ describe("push validation and click signatures", () => {
     expect(validatePushEndpoint("https://evil.example/push")).toBeNull();
     expect(validatePushEndpoint("https://fcm.googleapis.com:8443/wp/abc")).toBeNull();
     expect(validatePushEndpoint("https://user:pass@fcm.googleapis.com/wp/abc")).toBeNull();
+  });
+
+  it("rejects mismatched VAPID key pairs", async () => {
+    await expect(vapidKeyPairValid(env)).resolves.toBe(true);
+    const mismatched = {
+      ...env,
+      VAPID_PRIVATE_KEY: "A".repeat(43)
+    } as typeof env;
+    await expect(vapidKeyPairValid(mismatched)).resolves.toBe(false);
+    expect(pushConfigured(mismatched)).toBe(true);
   });
 
   it("validates exact subscription key material", () => {
@@ -86,9 +98,16 @@ describe("push validation and click signatures", () => {
       commentId: 99
     };
 
-    const first = await SELF.fetch("https://example.com/api/push/click", {
+    const missingHeader = await SELF.fetch("https://example.com/api/push/click", {
       method: "POST",
       headers: { "content-type": "application/json" },
+      body: JSON.stringify(body)
+    });
+    expect(missingHeader.status).toBe(403);
+
+    const first = await SELF.fetch("https://example.com/api/push/click", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-push-click": "1" },
       body: JSON.stringify(body)
     });
     expect(first.status).toBe(200);
@@ -96,10 +115,25 @@ describe("push validation and click signatures", () => {
 
     const replay = await SELF.fetch("https://example.com/api/push/click", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", "x-push-click": "1" },
       body: JSON.stringify(body)
     });
     expect(await replay.json()).toEqual({ ok: false });
+
+    const secondSignature = await signPushClick(env, row?.id as number, now + 60, 42, 100);
+    const second = await SELF.fetch("https://example.com/api/push/click", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-push-click": "1" },
+      body: JSON.stringify({ ...body, signature: secondSignature, commentId: 100 })
+    });
+    expect(await second.json()).toEqual({ ok: true });
+
+    const alternatingReplay = await SELF.fetch("https://example.com/api/push/click", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-push-click": "1" },
+      body: JSON.stringify(body)
+    });
+    expect(await alternatingReplay.json()).toEqual({ ok: false });
 
     const claim = await env.DB.prepare(
       "SELECT last_seen_at FROM claims WHERE username = 'alice'"

@@ -6,7 +6,8 @@ import {
   pushConfigured,
   vapidKeyPairValid,
   validatePushEndpoint,
-  validatePushKeys
+  validatePushKeys,
+  vapidFingerprint
 } from "../shared/push";
 import type { PushMessage } from "../shared/queue";
 
@@ -16,6 +17,7 @@ interface StoredSubscription {
   p256dh: string;
   auth: string;
   disabled_at: number | null;
+  vapid_fingerprint: string | null;
 }
 
 const MAX_ATTEMPTS = 10;
@@ -30,7 +32,7 @@ async function loadSubscription(
   message: PushMessage
 ): Promise<StoredSubscription | null> {
   return env.DB.prepare(
-    "SELECT id, endpoint, p256dh, auth, disabled_at FROM push_subs WHERE id = ? AND username = ?"
+    "SELECT id, endpoint, p256dh, auth, disabled_at, vapid_fingerprint FROM push_subs WHERE id = ? AND username = ?"
   )
     .bind(message.subscriptionId, message.username)
     .first<StoredSubscription>();
@@ -46,6 +48,24 @@ async function deleteSubscription(env: Env, id: number): Promise<void> {
   await env.DB.prepare("DELETE FROM push_subs WHERE id = ?").bind(id).run();
 }
 
+async function recordPushDlq(env: Env, message: PushMessage, reason: string): Promise<void> {
+  await env.DB.prepare(
+    `INSERT INTO push_dlq
+       (subscription_id, username, notification_id, comment_id, payload, reason, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`
+  )
+    .bind(
+      message.subscriptionId,
+      message.username,
+      message.notificationId,
+      message.commentId,
+      JSON.stringify(message),
+      reason,
+      Math.floor(Date.now() / 1000)
+    )
+    .run();
+}
+
 function retryAfterSeconds(response: Response): number {
   const raw = response.headers.get("retry-after");
   const seconds = raw ? Number(raw) : NaN;
@@ -54,13 +74,24 @@ function retryAfterSeconds(response: Response): number {
     : RETRY_DELAY_SECONDS;
 }
 
-async function processMessage(message: Message<PushMessage>, env: Env): Promise<void> {
+async function processMessage(
+  message: Message<PushMessage>,
+  env: Env,
+  vapidFingerprintValue: string
+): Promise<void> {
   const body = message.body;
   const attempts = message.attempts ?? 1;
 
   try {
     const subscription = await loadSubscription(env, body);
     if (!subscription || subscription.disabled_at !== null) {
+      message.ack();
+      return;
+    }
+
+    if (subscription.vapid_fingerprint !== vapidFingerprintValue) {
+      await disableSubscription(env, subscription.id);
+      await alert(env, "push_vapid_rotated", { subscriptionId: subscription.id });
       message.ack();
       return;
     }
@@ -111,7 +142,7 @@ async function processMessage(message: Message<PushMessage>, env: Env): Promise<
       method: "POST",
       headers: payload.headers,
       body: payload.body,
-      redirect: "error",
+      redirect: "manual",
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS)
     });
 
@@ -136,12 +167,13 @@ async function processMessage(message: Message<PushMessage>, env: Env): Promise<
     if (response.status === 404) {
       if (attempts >= MAX_ATTEMPTS) {
         await disableSubscription(env, subscription.id);
+        await recordPushDlq(env, body, "not_found");
         await alert(env, "push_subscription_disabled", {
           notificationId: body.notificationId,
           subscriptionId: subscription.id,
           reason: "not_found"
         });
-        message.retry();
+        message.ack();
       } else {
         message.retry({ delaySeconds: NOT_FOUND_RETRY_SECONDS });
       }
@@ -149,6 +181,7 @@ async function processMessage(message: Message<PushMessage>, env: Env): Promise<
     }
 
     if (response.status === 413) {
+      await recordPushDlq(env, body, "payload_rejected");
       await alert(env, "push_payload_rejected", {
         notificationId: body.notificationId,
         subscriptionId: subscription.id
@@ -164,12 +197,13 @@ async function processMessage(message: Message<PushMessage>, env: Env): Promise<
         status: response.status
       });
       if (attempts >= MAX_ATTEMPTS) {
+        await recordPushDlq(env, body, `status_${response.status}`);
         await alert(env, "push_delivery_failed", {
           notificationId: body.notificationId,
           subscriptionId: subscription.id,
           status: response.status
         });
-        message.retry();
+        message.ack();
       } else {
         message.retry({ delaySeconds: RETRY_DELAY_SECONDS });
       }
@@ -191,12 +225,13 @@ async function processMessage(message: Message<PushMessage>, env: Env): Promise<
     });
 
     if (attempts >= MAX_ATTEMPTS) {
+      await recordPushDlq(env, body, "delivery_error");
       await alert(env, "push_delivery_failed", {
         notificationId: body.notificationId,
         subscriptionId: body.subscriptionId,
         error: errorMessage(error)
       });
-      message.retry();
+      message.ack();
     } else {
       message.retry({ delaySeconds: RETRY_DELAY_SECONDS });
     }
@@ -209,7 +244,8 @@ export async function handleQueue(
   _ctx: ExecutionContext
 ): Promise<void> {
   const configured = pushConfigured(env) && (await vapidKeyPairValid(env));
-  if (!configured) {
+  const fingerprint = configured ? await vapidFingerprint(env) : null;
+  if (!configured || !fingerprint) {
     log("error", "push_configuration_invalid");
     await alert(env, "push_configuration_invalid", {});
     for (const message of batch.messages) {
@@ -237,7 +273,7 @@ export async function handleQueue(
         continue;
       }
 
-      await processMessage(message, env);
+      await processMessage(message, env, fingerprint);
     }
   };
 

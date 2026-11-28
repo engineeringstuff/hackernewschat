@@ -56,6 +56,10 @@ cpu_ms = 30000
 [triggers]
 crons = ["* * * * *"]
 
+[[routes]]
+pattern = "hackandchat.com"
+custom_domain = true
+
 [[ratelimits]]
 name = "ITEM_RATE_LIMITER"
 namespace_id = "731201"

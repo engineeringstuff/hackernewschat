@@ -1,7 +1,7 @@
 import { html, raw } from "hono/html";
 import { HN_ORIGIN } from "../shared/config";
 import { relativeTime } from "../shared/time";
-import { truncateText } from "../shared/sanitise";
+import { truncateText } from "../shared/sanitize";
 import type { Env } from "../shared/env";
 import { documentShell } from "./render";
 
@@ -238,7 +238,7 @@ export function renderInboxPage(options: InboxPageOptions): string {
     }`.toString();
 
   return documentShell({
-    title: "Inbox | hackernewschat",
+    title: "Inbox | Hack and Chat",
     body,
     currentPath: "/notifications",
     noindex: true
@@ -262,7 +262,7 @@ export function renderInboxSignedOut(): string {
     </p>`.toString();
 
   return documentShell({
-    title: "Inbox | hackernewschat",
+    title: "Inbox | Hack and Chat",
     body,
     currentPath: "/notifications",
     noindex: true
@@ -343,7 +343,7 @@ export function renderClaimPage(
     </p>`.toString();
 
   return documentShell({
-    title: "Claim username | hackernewschat",
+    title: "Claim username | Hack and Chat",
     body,
     currentPath: "/claim",
     noindex: true
@@ -404,7 +404,7 @@ export function renderPairPage(
     <p id="pair-result" class="claim-result" role="status" aria-live="polite"></p>`.toString();
 
   return documentShell({
-    title: "Pair a device | hackernewschat",
+    title: "Pair a device | Hack and Chat",
     body,
     currentPath: "/pair",
     noindex: true
@@ -449,7 +449,7 @@ export function renderRecoverPage(options: { turnstileSiteKey?: string } = {}): 
     <p class="muted"><a href="/claim">Back to claiming</a>.</p>`.toString();
 
   return documentShell({
-    title: "Recover a claim | hackernewschat",
+    title: "Recover a claim | Hack and Chat",
     body,
     currentPath: "/recover",
     noindex: true

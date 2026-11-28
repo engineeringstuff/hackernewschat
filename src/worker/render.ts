@@ -6,7 +6,7 @@ import type { ListSnapshot, StorySummary } from "../shared/lists";
 import type { AlgoliaItem, HnItem } from "../shared/hn";
 import type { CommentNode, CommentTree } from "./comments";
 
-const SITE_NAME = "hackernewschat";
+const SITE_NAME = "Hack and Chat";
 
 interface DocumentOptions {
   title: string;
@@ -66,7 +66,7 @@ export function documentShell(options: DocumentOptions): string {
         <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
         <script src="/theme-init.js"></script>
         <link rel="stylesheet" href="/styles.css" />
-        <meta id="theme-color" name="theme-color" content="#ff6600" />
+        <meta id="theme-color" name="theme-color" content="#2dd4bf" />
       </head>
       <body>
         <a class="skip-link" href="#main">Skip to content</a>
@@ -91,7 +91,7 @@ export function documentShell(options: DocumentOptions): string {
               id="install-app"
               class="install-button"
               type="button"
-              title="Install hackernewschat"
+              title="Install Hack and Chat"
               hidden
             >
               Install app
@@ -100,7 +100,6 @@ export function documentShell(options: DocumentOptions): string {
         </header>
         <div class="site-notice">
           <span>An unofficial, read-only Hacker News reader.</span>
-          ${currentPath === "/waitlist" ? "" : html`<a href="/waitlist">Join the beta →</a>`}
         </div>
         <p id="ios-install" class="install-note muted" hidden>
           On iPhone or iPad, use Share → Add to Home Screen.
@@ -109,14 +108,7 @@ export function documentShell(options: DocumentOptions): string {
         <div id="live-region" class="sr-only" aria-live="polite" aria-atomic="true"></div>
         <footer class="site-footer">
           <p>Unofficial Hacker News client. Not affiliated with Y Combinator.</p>
-          <p>
-            <a href="${HN_ORIGIN}" rel="noreferrer">Hacker News</a> ·
-            ${
-              currentPath === "/waitlist"
-                ? html`<span>Join the beta</span>`
-                : html`<a href="/waitlist">Join the beta</a>`
-            }
-          </p>
+          <p><a href="${HN_ORIGIN}" rel="noreferrer">Hacker News</a></p>
           <p class="footer-links">
             <a href="/claim">Claim username</a> · <a href="/settings">Settings</a> ·
             <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a> ·
@@ -240,7 +232,7 @@ export function renderListPage(options: ListPageOptions): string {
             ${raw(rows)}
           </ol>`
         : html`<p class="notice">The ranked list is temporarily unavailable.</p>
-            <p class="muted"><a href="/waitlist">Join the beta</a> for updates.</p>`
+            <p class="muted"><a href="/claim">Set up your inbox</a>.</p>`
     }
     ${raw(renderPagination(options.page, totalPages, paginationBase))}`.toString();
 
@@ -470,7 +462,7 @@ export function renderNotificationsPage(currentPath = "/notifications"): string 
     </section>
     <p class="notice">
       We are building a no-login reply inbox and optional phone notifications.
-      <a href="/waitlist">Join the beta</a> to get access when it opens.
+      <a href="/claim">Verify your Hacker News username</a> to use the inbox.
     </p>
     <p class="muted">
       For now, you can read threads and reply directly on

@@ -1,9 +1,10 @@
-// sw-build: v10-s1 policy-bb55e8bbbaa9bee0
+// sw-build: v19-s1 policy-0f5ef490dff31336
 import {
   isCacheable,
   isNavigationRequest,
   isPublicRequest,
   notificationClickData,
+  pickNotificationClient,
   readPushPayload
 } from "./sw-policy.js";
 import { APP_VERSION } from "./sw-version.js";
@@ -117,16 +118,52 @@ self.addEventListener("push", (event) => {
   event.waitUntil(self.registration.showNotification(title, options));
 });
 
+function decodePublicKey(value) {
+  const padded = value.replace(/-/g, "+").replace(/_/g, "/");
+  const decoded = atob(padded.padEnd(Math.ceil(padded.length / 4) * 4, "="));
+  return Uint8Array.from(decoded, (char) => char.charCodeAt(0));
+}
+
 self.addEventListener("pushsubscriptionchange", (event) => {
   event.waitUntil(
-    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
+    (async () => {
+      try {
+        const configResponse = await fetch("/api/push/config", { cache: "no-store" });
+        const config = await configResponse.json();
+        if (!config.publicKey) {
+          throw new Error("push_not_configured");
+        }
+        const subscription =
+          event.newSubscription ||
+          (await self.registration.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: decodePublicKey(config.publicKey)
+          }));
+        const json = subscription.toJSON();
+        const response = await fetch("/api/push/refresh", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: {
+            "content-type": "application/json",
+            "x-push-refresh": "1"
+          },
+          body: JSON.stringify({ endpoint: json.endpoint, keys: json.keys })
+        });
+        if (response.ok) {
+          return;
+        }
+      } catch {
+        // Fall through to settings so the user can re-enable manually.
+      }
+
+      const clients = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
       for (const client of clients) {
         if ("focus" in client) {
           return client.focus();
         }
       }
       return self.clients.openWindow("/settings");
-    })
+    })()
   );
 });
 
@@ -143,7 +180,10 @@ self.addEventListener("notificationclick", (event) => {
         if (clickData.click) {
           await fetch("/api/push/click", {
             method: "POST",
-            headers: { "content-type": "application/json" },
+            headers: {
+              "content-type": "application/json",
+              "x-push-click": "1"
+            },
             body: JSON.stringify(clickData.click)
           });
         }
@@ -152,11 +192,7 @@ self.addEventListener("notificationclick", (event) => {
       }
 
       const clients = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-      const targetUrl = new URL(target, self.location.origin);
-      const storyId = targetUrl.searchParams.get("id");
-      const preferred = storyId
-        ? clients.find((client) => client.url.includes(`/item?id=${storyId}`))
-        : undefined;
+      const preferred = pickNotificationClient(clients, target, self.location.origin);
       const ordered = preferred
         ? [preferred, ...clients.filter((client) => client !== preferred)]
         : clients;

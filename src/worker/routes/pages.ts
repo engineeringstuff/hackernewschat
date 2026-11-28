@@ -9,7 +9,7 @@ import { MAX_PAGE, PAGE_SIZE } from "../../shared/lists";
 import type { ListSnapshot } from "../../shared/lists";
 import { errorMessage, log } from "../../shared/log";
 import { RENDER_VERSION, SANITIZER_VERSION } from "../../shared/version";
-import { normaliseEmail } from "../../shared/waitlist";
+import { normalizeEmail } from "../../shared/waitlist";
 import { clearSessionCookies, constantTimeEqual, csrfCookieName, getSession } from "../identity";
 import {
   getUnreadCount,
@@ -260,7 +260,7 @@ pages.post(
       return c.redirect("/waitlist?error=invalid", 303);
     }
 
-    const email = normaliseEmail(form.email);
+    const email = normalizeEmail(form.email);
     if (!email) {
       return c.redirect("/waitlist?error=invalid", 303);
     }

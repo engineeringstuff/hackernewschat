@@ -162,6 +162,18 @@ describe("prune", () => {
         "INSERT INTO cap_counters (username, kind, scope_id, day, n, suppressed) VALUES ('push', 'push_hour', 'h2', ?, 1, 0)"
       ).bind(day(1)),
       env.DB.prepare(
+        "INSERT INTO push_clicks (sig_hash, subscription_id, used_at) VALUES ('old-click', 1, ?)"
+      ).bind(now - 3 * DAY),
+      env.DB.prepare(
+        "INSERT INTO push_clicks (sig_hash, subscription_id, used_at) VALUES ('keep-click', 1, ?)"
+      ).bind(now - DAY),
+      env.DB.prepare(
+        "INSERT INTO push_dlq (subscription_id, username, notification_id, comment_id, payload, reason, created_at) VALUES (1, 'old', 60, 60, '{}', 'not_found', ?)"
+      ).bind(now - 31 * DAY),
+      env.DB.prepare(
+        "INSERT INTO push_dlq (subscription_id, username, notification_id, comment_id, payload, reason, created_at) VALUES (1, 'old', 61, 61, '{}', 'not_found', ?)"
+      ).bind(now - 29 * DAY),
+      env.DB.prepare(
         "INSERT INTO push_subs (username, device_id, endpoint, p256dh, auth, created_at) VALUES ('push', 'd', 'https://fcm.googleapis.com/wp/old', 'key', 'auth', ?)"
       ).bind(now - 91 * DAY),
       env.DB.prepare(
@@ -234,6 +246,10 @@ describe("prune", () => {
     expect(await exists("rate_events", "day", day(1))).toBe(true);
     expect(await exists("cap_counters", "scope_id", "h1")).toBe(false);
     expect(await exists("cap_counters", "scope_id", "h2")).toBe(true);
+    expect(await exists("push_clicks", "sig_hash", "old-click")).toBe(false);
+    expect(await exists("push_clicks", "sig_hash", "keep-click")).toBe(true);
+    expect(await exists("push_dlq", "notification_id", 60)).toBe(false);
+    expect(await exists("push_dlq", "notification_id", 61)).toBe(true);
     const disabledPush = await env.DB.prepare(
       "SELECT disabled_at FROM push_subs WHERE endpoint = 'https://fcm.googleapis.com/wp/old'"
     ).first<{ disabled_at: number | null }>();

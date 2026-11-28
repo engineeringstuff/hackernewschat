@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { sanitiseHtml } from "../src/shared/sanitise";
+import { sanitizeHtml } from "../src/shared/sanitize";
 
-describe("sanitiseHtml benchmark", () => {
-  it("sanitises a 2,000-comment corpus", () => {
+describe("sanitizeHtml benchmark", () => {
+  it("sanitizes a 2,000-comment corpus", () => {
     const comments = Array.from(
       { length: 2_000 },
       (_, index) =>
@@ -10,12 +10,12 @@ describe("sanitiseHtml benchmark", () => {
     );
 
     const started = performance.now();
-    const output = comments.map((comment) => sanitiseHtml(comment));
+    const output = comments.map((comment) => sanitizeHtml(comment));
     const elapsed = performance.now() - started;
 
     expect(output).toHaveLength(2_000);
     expect(output[0]).toContain("Comment 0");
     expect(elapsed).toBeLessThan(2_000);
-    console.log(`sanitise 2000 comments: ${elapsed.toFixed(1)}ms`);
+    console.log(`sanitize 2000 comments: ${elapsed.toFixed(1)}ms`);
   });
 });

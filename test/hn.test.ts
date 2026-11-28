@@ -143,7 +143,7 @@ describe("hn adapters", () => {
     await expect(fetchTopStories(env)).rejects.toThrow("invalid_topstories_response");
   });
 
-  it("normalises missing tree children", async () => {
+  it("normalizes missing tree children", async () => {
     vi.stubGlobal("fetch", async () => jsonResponse(treeFixture));
 
     await expect(fetchTree(env, 1)).resolves.toMatchObject({ id: 1, children: [] });

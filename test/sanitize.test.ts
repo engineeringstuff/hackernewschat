@@ -1,24 +1,24 @@
 import { describe, expect, it } from "vitest";
-import { plainTextFromHtml, sanitiseHtml, truncateText } from "../src/shared/sanitise";
+import { plainTextFromHtml, sanitizeHtml, truncateText } from "../src/shared/sanitize";
 
-describe("sanitiseHtml", () => {
+describe("sanitizeHtml", () => {
   it("keeps the allowed tag subset", () => {
-    expect(sanitiseHtml("<p>Hello <b>world</b></p>")).toBe("<p>Hello <b>world</b></p>");
+    expect(sanitizeHtml("<p>Hello <b>world</b></p>")).toBe("<p>Hello <b>world</b></p>");
   });
 
   it("strips attributes outside the allowlist", () => {
-    expect(sanitiseHtml('<p onclick="alert(1)" class="note" style="color:red">Hi</p>')).toBe(
+    expect(sanitizeHtml('<p onclick="alert(1)" class="note" style="color:red">Hi</p>')).toBe(
       "<p>Hi</p>"
     );
   });
 
   it("rejects javascript URLs", () => {
-    const result = sanitiseHtml('<a href="javascript:alert(1)">click</a>');
+    const result = sanitizeHtml('<a href="javascript:alert(1)">click</a>');
     expect(result).not.toContain("javascript:");
   });
 
   it("forces rel on links and strips target", () => {
-    const result = sanitiseHtml('<a href="https://example.com" target="_blank" rel="opener">x</a>');
+    const result = sanitizeHtml('<a href="https://example.com" target="_blank" rel="opener">x</a>');
 
     expect(result).toContain('href="https://example.com"');
     expect(result).toContain('rel="nofollow noreferrer"');
@@ -27,13 +27,13 @@ describe("sanitiseHtml", () => {
   });
 
   it("rejects protocol-relative URLs", () => {
-    const result = sanitiseHtml('<a href="//evil.example/x">x</a>');
+    const result = sanitizeHtml('<a href="//evil.example/x">x</a>');
     expect(result).not.toContain("//evil.example");
   });
 
   it("removes script and style contents", () => {
-    expect(sanitiseHtml("<script>alert(1)</script><p>ok</p>")).toBe("<p>ok</p>");
-    expect(sanitiseHtml("<style>p{color:red}</style><p>ok</p>")).toBe("<p>ok</p>");
+    expect(sanitizeHtml("<script>alert(1)</script><p>ok</p>")).toBe("<p>ok</p>");
+    expect(sanitizeHtml("<style>p{color:red}</style><p>ok</p>")).toBe("<p>ok</p>");
   });
 });
 

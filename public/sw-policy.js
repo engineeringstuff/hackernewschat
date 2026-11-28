@@ -1,6 +1,6 @@
 import { PUBLIC_PATHS, PUBLIC_PREFIXES } from "./sw-paths.js";
 
-export function normalisePathname(pathname) {
+export function normalizePathname(pathname) {
   let value = pathname;
 
   for (let attempt = 0; attempt < 2; attempt += 1) {
@@ -19,7 +19,7 @@ export function normalisePathname(pathname) {
 }
 
 export function isPublicRequest(pathname) {
-  const normalized = normalisePathname(pathname);
+  const normalized = normalizePathname(pathname);
 
   return (
     PUBLIC_PATHS.has(normalized) ||
@@ -38,6 +38,28 @@ export function isCacheable(response) {
 
 export function isNavigationRequest(request) {
   return request.mode === "navigate" || request.destination === "document";
+}
+
+export function pickNotificationClient(clients, target, origin) {
+  try {
+    const targetUrl = new URL(target, origin);
+    const storyId = targetUrl.searchParams.get("id");
+    if (!storyId) {
+      return clients[0];
+    }
+    return (
+      clients.find((client) => {
+        try {
+          const candidate = new URL(client.url);
+          return candidate.pathname === "/item" && candidate.searchParams.get("id") === storyId;
+        } catch {
+          return false;
+        }
+      }) ?? clients[0]
+    );
+  } catch {
+    return clients[0];
+  }
 }
 
 export function notificationClickData(raw, origin) {

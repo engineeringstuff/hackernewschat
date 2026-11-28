@@ -5,7 +5,8 @@ import {
   PUSH_HOURLY_LIMIT,
   PUSH_MAX_SUBSCRIPTIONS_PER_USER,
   pushClickUrl,
-  pushConfigured
+  pushConfigured,
+  vapidFingerprint
 } from "../shared/push";
 import type { PushMessage } from "../shared/queue";
 
@@ -35,10 +36,14 @@ export async function enqueuePush(env: Env, options: PushEnqueueOptions): Promis
   }
 
   try {
+    const fingerprint = await vapidFingerprint(env);
+    if (!fingerprint) {
+      return;
+    }
     const subscriptions = await env.DB.prepare(
-      "SELECT id FROM push_subs WHERE username = ? AND disabled_at IS NULL ORDER BY id LIMIT ?"
+      "SELECT id FROM push_subs WHERE username = ? AND disabled_at IS NULL AND vapid_fingerprint = ? ORDER BY id LIMIT ?"
     )
-      .bind(options.username, PUSH_MAX_SUBSCRIPTIONS_PER_USER)
+      .bind(options.username, fingerprint, PUSH_MAX_SUBSCRIPTIONS_PER_USER)
       .all<{ id: number }>();
     if (!subscriptions.results?.length) {
       return;
@@ -55,6 +60,13 @@ export async function enqueuePush(env: Env, options: PushEnqueueOptions): Promis
       .first<{ n: number }>();
 
     if ((cap?.n ?? 0) > PUSH_HOURLY_LIMIT) {
+      await env.DB.prepare(
+        `UPDATE cap_counters
+            SET suppressed = suppressed + 1
+          WHERE username = ? AND kind = 'push_hour' AND scope_id = ? AND day = ?`
+      )
+        .bind(options.username, hour, dayKey(options.now))
+        .run();
       return;
     }
 
@@ -102,21 +114,41 @@ export async function enqueuePush(env: Env, options: PushEnqueueOptions): Promis
   }
 }
 
-export async function enqueueTestPush(env: Env, username: string): Promise<number> {
+export async function enqueueTestPush(
+  env: Env,
+  username: string,
+  deviceId: string
+): Promise<number> {
   if (!pushConfigured(env)) {
     return 0;
   }
 
+  const fingerprint = await vapidFingerprint(env);
+  if (!fingerprint) {
+    return 0;
+  }
   const subscriptions = await env.DB.prepare(
-    "SELECT id FROM push_subs WHERE username = ? AND disabled_at IS NULL ORDER BY id LIMIT ?"
+    "SELECT id FROM push_subs WHERE username = ? AND device_id = ? AND disabled_at IS NULL AND vapid_fingerprint = ? ORDER BY id LIMIT ?"
   )
-    .bind(username, PUSH_MAX_SUBSCRIPTIONS_PER_USER)
+    .bind(username, deviceId, fingerprint, PUSH_MAX_SUBSCRIPTIONS_PER_USER)
     .all<{ id: number }>();
   if (!subscriptions.results?.length) {
     return 0;
   }
 
   const now = Math.floor(Date.now() / 1000);
+  const hour = hourKey(now);
+  const cap = await env.DB.prepare(
+    `INSERT INTO cap_counters (username, kind, scope_id, day, n, suppressed)
+     VALUES (?, 'push_test_hour', ?, ?, 1, 0)
+     ON CONFLICT(username, kind, scope_id, day) DO UPDATE SET n = n + 1
+     RETURNING n`
+  )
+    .bind(username, hour, dayKey(now))
+    .first<{ n: number }>();
+  if ((cap?.n ?? 0) > 3) {
+    return 0;
+  }
   const messages: PushMessage[] = subscriptions.results.map((subscription) => ({
     notificationId: 0,
     username,
@@ -124,9 +156,9 @@ export async function enqueueTestPush(env: Env, username: string): Promise<numbe
     commentId: 0,
     storyId: 0,
     storyTitle: "",
-    title: "Push test from hackernewschat",
+    title: "Push test from Hack and Chat",
     body: "Push is working.",
-    url: "/settings",
+    url: "/notifications",
     tag: "push-test",
     createdAt: now
   }));

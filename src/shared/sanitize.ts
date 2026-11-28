@@ -1,5 +1,5 @@
 import { decode } from "he";
-import sanitizeHtml from "sanitize-html";
+import sanitize from "sanitize-html";
 import type { IOptions, Transformer } from "sanitize-html";
 
 const transformAnchor: Transformer = (tagName, attribs) => ({
@@ -26,13 +26,13 @@ const OPTIONS: IOptions = {
   parseStyleAttributes: false
 };
 
-export function sanitiseHtml(dirty: string): string {
-  return sanitizeHtml(dirty, OPTIONS);
+export function sanitizeHtml(dirty: string): string {
+  return sanitize(dirty, OPTIONS);
 }
 
 export function plainTextFromHtml(dirty: string): string {
   return decode(
-    sanitizeHtml(dirty, {
+    sanitize(dirty, {
       allowedTags: [],
       allowedAttributes: {},
       parseStyleAttributes: false

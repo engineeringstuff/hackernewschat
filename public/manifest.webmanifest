@@ -1,13 +1,13 @@
 {
-  "name": "hackernewschat",
-  "short_name": "hnchat",
+  "name": "Hack and Chat",
+  "short_name": "Hack & Chat",
   "description": "An unofficial, read-only Hacker News client with a no-login reply inbox.",
   "id": "/",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#f6f6ef",
-  "theme_color": "#ff6600",
+  "background_color": "#f4f8f7",
+  "theme_color": "#2dd4bf",
   "categories": ["news", "social"],
   "icons": [
     {

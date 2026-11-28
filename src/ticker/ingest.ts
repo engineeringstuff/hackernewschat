@@ -5,7 +5,7 @@ import { alert } from "../shared/alert";
 import { errorMessage, log } from "../shared/log";
 import { parsePreferences } from "../shared/prefs";
 import type { Preferences } from "../shared/prefs";
-import { plainTextFromHtml, truncateText } from "../shared/sanitise";
+import { plainTextFromHtml, truncateText } from "../shared/sanitize";
 import { enqueuePush } from "./push";
 
 const WINDOW_SECONDS = 60;

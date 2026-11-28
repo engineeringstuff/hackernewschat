@@ -120,6 +120,8 @@ ${options.prefs.mutes.join("\n")}</textarea>
                   class="text-button"
                   data-public-key="${options.pushPublicKey}"
                   data-subscribed="${options.pushSubscribed ? "true" : "false"}"
+                  aria-pressed="${options.pushSubscribed ? "true" : "false"}"
+                  aria-describedby="push-status"
                 >
                   ${options.pushSubscribed ? "Disable push" : "Enable push"}
                 </button>
@@ -160,7 +162,7 @@ ${options.prefs.mutes.join("\n")}</textarea>
     </section>`.toString();
 
   return documentShell({
-    title: "Settings | hackernewschat",
+    title: "Settings | Hack and Chat",
     body,
     currentPath: "/settings",
     noindex: true

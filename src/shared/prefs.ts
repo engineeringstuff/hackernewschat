@@ -15,7 +15,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
 const MAX_MUTES = 500;
 const MAX_AUTHOR_LENGTH = 32;
 
-export function normaliseMuteAuthor(value: unknown): string | null {
+export function normalizeMuteAuthor(value: unknown): string | null {
   if (typeof value !== "string") {
     return null;
   }
@@ -27,13 +27,13 @@ export function normaliseMuteAuthor(value: unknown): string | null {
   return author.slice(0, MAX_AUTHOR_LENGTH);
 }
 
-function normaliseMutes(value: unknown): string[] {
+function normalizeMutes(value: unknown): string[] {
   if (!Array.isArray(value)) {
     return [];
   }
 
   return [
-    ...new Set(value.map(normaliseMuteAuthor).filter((author): author is string => author !== null))
+    ...new Set(value.map(normalizeMuteAuthor).filter((author): author is string => author !== null))
   ].slice(0, MAX_MUTES);
 }
 
@@ -48,13 +48,13 @@ export function parsePreferences(json: string | null | undefined): Preferences {
       replies: parsed.replies ?? DEFAULT_PREFERENCES.replies,
       storyReplies: parsed.storyReplies ?? DEFAULT_PREFERENCES.storyReplies,
       pushSnippets: parsed.pushSnippets ?? DEFAULT_PREFERENCES.pushSnippets,
-      mutes: normaliseMutes(parsed.mutes)
+      mutes: normalizeMutes(parsed.mutes)
     };
   } catch {
     return { ...DEFAULT_PREFERENCES, mutes: [] };
   }
 }
 
-export function serialisePreferences(preferences: Preferences): string {
+export function serializePreferences(preferences: Preferences): string {
   return JSON.stringify(preferences);
 }

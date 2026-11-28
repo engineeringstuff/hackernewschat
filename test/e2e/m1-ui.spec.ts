@@ -49,11 +49,11 @@ test("restores a scheduled recovery after reload", async ({ page }) => {
   await page.evaluate(() => {
     const now = Math.floor(Date.now() / 1000);
     localStorage.setItem(
-      "hackernewschat-recovery",
+      "hackandchat-recovery",
       JSON.stringify({
         username: "alice",
         token: "recovery-token",
-        text: "hackernewschat-verify-recovery-token",
+        text: "hackandchat-verify-recovery-token",
         expiresAt: now + 3600,
         executeAfter: now + 86400
       })
@@ -96,4 +96,30 @@ test("deletes the account from settings", async ({ context, page }) => {
   await page.waitForURL("**/");
   await page.goto("/notifications");
   await expect(page.getByText("Claim your Hacker News username")).toBeVisible();
+});
+
+test("settings push controls send a test and revoke the device subscription", async ({
+  context,
+  page
+}) => {
+  const username = `pushui-${crypto.randomUUID().slice(0, 8)}`;
+  const seed = await context.request.post(
+    `/api/dev/seed-session?username=${username}&verified=1&push=1`
+  );
+  expect(seed.ok()).toBeTruthy();
+
+  await page.goto("/settings");
+  await expect(page.locator("#push-toggle")).toBeVisible();
+  await expect(page.locator("#push-test")).toBeVisible();
+  await expect(page.getByText("Push enabled")).toBeVisible();
+  await page.getByRole("button", { name: "Send test notification" }).click();
+  await expect(page.getByText("Test notification queued.")).toBeVisible();
+
+  await page
+    .getByRole("button", { name: /Revoke push/ })
+    .first()
+    .click();
+  await page.waitForTimeout(200);
+  await page.reload();
+  await expect(page.getByText("Push enabled")).toHaveCount(0);
 });

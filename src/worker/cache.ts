@@ -2,7 +2,7 @@ import { TTL } from "../shared/config";
 import { etagMatches } from "../shared/crypto";
 import { RENDER_VERSION, SANITIZER_VERSION } from "../shared/version";
 
-const CACHE_ORIGIN = "https://cache.hackernewschat.internal";
+const CACHE_ORIGIN = "https://cache.hackandchat.internal";
 const CACHED_AT_HEADER = "X-Cached-At";
 
 export function cacheKey(...parts: (string | number)[]): Request {

@@ -2,15 +2,15 @@ import { html } from "hono/html";
 import { HN_ORIGIN } from "../shared/config";
 import { documentShell } from "./render";
 
-const CONTACT_EMAIL = "hello@hackernewschat.com";
-const SECURITY_EMAIL = "security@hackernewschat.com";
-const ABUSE_EMAIL = "abuse@hackernewschat.com";
-const DMCA_EMAIL = "dmca@hackernewschat.com";
+const CONTACT_EMAIL = "hello@hackandchat.com";
+const SECURITY_EMAIL = "security@hackandchat.com";
+const ABUSE_EMAIL = "abuse@hackandchat.com";
+const DMCA_EMAIL = "dmca@hackandchat.com";
 const LEGAL_UPDATED = "28 November 2026";
 
 function legalPage(title: string, description: string, body: string, path: string): string {
   return documentShell({
-    title: `${title} | hackernewschat`,
+    title: `${title} | Hack and Chat`,
     description,
     body,
     currentPath: path,
@@ -23,7 +23,7 @@ export function renderPrivacyPage(path = "/privacy"): string {
     <h1>Privacy policy</h1>
     <p class="muted">Last updated ${LEGAL_UPDATED}</p>
     <p>
-      hackernewschat is an unofficial, read-only Hacker News reader operated by
+      Hack and Chat is an unofficial, read-only Hacker News reader operated by
       <strong>Zazu Technologies Ltd.</strong> (“we”, “us”). This policy explains what we collect,
       why, and how to exercise your rights. Contact us at
       <a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a>.
@@ -43,7 +43,10 @@ export function renderPrivacyPage(path = "/privacy"): string {
       </li>
       <li>
         <strong>Local preferences.</strong> Your light/dark theme choice is stored in your browser's
-        local storage. It is not sent to us.
+        local storage. If you start a verified-claim recovery, the pending recovery proof (username,
+        token, and verification text) is also stored locally for up to 25 hours so a reload can
+        complete it; it is cleared on success or expiry. Use a private browser profile on shared
+        devices.
       </li>
       <li>
         <strong>Cookies.</strong> The prototype does not use analytics or advertising cookies. If
@@ -67,7 +70,7 @@ export function renderPrivacyPage(path = "/privacy"): string {
       We use Cloudflare for hosting, storage, and operational logs; Hacker News/Firebase and Algolia
       for public content retrieval; browser push services (including Google FCM, Mozilla, Apple, and
       Microsoft) to deliver encrypted notifications; and our email provider for messages you send
-      us. We do not sell personal information or share it for cross-context behavioural advertising.
+      us. We do not sell personal information or share it for cross-context behavioral advertising.
       These providers may process data in other countries under their safeguards and data-processing
       terms.
     </p>
@@ -132,7 +135,7 @@ export function renderPrivacyPage(path = "/privacy"): string {
 
   return legalPage(
     "Privacy policy",
-    "Privacy policy for hackernewschat, an unofficial Hacker News reader.",
+    "Privacy policy for Hack and Chat, an unofficial Hacker News reader.",
     body,
     path
   );
@@ -143,7 +146,7 @@ export function renderTermsPage(path = "/terms"): string {
     <h1>Terms of use</h1>
     <p class="muted">Last updated ${LEGAL_UPDATED}</p>
     <p>
-      These terms govern your use of hackernewschat, an unofficial read-only Hacker News reader
+      These terms govern your use of Hack and Chat, an unofficial read-only Hacker News reader
       operated by <strong>Zazu Technologies Ltd.</strong> By using the service, you agree to them.
       If you do not agree, do not use the service.
     </p>
@@ -237,7 +240,7 @@ export function renderTermsPage(path = "/terms"): string {
 
   return legalPage(
     "Terms of use",
-    "Terms of use for hackernewschat, an unofficial Hacker News reader.",
+    "Terms of use for Hack and Chat, an unofficial Hacker News reader.",
     body,
     path
   );
@@ -256,10 +259,10 @@ export function renderSecurityPage(path = "/security"): string {
     <h2>Good-faith research</h2>
     <p>
       We welcome good-faith, non-destructive research on
-      <strong>hnchat.mirrexa.ai</strong> and its APIs. Please do not access, modify, or exfiltrate
-      data you do not own; do not test against other users; do not disrupt the service; and do not
-      publicly disclose a vulnerability before we have had a reasonable chance to fix it. We do not
-      currently operate a paid bug bounty.
+      <strong>hackandchat.com</strong> (and the current staging deployment) and its APIs. Please do
+      not access, modify, or exfiltrate data you do not own; do not test against other users; do not
+      disrupt the service; and do not publicly disclose a vulnerability before we have had a
+      reasonable chance to fix it. We do not currently operate a paid bug bounty.
     </p>
 
     <h2>Abuse and takedowns</h2>
@@ -279,7 +282,7 @@ export function renderSecurityPage(path = "/security"): string {
 
   return legalPage(
     "Security",
-    "Security contact and vulnerability disclosure policy for hackernewschat.",
+    "Security contact and vulnerability disclosure policy for Hack and Chat.",
     body,
     path
   );
@@ -290,7 +293,7 @@ export function renderDmcaPage(path = "/dmca"): string {
     <h1>DMCA and copyright</h1>
     <p class="muted">Last updated ${LEGAL_UPDATED}</p>
     <p>
-      hackernewschat mirrors public Hacker News content. If you believe material available through
+      Hack and Chat mirrors public Hacker News content. If you believe material available through
       this service infringes your copyright, send a notice to our designated agent:
     </p>
     <p class="address-block">
@@ -309,12 +312,12 @@ export function renderDmcaPage(path = "/dmca"): string {
       <li>The URL or other information reasonably sufficient to locate the material.</li>
       <li>Your address, telephone number, and email address.</li>
       <li>
-        A statement that you have a good-faith belief the use is not authorised by the owner, its
+        A statement that you have a good-faith belief the use is not authorized by the owner, its
         agent, or the law.
       </li>
       <li>
         A statement that the information is accurate and, under penalty of perjury, that you are
-        authorised to act for the copyright owner.
+        authorized to act for the copyright owner.
       </li>
     </ol>
 
@@ -335,7 +338,7 @@ export function renderDmcaPage(path = "/dmca"): string {
 
   return legalPage(
     "DMCA and copyright",
-    "Copyright and DMCA contact information for hackernewschat.",
+    "Copyright and DMCA contact information for Hack and Chat.",
     body,
     path
   );

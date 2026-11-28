@@ -2,7 +2,7 @@ import { env, SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 
 describe("waitlist", () => {
-  it("stores a normalised email in KV", async () => {
+  it("stores a normalized email in KV", async () => {
     const response = await SELF.fetch("https://example.com/api/waitlist", {
       method: "POST",
       headers: {

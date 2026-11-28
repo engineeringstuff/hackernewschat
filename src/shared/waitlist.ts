@@ -1,7 +1,7 @@
 import { WAITLIST_KEY_PREFIX } from "./config";
 import { sha256Hex } from "./crypto";
 
-export function normaliseEmail(value: unknown): string | null {
+export function normalizeEmail(value: unknown): string | null {
   if (typeof value !== "string") {
     return null;
   }

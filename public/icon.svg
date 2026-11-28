@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="hackernewschat">
-  <rect width="64" height="64" rx="12" fill="#ff6600"/>
-  <path d="M14 18h7l6 12 6-12h7L30 39v9h-6v-9z" fill="#ffffff"/>
-  <circle cx="46" cy="44" r="4" fill="#ffffff"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Hack and Chat">
+  <rect width="64" height="64" rx="14" fill="#2dd4bf"/>
+  <path d="M13 16h38a6 6 0 0 1 6 6v20a6 6 0 0 1-6 6H32l-9 7v-7h-9a6 6 0 0 1-6-6V22a6 6 0 0 1 6-6z" fill="#0f2f2c"/>
+  <path d="M26 28l-6 6 6 6M38 28l6 6-6 6M35 23l-6 20" fill="none" stroke="#2dd4bf" stroke-linecap="round" stroke-linejoin="round" stroke-width="4"/>
 </svg>

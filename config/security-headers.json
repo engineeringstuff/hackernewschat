@@ -8,6 +8,15 @@
   "routes": {
     "/sw.js": {
       "Cache-Control": "no-cache"
+    },
+    "/sw-policy.js": {
+      "Cache-Control": "no-cache"
+    },
+    "/sw-paths.js": {
+      "Cache-Control": "no-cache"
+    },
+    "/sw-version.js": {
+      "Cache-Control": "no-cache"
     }
   }
 }

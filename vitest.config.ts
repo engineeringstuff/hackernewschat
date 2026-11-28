@@ -27,7 +27,7 @@ export default defineConfig(async () => {
     test: {
       coverage: {
         provider: "v8" as const,
-        include: ["src/**/*.ts"],
+        include: ["src/**/*.ts", "public/sw-policy.js"],
         reporter: ["text", "json-summary"],
         thresholds: {
           statements: 70,

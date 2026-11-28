@@ -12,7 +12,7 @@ const RECOVERY_COOLDOWN_SECONDS = 24 * 60 * 60;
 const PAIR_TTL_SECONDS = 5 * 60;
 const PAIR_ATTEMPTS = 5;
 
-export function normaliseUsername(value: unknown): string | null {
+export function normalizeUsername(value: unknown): string | null {
   if (typeof value !== "string") {
     return null;
   }
@@ -131,7 +131,7 @@ async function startProof(
 
   return {
     token,
-    text: `hackernewschat-verify-${token}`,
+    text: `hackandchat-verify-${token}`,
     expiresAt
   };
 }
@@ -178,7 +178,7 @@ export async function checkVerification(
   }
 
   const user = await validateHnUser(env, username);
-  if (!user?.about?.includes(`hackernewschat-verify-${token}`)) {
+  if (!user?.about?.includes(`hackandchat-verify-${token}`)) {
     return false;
   }
 
@@ -235,7 +235,7 @@ export async function recoverClaim(
   }
 
   const user = await validateHnUser(env, username);
-  if (!user?.about?.includes(`hackernewschat-verify-${token}`)) {
+  if (!user?.about?.includes(`hackandchat-verify-${token}`)) {
     return { status: "invalid" };
   }
 

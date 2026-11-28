@@ -25,12 +25,12 @@ Start with `PROJECT.md` for the project overview, architecture, invariants, and 
 
 ## Conventions
 
-- Do not add GitHub Actions workflows or hosted CI/deploy jobs. CI runs locally with
-  `npm run ci`; deploys are manual.
+- GitHub Actions is manual-only (`workflow_dispatch`) until release readiness and runs validation
+  only via `npm run ci`; deploys are manual. Do not add hosted deploy jobs.
 - Keep security headers, TTLs, and cache policy centralised where possible.
 - Use `src/shared/log.ts` for structured logs rather than raw `console.log`.
 - Add unit tests under `test/`; Playwright specs live under `test/e2e/`.
 - Update `public/sw-policy.js` only when adding a genuinely public cacheable route; private paths
   must remain excluded.
 - Never commit `.dev.vars`, secrets, `.wrangler/`, `dist/`, or test artifacts.
-- Update the normative plan in `docs/02. PLAN.md` when behavior or tooling diverges.
+- Update the design notes in `docs/02. PLAN.md` when behavior or tooling diverges.

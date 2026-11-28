@@ -3,7 +3,7 @@ import type { Env } from "../shared/env";
 import type { AppEnv } from "../shared/env";
 import { parsePositiveInt } from "../shared/ids";
 import { errorMessage, log } from "../shared/log";
-import { verifyPushClick } from "../shared/push";
+import { hashPushClickSignature, verifyPushClick } from "../shared/push";
 
 export interface PushClick {
   subscriptionId: number;
@@ -28,22 +28,26 @@ export async function applyPushClick(env: Env, click: PushClick): Promise<boolea
   }
 
   const now = Math.floor(Date.now() / 1000);
-  const result = await env.DB.prepare(
-    `UPDATE push_subs
-        SET last_used_at = ?, disabled_at = NULL, last_click_sig = ?
-      WHERE id = ?
-        AND (last_click_sig IS NULL OR last_click_sig <> ?)`
+  const sigHash = await hashPushClickSignature(click.signature);
+  const consumed = await env.DB.prepare(
+    "INSERT INTO push_clicks (sig_hash, subscription_id, used_at) VALUES (?, ?, ?) ON CONFLICT(sig_hash) DO NOTHING"
   )
-    .bind(now, click.signature, click.subscriptionId, click.signature)
+    .bind(sigHash, click.subscriptionId, now)
     .run();
+  if ((consumed.meta.changes ?? 0) === 0) {
+    return false;
+  }
 
-  await env.DB.prepare(
-    "UPDATE claims SET last_seen_at = ? WHERE username = (SELECT username FROM push_subs WHERE id = ?)"
-  )
-    .bind(now, click.subscriptionId)
-    .run();
+  await env.DB.batch([
+    env.DB.prepare(
+      "UPDATE push_subs SET last_used_at = ?, disabled_at = NULL, last_click_sig = ? WHERE id = ?"
+    ).bind(now, click.signature, click.subscriptionId),
+    env.DB.prepare(
+      "UPDATE claims SET last_seen_at = ? WHERE username = (SELECT username FROM push_subs WHERE id = ?)"
+    ).bind(now, click.subscriptionId)
+  ]);
 
-  return (result.meta.changes ?? 0) > 0;
+  return true;
 }
 
 export async function recordPushClick(c: Context<AppEnv>): Promise<void> {

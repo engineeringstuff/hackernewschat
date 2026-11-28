@@ -4,9 +4,9 @@ import type { AppEnv } from "../../shared/env";
 import { fetchItem } from "../../shared/hn";
 import { parsePositiveInt } from "../../shared/ids";
 import { MAX_LIST_ITEMS } from "../../shared/lists";
-import { pushConfigured, vapidKeyPairValid } from "../../shared/push";
+import { pushConfigured, vapidFingerprint, vapidKeyPairValid } from "../../shared/push";
 import { RENDER_VERSION, SANITIZER_VERSION } from "../../shared/version";
-import { normaliseEmail } from "../../shared/waitlist";
+import { normalizeEmail } from "../../shared/waitlist";
 import { cacheKey, cachedJson } from "../cache";
 import { DEV_ITEM_ID, devStory, devTree } from "../dev-fixtures";
 import { refreshListSnapshots } from "../lists";
@@ -18,7 +18,14 @@ import { issueSession } from "../identity";
 
 export const api = new Hono<AppEnv>();
 
-api.get("/health", async (c) => {
+api.get("/push/config", (c) => {
+  c.header("Cache-Control", "no-store");
+  return c.json({
+    publicKey: pushConfigured(c.env) ? c.env.VAPID_PUBLIC_KEY : null
+  });
+});
+
+api.get("/health", rateLimit("health", 120, 60_000), async (c) => {
   c.header("Cache-Control", "no-store");
   const pushConfig = pushConfigured(c.env);
   return c.json({
@@ -34,47 +41,57 @@ api.get("/health", async (c) => {
   });
 });
 
-api.post("/push/click", rateLimit("push-click", 60, 60_000), async (c) => {
-  c.header("Cache-Control", "no-store");
-  const body = await c.req
-    .json<{
-      subscriptionId?: unknown;
-      expiresAt?: unknown;
-      signature?: unknown;
-      storyId?: unknown;
-      commentId?: unknown;
-    }>()
-    .catch(() => null);
-  const subscriptionId = typeof body?.subscriptionId === "number" ? body.subscriptionId : null;
-  const expiresAt = typeof body?.expiresAt === "number" ? body.expiresAt : null;
-  const signature = typeof body?.signature === "string" ? body.signature : null;
-  const commentId = typeof body?.commentId === "number" ? body.commentId : null;
-  const storyId = typeof body?.storyId === "number" && body.storyId > 0 ? body.storyId : null;
+api.post(
+  "/push/click",
+  async (c, next) => {
+    if (c.req.header("x-push-click") !== "1") {
+      return c.json({ error: "invalid_click" }, 403);
+    }
+    await next();
+  },
+  rateLimit("push-click", 60, 60_000),
+  async (c) => {
+    c.header("Cache-Control", "no-store");
+    const body = await c.req
+      .json<{
+        subscriptionId?: unknown;
+        expiresAt?: unknown;
+        signature?: unknown;
+        storyId?: unknown;
+        commentId?: unknown;
+      }>()
+      .catch(() => null);
+    const subscriptionId = typeof body?.subscriptionId === "number" ? body.subscriptionId : null;
+    const expiresAt = typeof body?.expiresAt === "number" ? body.expiresAt : null;
+    const signature = typeof body?.signature === "string" ? body.signature : null;
+    const commentId = typeof body?.commentId === "number" ? body.commentId : null;
+    const storyId = typeof body?.storyId === "number" && body.storyId > 0 ? body.storyId : null;
 
-  if (
-    !Number.isSafeInteger(subscriptionId) ||
-    subscriptionId === null ||
-    subscriptionId <= 0 ||
-    !Number.isSafeInteger(expiresAt) ||
-    expiresAt === null ||
-    expiresAt <= 0 ||
-    !signature ||
-    !Number.isSafeInteger(commentId) ||
-    commentId === null ||
-    commentId <= 0
-  ) {
-    return c.json({ error: "invalid_click" }, 400);
+    if (
+      !Number.isSafeInteger(subscriptionId) ||
+      subscriptionId === null ||
+      subscriptionId <= 0 ||
+      !Number.isSafeInteger(expiresAt) ||
+      expiresAt === null ||
+      expiresAt <= 0 ||
+      !signature ||
+      !Number.isSafeInteger(commentId) ||
+      commentId === null ||
+      commentId <= 0
+    ) {
+      return c.json({ error: "invalid_click" }, 400);
+    }
+
+    const ok = await applyPushClick(c.env, {
+      subscriptionId,
+      expiresAt,
+      signature,
+      storyId,
+      commentId
+    }).catch(() => false);
+    return c.json({ ok });
   }
-
-  const ok = await applyPushClick(c.env, {
-    subscriptionId,
-    expiresAt,
-    signature,
-    storyId,
-    commentId
-  }).catch(() => false);
-  return c.json({ ok });
-});
+);
 
 api.get(
   "/story/:id/meta",
@@ -127,7 +144,7 @@ api.post(
   csrfGuard,
   async (c) => {
     const body = await c.req.json<{ email?: unknown }>().catch(() => null);
-    const email = normaliseEmail(body?.email);
+    const email = normalizeEmail(body?.email);
 
     if (!email) {
       return c.json({ error: "invalid_email" }, 400);
@@ -180,6 +197,10 @@ api.post("/dev/seed-session", async (c) => {
 
   const requested = c.req.query("username") ?? "devuser";
   const username = /^[a-z0-9-]{3,32}$/.test(requested) ? requested : "devuser";
+  const demo = c.req.query("demo") === "1";
+  const author = demo ? "pg" : "dev-author";
+  const storyTitle = demo ? "Ask HN: What are you working on?" : "Dev story";
+  const snippet = demo ? "We use a small Postgres cluster and a lot of boring code." : "Dev reply";
   const now = Math.floor(Date.now() / 1000);
 
   await c.env.DB.batch([
@@ -194,11 +215,47 @@ api.post("/dev/seed-session", async (c) => {
          read_at = NULL,
          dismissed_at = NULL,
          created_at = excluded.created_at`
-    ).bind(username, 990001, 1, 1, "dev-author", "Dev story", "Dev reply", now),
-    c.env.DB.prepare("DELETE FROM rate_events WHERE key LIKE 'pair:%'")
+    ).bind(username, 990001, 1, 1, author, storyTitle, snippet, now),
+    c.env.DB.prepare("DELETE FROM rate_events WHERE key LIKE 'pair:%'"),
+    c.env.DB.prepare("DELETE FROM cap_counters WHERE kind = 'push_test_hour'")
   ]);
 
+  if (c.req.query("verified") === "1") {
+    await c.env.DB.prepare("UPDATE claims SET verified_at = ? WHERE username = ?")
+      .bind(now, username)
+      .run();
+  }
+
   await issueSession(c, username, "Playwright inbox test");
+  if (c.req.query("push") === "1") {
+    const token = await c.env.DB.prepare(
+      "SELECT device_id FROM claim_tokens WHERE username = ? ORDER BY rowid DESC LIMIT 1"
+    )
+      .bind(username)
+      .first<{ device_id: string }>();
+    if (token) {
+      await c.env.DB.prepare(
+        `INSERT INTO push_subs
+           (username, device_id, endpoint, p256dh, auth, vapid_fingerprint)
+         VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT(username, endpoint) DO UPDATE SET
+           device_id = excluded.device_id,
+           p256dh = excluded.p256dh,
+           auth = excluded.auth,
+           vapid_fingerprint = excluded.vapid_fingerprint,
+           disabled_at = NULL`
+      )
+        .bind(
+          username,
+          token.device_id,
+          `https://fcm.googleapis.com/wp/dev-${username}`,
+          "BNnGfcajj19zV0NaaUh0pPUJfM8AWsZWbluHgeleobiOdO0KUiKT4JbDd_4zAq_7Q6R0r17mZJnlCw01w5r3gNw",
+          "r5x_P7WsKVia5oO5irSRbg",
+          await vapidFingerprint(c.env)
+        )
+        .run();
+    }
+  }
   c.header("Cache-Control", "no-store");
   return c.json({ ok: true, username });
 });

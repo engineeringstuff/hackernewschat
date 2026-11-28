@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sanitiseHtml } from "../src/shared/sanitise";
+import { sanitizeHtml } from "../src/shared/sanitize";
 
 const vectors = [
   "<script>alert(1)</script>",
@@ -19,10 +19,10 @@ const vectors = [
   "<p>unclosed <b>bold"
 ];
 
-describe("sanitiseHtml fuzz corpus", () => {
+describe("sanitizeHtml fuzz corpus", () => {
   it("never emits executable markup from known vectors", () => {
     for (const vector of vectors) {
-      const output = sanitiseHtml(vector);
+      const output = sanitizeHtml(vector);
       expect(output).not.toMatch(/<script|<style|<iframe|<object|<embed/i);
       expect(output).not.toMatch(/javascript:/i);
       expect(output).not.toMatch(/onerror\s*=|onload\s*=|onclick\s*=/i);
@@ -62,7 +62,7 @@ describe("sanitiseHtml fuzz corpus", () => {
       const tag = tags[Math.floor(random() * tags.length)] ?? "p";
       const attribute = attributes[Math.floor(random() * attributes.length)] ?? "";
       const payload = `<${tag}${attribute}>text</${tag}>`;
-      const output = sanitiseHtml(payload);
+      const output = sanitizeHtml(payload);
 
       expect(output).not.toMatch(/javascript:/i);
       expect(output).not.toMatch(/onerror\s*=|onload\s*=|onclick\s*=/i);

@@ -1,6 +1,6 @@
 import { MAX_RENDER_NODES } from "../shared/config";
 import type { AlgoliaItem } from "../shared/hn";
-import { sanitiseHtml } from "../shared/sanitise";
+import { sanitizeHtml } from "../shared/sanitize";
 
 export interface CommentNode {
   id: number;
@@ -41,7 +41,7 @@ export function buildCommentTree(item: AlgoliaItem, maxNodes = MAX_RENDER_NODES)
         parentId: node.parent_id ?? parentId,
         author: node.author ?? null,
         createdAt: node.created_at_i ?? 0,
-        text: deleted ? "" : sanitiseHtml(node.text ?? ""),
+        text: deleted ? "" : sanitizeHtml(node.text ?? ""),
         deleted,
         children: []
       };

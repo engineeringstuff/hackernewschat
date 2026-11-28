@@ -14,7 +14,7 @@ test("service worker can display a notification", async ({ context, page }) => {
 
   const count = await page.evaluate(async () => {
     const registration = await navigator.serviceWorker.ready;
-    await registration.showNotification("hackernewschat test", { body: "test" });
+    await registration.showNotification("hackandchat test", { body: "test" });
     return (await registration.getNotifications()).length;
   });
 

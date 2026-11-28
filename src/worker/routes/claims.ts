@@ -9,7 +9,7 @@ import {
   checkVerification,
   createClaimWithSession,
   mintPairCode,
-  normaliseUsername,
+  normalizeUsername,
   recoverClaim,
   redeemPairCode,
   startRecovery,
@@ -51,7 +51,7 @@ claims.post(
     const body = await c.req
       .json<{ username?: unknown; turnstileToken?: unknown }>()
       .catch(() => null);
-    const requested = normaliseUsername(body?.username);
+    const requested = normalizeUsername(body?.username);
     const ip = clientIp(c);
 
     if (!(await consumeDailyLimit(c.env, `claim:ip:${ip}`, DAILY_LIMITS.claimIp))) {
@@ -89,6 +89,18 @@ claims.post(
         },
         409
       );
+    }
+
+    if (existingSession && existingSession.username !== user.id) {
+      await c.env.DB.batch([
+        c.env.DB.prepare("DELETE FROM claim_tokens WHERE token_hash = ?").bind(
+          existingSession.tokenHash
+        ),
+        c.env.DB.prepare("DELETE FROM push_subs WHERE username = ? AND device_id = ?").bind(
+          existingSession.username,
+          existingSession.deviceId
+        )
+      ]);
     }
 
     setSessionCookies(c, session);
@@ -160,7 +172,7 @@ claims.post(
       return c.json({ ok: true, ...result });
     }
 
-    const username = normaliseUsername(body?.username);
+    const username = normalizeUsername(body?.username);
     const code = typeof body?.code === "string" ? body.code.trim() : "";
     const pairId = typeof body?.pairId === "string" ? body.pairId.trim() : "";
     if (!username || !/^\d{6}$/.test(code) || !pairId) {
@@ -230,7 +242,7 @@ claims.post(
     const body = await c.req
       .json<{ username?: unknown; turnstileToken?: unknown }>()
       .catch(() => null);
-    const username = normaliseUsername(body?.username);
+    const username = normalizeUsername(body?.username);
     const ip = clientIp(c);
 
     if (!(await consumeDailyLimit(c.env, `recover:ip:${ip}`, DAILY_LIMITS.recoverIp))) {
@@ -276,7 +288,7 @@ claims.post(
     const body = await c.req
       .json<{ username?: unknown; token?: unknown; turnstileToken?: unknown }>()
       .catch(() => null);
-    const username = normaliseUsername(body?.username);
+    const username = normalizeUsername(body?.username);
     const token = typeof body?.token === "string" ? body.token.trim() : "";
     const ip = clientIp(c);
 

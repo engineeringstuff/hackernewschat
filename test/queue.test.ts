@@ -2,6 +2,7 @@ import { env } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PushMessage } from "../src/shared/queue";
 import { handleQueue } from "../src/worker/queue";
+import { vapidFingerprint } from "../src/shared/push";
 
 function base64url(value: ArrayBuffer | Uint8Array): string {
   const bytes = value instanceof Uint8Array ? value : new Uint8Array(value);
@@ -13,18 +14,7 @@ function base64url(value: ArrayBuffer | Uint8Array): string {
 }
 
 async function pushEnv() {
-  const vapid = (await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
-    "sign",
-    "verify"
-  ])) as CryptoKeyPair;
-  const privateKey = (await crypto.subtle.exportKey("jwk", vapid.privateKey)) as JsonWebKey;
-  const publicKey = (await crypto.subtle.exportKey("raw", vapid.publicKey)) as ArrayBuffer;
-  return {
-    ...env,
-    VAPID_PUBLIC_KEY: base64url(publicKey),
-    VAPID_PRIVATE_KEY: privateKey.d as string,
-    VAPID_SUBJECT: "mailto:test@example.com"
-  };
+  return { ...env };
 }
 
 async function subscriptionKeys() {
@@ -38,14 +28,15 @@ async function subscriptionKeys() {
   };
 }
 
-async function insertSubscription(endpoint: string): Promise<number> {
+async function insertSubscription(endpoint: string, fingerprintOverride?: string): Promise<number> {
   const keys = await subscriptionKeys();
+  const fingerprint = fingerprintOverride ?? (await vapidFingerprint(env));
   const result = await env.DB.prepare(
-    `INSERT INTO push_subs (username, device_id, endpoint, p256dh, auth)
-     VALUES ('alice', 'device', ?, ?, ?)
+    `INSERT INTO push_subs (username, device_id, endpoint, p256dh, auth, vapid_fingerprint)
+     VALUES ('alice', 'device', ?, ?, ?, ?)
      RETURNING id`
   )
-    .bind(endpoint, keys.p256dh, keys.auth)
+    .bind(endpoint, keys.p256dh, keys.auth, fingerprint)
     .run<{ id: number }>();
   return result.results?.[0]?.id as number;
 }
@@ -147,8 +138,31 @@ describe("push queue", () => {
     const queued = batch(message(id), 10);
     await handleQueue(queued, testEnv as typeof env, {} as ExecutionContext);
 
-    expect(queued.messages[0]?.retry).toHaveBeenCalled();
-    expect(queued.messages[0]?.ack).not.toHaveBeenCalled();
+    expect(queued.messages[0]?.ack).toHaveBeenCalled();
+    expect(queued.messages[0]?.retry).not.toHaveBeenCalled();
+    const row = await env.DB.prepare("SELECT disabled_at FROM push_subs WHERE id = ?")
+      .bind(id)
+      .first<{ disabled_at: number | null }>();
+    expect(row?.disabled_at).toBeTypeOf("number");
+    expect(
+      await env.DB.prepare("SELECT id FROM push_dlq WHERE subscription_id = ?").bind(id).first()
+    ).not.toBeNull();
+  });
+
+  it("disables subscriptions made with an old VAPID fingerprint", async () => {
+    const id = await insertSubscription("https://fcm.googleapis.com/wp/old-vapid", "old");
+    const testEnv = await pushEnv();
+    let calls = 0;
+    vi.stubGlobal("fetch", async () => {
+      calls += 1;
+      return new Response("", { status: 201 });
+    });
+
+    const queued = batch(message(id));
+    await handleQueue(queued, testEnv as typeof env, {} as ExecutionContext);
+
+    expect(calls).toBe(0);
+    expect(queued.messages[0]?.ack).toHaveBeenCalled();
     const row = await env.DB.prepare("SELECT disabled_at FROM push_subs WHERE id = ?")
       .bind(id)
       .first<{ disabled_at: number | null }>();
@@ -214,6 +228,43 @@ describe("push queue", () => {
 
     expect(queued.messages[0]?.ack).toHaveBeenCalled();
     expect(queued.messages[0]?.retry).not.toHaveBeenCalled();
+    expect(
+      await env.DB.prepare(
+        "SELECT id FROM push_dlq WHERE subscription_id = ? AND reason = 'payload_rejected'"
+      )
+        .bind(id)
+        .first()
+    ).not.toBeNull();
+  });
+
+  it("writes terminal auth and generic failures to push_dlq", async () => {
+    const id = await insertSubscription("https://fcm.googleapis.com/wp/terminal");
+    const testEnv = await pushEnv();
+    vi.stubGlobal("fetch", async () => new Response("", { status: 401 }));
+    const auth = batch(message(id), 10);
+    await handleQueue(auth, testEnv as typeof env, {} as ExecutionContext);
+    expect(auth.messages[0]?.ack).toHaveBeenCalled();
+    expect(
+      await env.DB.prepare(
+        "SELECT id FROM push_dlq WHERE subscription_id = ? AND reason = 'status_401'"
+      )
+        .bind(id)
+        .first()
+    ).not.toBeNull();
+
+    vi.stubGlobal("fetch", async () => {
+      throw new Error("network");
+    });
+    const generic = batch(message(id), 10);
+    await handleQueue(generic, testEnv as typeof env, {} as ExecutionContext);
+    expect(generic.messages[0]?.ack).toHaveBeenCalled();
+    expect(
+      await env.DB.prepare(
+        "SELECT id FROM push_dlq WHERE subscription_id = ? AND reason = 'delivery_error'"
+      )
+        .bind(id)
+        .first()
+    ).not.toBeNull();
   });
 
   it("does not disable subscriptions on 401 auth failures", async () => {

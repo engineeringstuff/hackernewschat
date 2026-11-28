@@ -13,7 +13,7 @@ console.log(
     {
       VAPID_PUBLIC_KEY: raw.toString("base64url"),
       VAPID_PRIVATE_KEY: jwk.d,
-      VAPID_SUBJECT: "mailto:hello@hackernewschat.com"
+      VAPID_SUBJECT: "mailto:hello@hackandchat.com"
     },
     null,
     2

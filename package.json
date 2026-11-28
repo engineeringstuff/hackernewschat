@@ -1,5 +1,5 @@
 {
-  "name": "hackernewschat",
+  "name": "hackandchat",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -37,7 +37,7 @@
     "rollback:staging": "bash scripts/rollback.sh staging",
     "rollback:production": "bash scripts/rollback.sh production",
     "smoke": "bash scripts/smoke.sh",
-    "bench:sanitise": "bash scripts/bench-sanitise.sh",
+    "bench:sanitize": "bash scripts/bench-sanitize.sh",
     "load-test": "node scripts/load-test.mjs",
     "waitlist:export": "node scripts/waitlist-export.mjs",
     "typecheck:e2e": "tsc --noEmit -p tsconfig.e2e.json",

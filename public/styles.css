@@ -1,66 +1,82 @@
 :root {
   color-scheme: light dark;
-  --background: #f6f6ef;
+  --background: #f4f8f7;
   --surface: #ffffff;
-  --text: #1f1f1f;
-  --muted: #5f5f5f;
-  --accent: #ff6600;
-  --border: #d9d9d0;
-  --link-hover: #8f3600;
+  --text: #132220;
+  --muted: #536761;
+  --accent: #2dd4bf;
+  --border: #d4e2de;
+  --link-hover: #0f766e;
   --input-background: #ffffff;
-  --input-border: #b9b9ae;
-  --success: #1e6b35;
+  --input-border: #a9bdb7;
+  --success: #0f6b3a;
   --danger: #a11b1b;
+  --header-bg: #2dd4bf;
+  --header-text: #132220;
+  --header-border: rgba(19, 34, 32, 0.65);
+  --header-hover: rgba(19, 34, 32, 0.12);
   --page-gutter: max(1rem, calc((100vw - var(--max-width)) / 2));
   --max-width: 72rem;
 }
 
 :root[data-theme="light"] {
   color-scheme: light;
-  --background: #f6f6ef;
+  --background: #f4f8f7;
   --surface: #ffffff;
-  --text: #1f1f1f;
-  --muted: #5f5f5f;
-  --accent: #ff6600;
-  --border: #d9d9d0;
-  --link-hover: #8f3600;
+  --text: #132220;
+  --muted: #536761;
+  --accent: #2dd4bf;
+  --border: #d4e2de;
+  --link-hover: #0f766e;
   --input-background: #ffffff;
-  --input-border: #b9b9ae;
-  --success: #1e6b35;
+  --input-border: #a9bdb7;
+  --success: #0f6b3a;
   --danger: #a11b1b;
+  --header-bg: #2dd4bf;
+  --header-text: #132220;
+  --header-border: rgba(19, 34, 32, 0.65);
+  --header-hover: rgba(19, 34, 32, 0.12);
   --page-gutter: max(1rem, calc((100vw - var(--max-width)) / 2));
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --background: #111111;
-  --surface: #1a1a1a;
-  --text: #f2f2f2;
-  --muted: #a8a8a8;
-  --accent: #ff7a1a;
-  --border: #333333;
-  --link-hover: #ffb366;
-  --input-background: #242424;
-  --input-border: #666666;
-  --success: #7bd88f;
+  --background: #0b1211;
+  --surface: #121c1a;
+  --text: #e8f1ee;
+  --muted: #9fb2ac;
+  --accent: #2dd4bf;
+  --border: #263a35;
+  --link-hover: #7ef0df;
+  --input-background: #172420;
+  --input-border: #47625b;
+  --success: #8ce0a4;
   --danger: #ff9b9b;
+  --header-bg: #121c1a;
+  --header-text: #e8f1ee;
+  --header-border: rgba(232, 241, 238, 0.45);
+  --header-hover: rgba(232, 241, 238, 0.1);
   --page-gutter: max(1rem, calc((100vw - var(--max-width)) / 2));
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --background: #111111;
-    --surface: #1a1a1a;
-    --text: #f2f2f2;
-    --muted: #a8a8a8;
-    --accent: #ff7a1a;
-    --border: #333333;
-    --link-hover: #ffb366;
-    --input-background: #242424;
-    --input-border: #666666;
-    --success: #7bd88f;
+    --background: #0b1211;
+    --surface: #121c1a;
+    --text: #e8f1ee;
+    --muted: #9fb2ac;
+    --accent: #2dd4bf;
+    --border: #263a35;
+    --link-hover: #7ef0df;
+    --input-background: #172420;
+    --input-border: #47625b;
+    --success: #8ce0a4;
     --danger: #ff9b9b;
+    --header-bg: #121c1a;
+    --header-text: #e8f1ee;
+    --header-border: rgba(232, 241, 238, 0.45);
+    --header-hover: rgba(232, 241, 238, 0.1);
     --page-gutter: max(1rem, calc((100vw - var(--max-width)) / 2));
   }
 }
@@ -133,8 +149,8 @@ a:hover {
 
 .site-header {
   align-items: center;
-  background: var(--accent);
-  color: #1f1f1f;
+  background: var(--header-bg);
+  color: var(--header-text);
   display: flex;
   flex-wrap: wrap;
   gap: 0.75rem 1.5rem;
@@ -143,7 +159,7 @@ a:hover {
 }
 
 .site-header a {
-  color: #1f1f1f;
+  color: var(--header-text);
   text-decoration: none;
 }
 
@@ -196,9 +212,9 @@ a:hover {
 .theme-toggle,
 .install-button {
   background: transparent;
-  border: 1px solid rgba(31, 31, 31, 0.7);
+  border: 1px solid var(--header-border);
   border-radius: 0.375rem;
-  color: #1f1f1f;
+  color: var(--header-text);
   cursor: pointer;
   font: inherit;
   padding: 0.35rem 0.7rem;
@@ -206,7 +222,7 @@ a:hover {
 
 .theme-toggle:hover,
 .install-button:hover {
-  background: rgba(31, 31, 31, 0.12);
+  background: var(--header-hover);
 }
 
 .install-note {
@@ -465,7 +481,7 @@ main {
   background: var(--accent);
   border: 0;
   border-radius: 0.375rem;
-  color: #1f1f1f;
+  color: #132220;
   cursor: pointer;
   font: inherit;
   font-weight: 600;
@@ -631,7 +647,7 @@ main {
   background: var(--accent);
   border: 0;
   border-radius: 0.375rem;
-  color: #1f1f1f;
+  color: #132220;
   cursor: pointer;
   display: inline-flex;
   font: inherit;
@@ -873,7 +889,7 @@ main {
 }
 
 .unread-badge {
-  background: #1f1f1f;
+  background: #132220;
   border-radius: 999px;
   color: #ffffff;
   font-size: 0.7rem;

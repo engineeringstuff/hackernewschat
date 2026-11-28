@@ -15,7 +15,7 @@ describe("worker", () => {
 
     expect(body.ok).toBe(true);
     expect(body.environment).toBe("development");
-    expect(body.renderVersion).toBe("v10");
+    expect(body.renderVersion).toBe("v19");
     expect(body.push.configured).toBe(true);
     expect(body.push.keyPairValid).toBe(true);
   });
@@ -97,7 +97,7 @@ describe("worker", () => {
     const expected = {
       "/privacy": "Privacy policy",
       "/terms": "Terms of use",
-      "/security": "security@hackernewschat.com",
+      "/security": "security@hackandchat.com",
       "/dmca": "DMCA Designated Agent"
     };
 

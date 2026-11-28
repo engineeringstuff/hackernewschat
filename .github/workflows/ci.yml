@@ -1,0 +1,37 @@
+name: CI
+
+# Pre-release: automatic runs are intentionally disabled.
+# Restore push/pull_request when the repository is ready for public contributions.
+on:
+  workflow_dispatch:
+  # push:
+  # pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run local CI gate
+        run: npm run ci

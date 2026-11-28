@@ -4,14 +4,15 @@ import {
   isCacheable,
   isNavigationRequest,
   isPublicRequest,
-  normalisePathname,
+  normalizePathname,
   notificationClickData,
+  pickNotificationClient,
   readPushPayload
 } from "../public/sw-policy.js";
 
 describe("service worker cache policy", () => {
   it("decodes pathnames before checking privacy", () => {
-    expect(normalisePathname("/%6Eotifications")).toBe("/notifications");
+    expect(normalizePathname("/%6Eotifications")).toBe("/notifications");
     expect(isPublicRequest("/%6Eotifications")).toBe(false);
     expect(isPublicRequest("/%61pi/health")).toBe(false);
     expect(isPublicRequest("/%61pi/story/1/meta")).toBe(true);
@@ -101,4 +102,16 @@ it("extracts attributed click data and a clean target", () => {
     target: "/item?id=42",
     click: null
   });
+});
+
+it("prefers the exact matching story tab", () => {
+  const clients = [
+    { url: "https://example.com/item?id=10" },
+    { url: "https://example.com/item?id=1#comment-2" },
+    { url: "https://example.com/news" }
+  ];
+  expect(pickNotificationClient(clients, "/item?id=1#comment-2", "https://example.com")).toBe(
+    clients[1]
+  );
+  expect(pickNotificationClient(clients, "/notifications", "https://example.com")).toBe(clients[0]);
 });
