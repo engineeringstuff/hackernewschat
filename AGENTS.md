@@ -1,5 +1,7 @@
 # Agent notes
 
+Start with `PROJECT.md` for the project overview, architecture, invariants, and change workflow.
+
 ## Commands
 
 - Validate everything: `npm run ci`
