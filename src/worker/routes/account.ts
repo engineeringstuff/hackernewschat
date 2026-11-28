@@ -3,6 +3,14 @@ import type { Context } from "hono";
 import { RATE_LIMITS } from "../../shared/config";
 import type { AppEnv } from "../../shared/env";
 import { normaliseMuteAuthor, parsePreferences, serialisePreferences } from "../../shared/prefs";
+import {
+  PUSH_MAX_SUBSCRIPTIONS_PER_USER,
+  PUSH_VAPID_VERSION,
+  pushConfigured,
+  validatePushEndpoint,
+  validatePushKeys
+} from "../../shared/push";
+import { enqueueTestPush } from "../../ticker/push";
 import { getSession, clearSessionCookies } from "../identity";
 import { getUnreadCount } from "../inbox";
 import { rateLimit } from "../rate-limit";
@@ -24,12 +32,16 @@ function parseIds(value: unknown): number[] {
 
 async function withSession(
   c: Context<AppEnv>
-): Promise<{ username: string; deviceId: string } | Response> {
+): Promise<{ username: string; deviceId: string; verifiedAt: number | null } | Response> {
   const session = await getSession(c);
   if (!session) {
     return c.json({ error: "unauthorized" }, 401);
   }
-  return { username: session.username, deviceId: session.deviceId };
+  return {
+    username: session.username,
+    deviceId: session.deviceId,
+    verifiedAt: session.verifiedAt
+  };
 }
 
 account.get("/unread", async (c) => {
@@ -198,6 +210,23 @@ account.post(
   }
 );
 
+account.post("/devices/revoke-push", async (c) => {
+  const session = await withSession(c);
+  if (session instanceof Response) {
+    return session;
+  }
+
+  const body = await c.req.json<{ deviceId?: unknown }>().catch(() => null);
+  if (typeof body?.deviceId !== "string" || body.deviceId.length === 0) {
+    return c.json({ error: "invalid_device" }, 400);
+  }
+
+  await c.env.DB.prepare("DELETE FROM push_subs WHERE username = ? AND device_id = ?")
+    .bind(session.username, body.deviceId)
+    .run();
+  return c.json({ ok: true });
+});
+
 account.post("/devices/revoke-all", async (c) => {
   const session = await withSession(c);
   if (session instanceof Response) {
@@ -311,7 +340,8 @@ account.get("/account/export", async (c) => {
     capCounters,
     dlq,
     rateEvents,
-    commentAuthors
+    commentAuthors,
+    pushSubs
   ] = await Promise.all([
     c.env.DB.prepare(
       "SELECT username, created_at, notify_since, last_seen_at, verified_at, prefs_json FROM claims WHERE username = ?"
@@ -350,6 +380,13 @@ account.get("/account/export", async (c) => {
              OR comment_id IN (SELECT comment_id FROM claimed_comments WHERE username = ?)`
     )
       .bind(session.username, session.username)
+      .all(),
+    c.env.DB.prepare(
+      `SELECT id, device_id, endpoint, ua, created_at, last_used_at, disabled_at, vapid_version
+         FROM push_subs
+        WHERE username = ?`
+    )
+      .bind(session.username)
       .all()
   ]);
 
@@ -366,7 +403,8 @@ account.get("/account/export", async (c) => {
     capCounters: capCounters.results ?? [],
     dlq: dlq.results ?? [],
     rateEvents: rateEvents.results ?? [],
-    commentAuthors: commentAuthors.results ?? []
+    commentAuthors: commentAuthors.results ?? [],
+    pushSubs: pushSubs.results ?? []
   });
 });
 
@@ -407,18 +445,120 @@ account.post("/account/purge", async (c) => {
 
   return c.json({ ok: true });
 });
-account.post("/push/subscribe", async (c) => {
-  const session = await withSession(c);
-  if (session instanceof Response) {
-    return session;
-  }
-  return c.json({ error: "not_implemented" }, 501);
-});
+account.post(
+  "/push/subscribe",
+  rateLimit("account", RATE_LIMITS.account.limit, RATE_LIMITS.account.windowMs),
+  async (c) => {
+    const session = await withSession(c);
+    if (session instanceof Response) {
+      return session;
+    }
+    if (session.verifiedAt === null) {
+      return c.json({ error: "verification_required" }, 403);
+    }
+    if (!pushConfigured(c.env)) {
+      return c.json({ error: "push_unavailable" }, 503);
+    }
 
-account.post("/push/unsubscribe", async (c) => {
-  const session = await withSession(c);
-  if (session instanceof Response) {
-    return session;
+    const body = await c.req
+      .json<{ endpoint?: unknown; keys?: { p256dh?: unknown; auth?: unknown } }>()
+      .catch(() => null);
+    const endpoint = validatePushEndpoint(body?.endpoint);
+    if (!endpoint) {
+      return c.json({ error: "invalid_subscription" }, 400);
+    }
+    if (!validatePushKeys(body?.keys?.p256dh, body?.keys?.auth)) {
+      return c.json({ error: "invalid_subscription" }, 400);
+    }
+
+    const now = Math.floor(Date.now() / 1000);
+    const ua = (c.req.header("user-agent") ?? "").slice(0, 200) || null;
+    const existing = await c.env.DB.prepare(
+      "SELECT id FROM push_subs WHERE username = ? AND endpoint = ?"
+    )
+      .bind(session.username, endpoint)
+      .first<{ id: number }>();
+
+    if (!existing) {
+      const count = await c.env.DB.prepare("SELECT COUNT(*) AS n FROM push_subs WHERE username = ?")
+        .bind(session.username)
+        .first<{ n: number }>();
+      if ((count?.n ?? 0) >= PUSH_MAX_SUBSCRIPTIONS_PER_USER) {
+        return c.json({ error: "subscription_limit" }, 409);
+      }
+    }
+
+    await c.env.DB.prepare(
+      `INSERT INTO push_subs
+         (username, device_id, endpoint, p256dh, auth, vapid_version, ua, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(username, endpoint) DO UPDATE SET
+         device_id = excluded.device_id,
+         p256dh = excluded.p256dh,
+         auth = excluded.auth,
+         ua = excluded.ua,
+         vapid_version = excluded.vapid_version,
+         created_at = excluded.created_at,
+         last_used_at = NULL,
+         disabled_at = NULL`
+    )
+      .bind(
+        session.username,
+        session.deviceId,
+        endpoint,
+        body?.keys?.p256dh,
+        body?.keys?.auth,
+        PUSH_VAPID_VERSION,
+        ua,
+        now
+      )
+      .run();
+
+    return c.json({ ok: true });
   }
-  return c.json({ error: "not_implemented" }, 501);
-});
+);
+
+account.post(
+  "/push/test",
+  rateLimit("account", RATE_LIMITS.account.limit, RATE_LIMITS.account.windowMs),
+  async (c) => {
+    const session = await withSession(c);
+    if (session instanceof Response) {
+      return session;
+    }
+    if (session.verifiedAt === null) {
+      return c.json({ error: "verification_required" }, 403);
+    }
+    if (!pushConfigured(c.env)) {
+      return c.json({ error: "push_unavailable" }, 503);
+    }
+
+    const sent = await enqueueTestPush(c.env, session.username);
+    if (sent === 0) {
+      return c.json({ error: "no_subscription" }, 409);
+    }
+    return c.json({ ok: true, sent });
+  }
+);
+
+account.post(
+  "/push/unsubscribe",
+  rateLimit("account", RATE_LIMITS.account.limit, RATE_LIMITS.account.windowMs),
+  async (c) => {
+    const session = await withSession(c);
+    if (session instanceof Response) {
+      return session;
+    }
+
+    const body = await c.req.json<{ endpoint?: unknown }>().catch(() => null);
+    const endpoint = validatePushEndpoint(body?.endpoint);
+    if (!endpoint) {
+      return c.json({ error: "invalid_subscription" }, 400);
+    }
+
+    await c.env.DB.prepare("DELETE FROM push_subs WHERE username = ? AND endpoint = ?")
+      .bind(session.username, endpoint)
+      .run();
+    return c.json({ ok: true });
+  }
+);

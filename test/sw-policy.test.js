@@ -5,6 +5,7 @@ import {
   isNavigationRequest,
   isPublicRequest,
   normalisePathname,
+  notificationClickData,
   readPushPayload
 } from "../public/sw-policy.js";
 
@@ -45,11 +46,11 @@ describe("service worker cache policy", () => {
     expect(isNavigationRequest({ mode: "same-origin", destination: "script" })).toBe(false);
   });
 
-  it("keeps notification click targets same-origin and strips signed parameters", () => {
+  it("keeps notification click targets same-origin and strips signed attribution", () => {
     const origin = "https://example.com";
     expect(
       cleanNotificationTarget(
-        "https://example.com/item?id=1&ref=push&sub=2&sig=abc&exp=3#comment-1",
+        "https://example.com/item?id=1&ref=push&sub=2&sig=abc&exp=3&comment=4#comment-1",
         origin
       )
     ).toBe("/item?id=1#comment-1");
@@ -57,7 +58,9 @@ describe("service worker cache policy", () => {
       "/notifications"
     );
     expect(cleanNotificationTarget("javascript:alert(1)", origin)).toBe("/notifications");
-    expect(cleanNotificationTarget("/notifications?ref=push&sub=2", origin)).toBe("/notifications");
+    expect(cleanNotificationTarget("/notifications?ref=push&sub=2&comment=4", origin)).toBe(
+      "/notifications"
+    );
   });
 
   it("parses push payloads defensively", () => {
@@ -74,5 +77,28 @@ describe("service worker cache policy", () => {
         }
       })
     ).toEqual({});
+  });
+});
+
+it("extracts attributed click data and a clean target", () => {
+  const origin = "https://example.com";
+  expect(
+    notificationClickData(
+      "https://example.com/item?id=42&ref=push&sub=7&sig=abc&exp=99&comment=5#comment-5",
+      origin
+    )
+  ).toEqual({
+    target: "/item?id=42#comment-5",
+    click: {
+      subscriptionId: 7,
+      expiresAt: 99,
+      signature: "abc",
+      storyId: 42,
+      commentId: 5
+    }
+  });
+  expect(notificationClickData("https://example.com/item?id=42", origin)).toEqual({
+    target: "/item?id=42",
+    click: null
   });
 });

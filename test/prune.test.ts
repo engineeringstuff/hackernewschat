@@ -156,6 +156,21 @@ describe("prune", () => {
         day(1)
       ),
       env.DB.prepare(
+        "INSERT INTO cap_counters (username, kind, scope_id, day, n, suppressed) VALUES ('push', 'push_hour', 'h1', ?, 1, 0)"
+      ).bind(day(3)),
+      env.DB.prepare(
+        "INSERT INTO cap_counters (username, kind, scope_id, day, n, suppressed) VALUES ('push', 'push_hour', 'h2', ?, 1, 0)"
+      ).bind(day(1)),
+      env.DB.prepare(
+        "INSERT INTO push_subs (username, device_id, endpoint, p256dh, auth, created_at) VALUES ('push', 'd', 'https://fcm.googleapis.com/wp/old', 'key', 'auth', ?)"
+      ).bind(now - 91 * DAY),
+      env.DB.prepare(
+        "INSERT INTO push_subs (username, device_id, endpoint, p256dh, auth, created_at) VALUES ('push', 'd', 'https://fcm.googleapis.com/wp/keep', 'key', 'auth', ?)"
+      ).bind(now - 89 * DAY),
+      env.DB.prepare(
+        "INSERT INTO push_subs (username, device_id, endpoint, p256dh, auth, created_at) VALUES ('push', 'd', 'https://fcm.googleapis.com/wp/delete', 'key', 'auth', ?)"
+      ).bind(now - 366 * DAY),
+      env.DB.prepare(
         "INSERT INTO claims (username, created_at, notify_since, last_seen_at, verified_at) VALUES ('vold', ?, ?, ?, ?)"
       ).bind(now, now, now, now),
       env.DB.prepare(
@@ -188,7 +203,6 @@ describe("prune", () => {
     ]);
 
     await prune(env, now);
-
     const exists = async (table: string, column: string, value: string | number) => {
       const row = await env.DB.prepare(`SELECT 1 AS present FROM ${table} WHERE ${column} = ?`)
         .bind(value)
@@ -218,6 +232,21 @@ describe("prune", () => {
     expect(await exists("claim_recoveries", "username", "rkeep")).toBe(true);
     expect(await exists("rate_events", "day", day(3))).toBe(false);
     expect(await exists("rate_events", "day", day(1))).toBe(true);
+    expect(await exists("cap_counters", "scope_id", "h1")).toBe(false);
+    expect(await exists("cap_counters", "scope_id", "h2")).toBe(true);
+    const disabledPush = await env.DB.prepare(
+      "SELECT disabled_at FROM push_subs WHERE endpoint = 'https://fcm.googleapis.com/wp/old'"
+    ).first<{ disabled_at: number | null }>();
+    const activePush = await env.DB.prepare(
+      "SELECT disabled_at FROM push_subs WHERE endpoint = 'https://fcm.googleapis.com/wp/keep'"
+    ).first<{ disabled_at: number | null }>();
+    expect(disabledPush?.disabled_at).toBeTypeOf("number");
+    expect(activePush?.disabled_at).toBeNull();
+    expect(
+      await env.DB.prepare(
+        "SELECT endpoint FROM push_subs WHERE endpoint = 'https://fcm.googleapis.com/wp/delete'"
+      ).first()
+    ).toBeNull();
     expect(await exists("claim_tokens", "token_hash", "v-old")).toBe(false);
     expect(await exists("claim_tokens", "token_hash", "v-keep")).toBe(true);
     expect(await exists("claim_tokens", "token_hash", "u-old")).toBe(false);

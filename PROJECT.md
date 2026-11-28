@@ -20,7 +20,8 @@ Read next:
 
 - [`docs/02. PLAN.md`](docs/02.%20PLAN.md) — normative product/architecture plan.
 - [`docs/01. DECISIONS.md`](docs/01.%20DECISIONS.md) — ADRs and accepted trade-offs.
-- [`docs/06. M1-STATUS.md`](docs/06.%20M1-STATUS.md) — implemented scope and known limits.
+- [`docs/06. M1-STATUS.md`](docs/06.%20M1-STATUS.md) — implemented M1 scope and known limits.
+- [`docs/08. M2-STATUS.md`](docs/08.%20M2-STATUS.md) — implemented M2 push scope and limits.
 - [`docs/07. OPERATIONS.md`](docs/07.%20OPERATIONS.md) — deployment, alerts, retention, runbook.
 - [`docs/05. LEGAL-GATES.md`](docs/05.%20LEGAL-GATES.md) — launch/legal gates.
 - [`AGENTS.md`](AGENTS.md) — repository-specific agent conventions.
@@ -30,10 +31,11 @@ Read next:
 - M0 read path: implemented (lists, items, sanitiser, cache/ETag, PWA, waitlist, staging).
 - M1 claims/inbox: feature-complete on staging (claims, devices, verification/recovery, pairing,
   backfill, Ticker notifications, inbox, settings, retention).
-- M2 push and M3 live polling: not implemented; push routes/consumer are scaffolding.
+- M2 Web Push: implemented on staging (VAPID, subscription UI, Queue delivery, click attribution).
+- M3 live polling: not implemented.
 - Public launch: not cleared. Legal review, mailbox/Email Routing setup, DMCA registration,
   trademark/content decisions, and production provisioning remain external gates.
-- Last validated locally: `npm run ci` passes with 116 Vitest and 22 Playwright tests.
+- Last validated locally: `npm run ci` passes with 137 Vitest and 23 Playwright tests.
 
 ## Quick start
 
@@ -74,9 +76,10 @@ Browser
        -> D1 (claims, sessions, proofs, inbox, caps, cursors)
        -> KV (waitlist)
        -> HN Firebase API / Algolia HN Search
-  -> Service worker (public-only cache, offline shell, push display)
+  -> Service worker (public-only cache, offline shell, push display/click)
 
 Cron -> Ticker Durable Object alarm -> Algolia/Firebase -> D1 notifications/pending/DLQ
+     -> push Queue -> Web Push service (VAPID) -> browser
      -> list snapshot refresh -> R2
      -> prune retention -> D1
 ```
@@ -92,7 +95,9 @@ Main entry points:
 - `src/worker/routes/account.ts` — preferences, devices, export, purge, logout.
 - `src/worker/identity.ts` — session cookies, CSRF, idle expiry, device tokens.
 - `src/worker/claims.ts` — claim issuance, proof purpose/device binding, recovery, backfill.
-- `src/worker/inbox.ts` / `settings.ts` — private SSR inbox and settings.
+- `src/worker/inbox.ts` / `settings.ts` — private SSR inbox/settings and push controls.
+- `src/shared/push.ts` / `src/worker/push.ts` — endpoint validation, click signing/recording.
+- `src/ticker/push.ts` / `src/worker/queue.ts` — Ticker push enqueue and encrypted Queue delivery.
 - `src/worker/prune.ts` — hourly retention windows.
 - `src/ticker/index.ts` — Durable Object alarm/heartbeat.
 - `src/ticker/ingest.ts` — Algolia notification windows, caps/mutes, pending/DLQ.
@@ -106,7 +111,8 @@ D1 tables are defined in `migrations/`:
 - Identity: `claims`, `claim_tokens`, `claim_proofs`, `claim_recoveries`, `pair_codes`.
 - Activity: `claimed_comments`, `claimed_stories`, `comment_authors`.
 - Inbox: `notifications`, `notify_pending`, `notify_dlq`.
-- Limits/ops: `cap_seen`, `cap_counters`, `rate_events`, `cursor`, `push_subs`.
+- Limits/ops: `cap_seen`, `cap_counters` (including `push_hour`), `rate_events`, `cursor`,
+  `push_subs` (VAPID version, last click, disabled state).
 
 Important semantics:
 
@@ -136,6 +142,9 @@ Important semantics:
 - Turnstile: set both `TURNSTILE_SITE_KEY` (public var) and `TURNSTILE_SECRET_KEY` (secret), or
   neither. Half-configuration fails closed and deploy checks reject it. Staging has a managed widget;
   local tests run without keys.
+- Push requires a verified claim and a `push_subs` row. Endpoints are allowlisted (HTTPS only); click
+  URLs are HMAC-signed for 24 hours and update `last_used_at`; queue delivery uses VAPID, TTL/Urgency,
+  and handles 404/410 lifecycle. Do not put endpoints or VAPID private keys in logs.
 - Abuse limits are layered: per-isolate buckets, D1 daily counters, optional Turnstile, edge rules.
   Pair/recovery user/global quotas are charged only after validation/success.
 - Retention/prune and revalidation are required for deletions; do not remove them.
@@ -183,9 +192,12 @@ apply remote migrations before deployment.
 
 ## Known limitations / out of scope
 
-- Push delivery (M2) and live polling (M3) are not implemented.
-- QR-code pairing is optional; copyable code + pairing ID is the implemented M1 path.
-- Provider-specific paging is not integrated; a generic `ALERT_WEBHOOK_URL` is available.
+- Live polling (M3) is not implemented.
+- Web Push requires browser permission; iOS/iPadOS requires installing the PWA. VAPID-version
+  rotation is a resubscribe event. There is no push admin UI or provider-specific paging.
+- Pairing includes copyable code/ID plus a server-generated QR code.
+- Provider-specific paging is not integrated; a generic `ALERT_WEBHOOK_URL` and push status
+  script are available.
 - Staging Turnstile is enabled. The widget's challenge may not complete in headless automation;
   use the Turnstile unit tests and validate real-browser claims when changing the widget/domain.
 - Legal/counsel review, mailbox/Email Routing setup, DMCA registration, and public-launch content

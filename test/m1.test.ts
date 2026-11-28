@@ -4,6 +4,10 @@ import { backfillClaim } from "../src/worker/claims";
 import { prune } from "../src/worker/prune";
 import { resetRateLimits } from "../src/worker/rate-limit";
 
+const TEST_P256DH =
+  "BNnGfcajj19zV0NaaUh0pPUJfM8AWsZWbluHgeleobiOdO0KUiKT4JbDd_4zAq_7Q6R0r17mZJnlCw01w5r3gNw";
+const TEST_AUTH = "r5x_P7WsKVia5oO5irSRbg";
+
 const origin = "https://example.com";
 let about = "";
 
@@ -68,6 +72,7 @@ beforeEach(async () => {
     env.DB.prepare("DELETE FROM claimed_comments"),
     env.DB.prepare("DELETE FROM claimed_stories"),
     env.DB.prepare("DELETE FROM rate_events"),
+    env.DB.prepare("DELETE FROM push_subs"),
     env.DB.prepare("DELETE FROM claims")
   ]);
 });
@@ -400,6 +405,12 @@ describe("M1 claims and inbox", () => {
       ).bind(now - 40 * 86_400, now - 40 * 86_400)
     ]);
 
+    await env.DB.prepare(
+      "INSERT INTO push_subs (username, device_id, endpoint, p256dh, auth) VALUES ('alice', 'old-device', 'https://fcm.googleapis.com/wp/recover', ?, ?)"
+    )
+      .bind(TEST_P256DH, TEST_AUTH)
+      .run();
+
     const start = await SELF.fetch(`${origin}/api/recover/start`, {
       method: "POST",
       headers: { origin, "content-type": "application/json" },
@@ -429,9 +440,11 @@ describe("M1 claims and inbox", () => {
     const token = await env.DB.prepare(
       "SELECT token_hash FROM claim_tokens WHERE username = 'alice'"
     ).first<{ token_hash: string }>();
+    const push = await env.DB.prepare("SELECT id FROM push_subs WHERE username = 'alice'").first();
     expect(claim?.username).toBe("alice");
     expect(session.cookie).toContain("claim=");
     expect(token?.token_hash).toBeTypeOf("string");
+    expect(push).toBeNull();
   });
 
   it("rejects a recovery proof after it expires", async () => {
@@ -571,6 +584,11 @@ describe("M1 claims and inbox", () => {
     )
       .bind(Math.floor(Date.now() / 1000))
       .run();
+    await env.DB.prepare(
+      "INSERT INTO push_subs (username, device_id, endpoint, p256dh, auth) VALUES ('alice', 'device', 'https://fcm.googleapis.com/wp/export', ?, ?)"
+    )
+      .bind(TEST_P256DH, TEST_AUTH)
+      .run();
 
     const exported = await SELF.fetch(`${origin}/api/account/export`, {
       headers: { cookie }
@@ -579,11 +597,15 @@ describe("M1 claims and inbox", () => {
     const data = (await exported.json()) as {
       rateEvents: Array<{ key: string; n: number }>;
       commentAuthors: Array<{ author: string }>;
+      pushSubs: Array<{ endpoint: string }>;
     };
     expect(data.rateEvents).toContainEqual(
       expect.objectContaining({ key: "pair:user:alice", n: 1 })
     );
     expect(data.commentAuthors.some((row) => row.author === "alice")).toBe(true);
+    expect(
+      data.pushSubs.some((row) => row.endpoint === "https://fcm.googleapis.com/wp/export")
+    ).toBe(true);
 
     const purge = await SELF.fetch(`${origin}/api/account/purge`, {
       method: "POST",
@@ -603,8 +625,10 @@ describe("M1 claims and inbox", () => {
     const author = await env.DB.prepare(
       "SELECT comment_id FROM comment_authors WHERE author = 'alice'"
     ).first();
+    const push = await env.DB.prepare("SELECT id FROM push_subs WHERE username = 'alice'").first();
     expect(rateEvent).toBeNull();
     expect(author).toBeNull();
+    expect(push).toBeNull();
   });
 
   it("mints a missing CSRF cookie for a valid session and protects backfill data", async () => {
@@ -658,6 +682,14 @@ describe("M1 claims and inbox", () => {
       body: JSON.stringify({ username: "alice" })
     });
     const { cookie, csrf } = cookiesFrom(claimResponse);
+    const device = await env.DB.prepare(
+      "SELECT device_id FROM claim_tokens WHERE username = 'alice'"
+    ).first<{ device_id: string }>();
+    await env.DB.prepare(
+      "INSERT INTO push_subs (username, device_id, endpoint, p256dh, auth) VALUES ('alice', ?, 'https://fcm.googleapis.com/wp/logout', ?, ?)"
+    )
+      .bind(device?.device_id, TEST_P256DH, TEST_AUTH)
+      .run();
 
     const logout = await SELF.fetch(`${origin}/logout`, {
       method: "POST",
@@ -679,7 +711,9 @@ describe("M1 claims and inbox", () => {
     const claim = await env.DB.prepare(
       "SELECT username FROM claims WHERE username = 'alice'"
     ).first();
+    const push = await env.DB.prepare("SELECT id FROM push_subs WHERE username = 'alice'").first();
     expect(claim).not.toBeNull();
+    expect(push).toBeNull();
   });
 
   it("does not consume recovery quotas for an unknown username", async () => {
@@ -1020,6 +1054,181 @@ describe("M1 claims and inbox", () => {
       headers: { cookie: bob.cookie }
     });
     expect(expiredUnverified.status).toBe(401);
+  });
+
+  it("requires verification and a valid endpoint to subscribe to push", async () => {
+    about = "";
+    installHnMock();
+    const aliceResponse = await SELF.fetch(`${origin}/api/claim`, {
+      method: "POST",
+      headers: { origin, "content-type": "application/json" },
+      body: JSON.stringify({ username: "alice" })
+    });
+    const alice = cookiesFrom(aliceResponse);
+    const claimData = (await aliceResponse.json()) as {
+      verification: { token: string; text: string };
+    };
+    about = claimData.verification.text;
+    await SELF.fetch(`${origin}/api/verify/check`, {
+      method: "POST",
+      headers: {
+        origin,
+        cookie: alice.cookie,
+        "content-type": "application/json",
+        "x-csrf-token": alice.csrf
+      },
+      body: JSON.stringify({ token: claimData.verification.token })
+    });
+
+    const bobResponse = await SELF.fetch(`${origin}/api/claim`, {
+      method: "POST",
+      headers: { origin, "content-type": "application/json" },
+      body: JSON.stringify({ username: "bob" })
+    });
+    const bob = cookiesFrom(bobResponse);
+
+    const unverified = await SELF.fetch(`${origin}/api/push/subscribe`, {
+      method: "POST",
+      headers: {
+        origin,
+        cookie: bob.cookie,
+        "content-type": "application/json",
+        "x-csrf-token": bob.csrf
+      },
+      body: JSON.stringify({
+        endpoint: "https://fcm.googleapis.com/wp/abc",
+        keys: { p256dh: TEST_P256DH, auth: TEST_AUTH }
+      })
+    });
+    expect(unverified.status).toBe(403);
+
+    const invalid = await SELF.fetch(`${origin}/api/push/subscribe`, {
+      method: "POST",
+      headers: {
+        origin,
+        cookie: alice.cookie,
+        "content-type": "application/json",
+        "x-csrf-token": alice.csrf
+      },
+      body: JSON.stringify({
+        endpoint: "https://evil.example/push",
+        keys: { p256dh: TEST_P256DH, auth: TEST_AUTH }
+      })
+    });
+    expect(invalid.status).toBe(400);
+
+    const subscribed = await SELF.fetch(`${origin}/api/push/subscribe`, {
+      method: "POST",
+      headers: {
+        origin,
+        cookie: alice.cookie,
+        "content-type": "application/json",
+        "x-csrf-token": alice.csrf
+      },
+      body: JSON.stringify({
+        endpoint: "https://fcm.googleapis.com/wp/abc",
+        keys: { p256dh: TEST_P256DH, auth: TEST_AUTH }
+      })
+    });
+    expect(subscribed.status).toBe(200);
+    expect(
+      await env.DB.prepare("SELECT id FROM push_subs WHERE username = 'alice'").first()
+    ).not.toBeNull();
+
+    const now = Math.floor(Date.now() / 1000);
+    await env.DB.prepare(
+      "UPDATE push_subs SET created_at = ?, last_used_at = NULL, disabled_at = ? WHERE username = 'alice'"
+    )
+      .bind(now - 100 * 86_400, now - 100 * 86_400)
+      .run();
+    const resubscribed = await SELF.fetch(`${origin}/api/push/subscribe`, {
+      method: "POST",
+      headers: {
+        origin,
+        cookie: alice.cookie,
+        "content-type": "application/json",
+        "x-csrf-token": alice.csrf
+      },
+      body: JSON.stringify({
+        endpoint: "https://fcm.googleapis.com/wp/abc",
+        keys: { p256dh: TEST_P256DH, auth: TEST_AUTH }
+      })
+    });
+    expect(resubscribed.status).toBe(200);
+    await prune(env, now + 1);
+    const active = await env.DB.prepare(
+      "SELECT created_at, disabled_at FROM push_subs WHERE username = 'alice'"
+    ).first<{ created_at: number; disabled_at: number | null }>();
+    expect(active?.created_at).toBeGreaterThan(now - 10);
+    expect(active?.disabled_at).toBeNull();
+
+    const unsubscribed = await SELF.fetch(`${origin}/api/push/unsubscribe`, {
+      method: "POST",
+      headers: {
+        origin,
+        cookie: alice.cookie,
+        "content-type": "application/json",
+        "x-csrf-token": alice.csrf
+      },
+      body: JSON.stringify({ endpoint: "https://fcm.googleapis.com/wp/abc" })
+    });
+    expect(unsubscribed.status).toBe(200);
+    expect(
+      await env.DB.prepare("SELECT id FROM push_subs WHERE username = 'alice'").first()
+    ).toBeNull();
+  });
+
+  it("enforces the push subscription cap", async () => {
+    about = "";
+    installHnMock();
+    const claimResponse = await SELF.fetch(`${origin}/api/claim`, {
+      method: "POST",
+      headers: { origin, "content-type": "application/json" },
+      body: JSON.stringify({ username: "alice" })
+    });
+    const session = cookiesFrom(claimResponse);
+    const claimData = (await claimResponse.json()) as {
+      verification: { token: string; text: string };
+    };
+    about = claimData.verification.text;
+    await SELF.fetch(`${origin}/api/verify/check`, {
+      method: "POST",
+      headers: {
+        origin,
+        cookie: session.cookie,
+        "content-type": "application/json",
+        "x-csrf-token": session.csrf
+      },
+      body: JSON.stringify({ token: claimData.verification.token })
+    });
+
+    await env.DB.batch(
+      Array.from({ length: 10 }, (_, index) =>
+        env.DB.prepare(
+          "INSERT INTO push_subs (username, device_id, endpoint, p256dh, auth) VALUES ('alice', ?, ?, ?, ?)"
+        ).bind(
+          `device-${index}`,
+          `https://fcm.googleapis.com/wp/cap-${index}`,
+          TEST_P256DH,
+          TEST_AUTH
+        )
+      )
+    );
+
+    const overLimit = await SELF.fetch(`${origin}/api/push/subscribe`, {
+      method: "POST",
+      headers: {
+        origin,
+        cookie: session.cookie,
+        "content-type": "application/json",
+        "x-csrf-token": session.csrf
+      },
+      body: JSON.stringify({
+        endpoint: "https://fcm.googleapis.com/wp/over-limit",
+        keys: { p256dh: TEST_P256DH, auth: TEST_AUTH }
+      })
+    });
+    expect(overLimit.status).toBe(409);
   });
 
   it("revokes one device and all devices including pairing and push state", async () => {

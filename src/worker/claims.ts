@@ -323,6 +323,11 @@ export async function recoverClaim(
       tokenHash,
       proofMarker
     ),
+    env.DB.prepare(`DELETE FROM push_subs WHERE username = ? ${proofCondition}`).bind(
+      username,
+      tokenHash,
+      proofMarker
+    ),
     env.DB.prepare(`DELETE FROM pair_codes WHERE username = ? ${proofCondition}`).bind(
       username,
       tokenHash,

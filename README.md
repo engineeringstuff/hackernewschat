@@ -3,12 +3,13 @@
 An unofficial, read-only Hacker News client with a no-login reply inbox and optional Web Push.
 Posting stays on HN; reply actions deep-link there.
 
-The normative product and architecture plan is [`docs/02. PLAN.md`](docs/02.%20PLAN.md). This
-repository currently contains the project scaffold and the M0 read-path foundation; claims, inbox,
-push, and live polling are tracked as follow-up milestones. The remaining M0 gates are tracked in
-[`docs/04. M0-EXIT.md`](docs/04.%20M0-EXIT.md). M1 implementation status is in [`docs/06. M1-STATUS.md`](docs/06.%20M1-STATUS.md). Legal gates and
-no-cost hardening options are in [`docs/05. LEGAL-GATES.md`](docs/05.%20LEGAL-GATES.md). The
-operational runbook is [`docs/07. OPERATIONS.md`](docs/07.%20OPERATIONS.md).
+The normative product and architecture plan is [`docs/02. PLAN.md`](docs/02.%20PLAN.md). The M0
+read path, M1 claims/inbox, and M2 Web Push are implemented on staging; live polling (M3) is the
+next milestone. M0 exit evidence is in [`docs/04. M0-EXIT.md`](docs/04.%20M0-EXIT.md), M1 status is
+in [`docs/06. M1-STATUS.md`](docs/06.%20M1-STATUS.md), and M2 status is in
+[`docs/08. M2-STATUS.md`](docs/08.%20M2-STATUS.md). Legal gates and no-cost hardening options are
+in [`docs/05. LEGAL-GATES.md`](docs/05.%20LEGAL-GATES.md). The operational runbook is
+[`docs/07. OPERATIONS.md`](docs/07.%20OPERATIONS.md).
 
 The intended deployment is a **private, single-user tool**. The waitlist and public-pilot demand
 gate is replaced by the operator’s two-week self-use trial. Put the staging site behind Cloudflare
@@ -181,11 +182,10 @@ Implemented: read-only list and item routes, list snapshots, HN adapters with re
 sanitiser, cache/ETag, PWA shell, waitlist, D1 schema, staging deployment, Ticker heartbeat, and
 deployed CPU/load verification. M1 adds claims, pairing, profile verification, claimed
 comment/story backfill, Ticker notification ingestion, private inbox, read/dismiss/restore,
-preferences/mutes, devices, and account export/purge. See `docs/06. M1-STATUS.md` for the current
-limits.
+preferences/mutes, devices, and account export/purge. M2 adds VAPID Web Push subscriptions, a
+signed click-attribution link, Queue delivery with retry/410 lifecycle, settings UI, and push
+retention. See `docs/06. M1-STATUS.md` and `docs/08. M2-STATUS.md` for limits.
 
-Still ahead: push delivery (M2), live polling (M3), QR-code pairing, paging-provider integration,
-and the public-launch legal gates in `docs/05. LEGAL-GATES.md`. M1 includes verified-claim recovery with a
-24-hour cooldown, retention/prune, optional Turnstile, bulk dismiss with undo, and a settings page.
-The scaffold uses `@cloudflare/vitest-plugin`, the maintained successor to the deprecated
-`@cloudflare/vitest-pool-workers`.
+Still ahead: live polling (M3), provider-specific paging, and the public-launch legal gates in
+`docs/05. LEGAL-GATES.md`. The scaffold uses
+`@cloudflare/vitest-plugin`, the maintained successor to the deprecated `@cloudflare/vitest-pool-workers`.

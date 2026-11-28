@@ -37,6 +37,8 @@ import {
   renderNotImplementedPage,
   renderWaitlistPage
 } from "../render";
+import { pushConfigured } from "../../shared/push";
+import { recordPushClick } from "../push";
 import { saveWaitlistEmail } from "../waitlist";
 import { renderDmcaPage, renderPrivacyPage, renderSecurityPage, renderTermsPage } from "../legal";
 
@@ -147,6 +149,8 @@ pages.get(
     if (id === null) {
       return c.html(renderNotFoundPage(c.req.path), 404);
     }
+
+    await recordPushClick(c);
 
     return cachedResponse(
       cacheKey("html", "item", id),
@@ -326,7 +330,7 @@ pages.get("/settings", noindex, privateNoStore, async (c) => {
     return c.redirect("/claim", 303);
   }
 
-  const [claim, devices, unread] = await Promise.all([
+  const [claim, devices, pushDevices, unread, pushSubscription] = await Promise.all([
     c.env.DB.prepare("SELECT prefs_json FROM claims WHERE username = ?")
       .bind(session.username)
       .first<{ prefs_json: string }>(),
@@ -340,7 +344,17 @@ pages.get("/settings", noindex, privateNoStore, async (c) => {
         created_at: number;
         last_seen_at: number | null;
       }>(),
-    getUnreadCount(c.env, session.username)
+    c.env.DB.prepare(
+      "SELECT DISTINCT device_id FROM push_subs WHERE username = ? AND disabled_at IS NULL"
+    )
+      .bind(session.username)
+      .all<{ device_id: string }>(),
+    getUnreadCount(c.env, session.username),
+    c.env.DB.prepare(
+      "SELECT id FROM push_subs WHERE username = ? AND device_id = ? AND disabled_at IS NULL LIMIT 1"
+    )
+      .bind(session.username, session.deviceId)
+      .first<{ id: number }>()
   ]);
   return c.html(
     renderSettingsPage({
@@ -352,15 +366,21 @@ pages.get("/settings", noindex, privateNoStore, async (c) => {
         label: device.label,
         createdAt: device.created_at,
         lastSeenAt: device.last_seen_at,
-        current: device.device_id === session.deviceId
+        current: device.device_id === session.deviceId,
+        pushEnabled: (pushDevices.results ?? []).some(
+          (pushDevice) => pushDevice.device_id === device.device_id
+        )
       })),
       unread,
-      csrfToken: session.csrf
+      csrfToken: session.csrf,
+      pushPublicKey: pushConfigured(c.env) ? c.env.VAPID_PUBLIC_KEY : undefined,
+      pushSubscribed: Boolean(pushSubscription)
     })
   );
 });
 
 pages.get("/notifications", noindex, privateNoStore, async (c) => {
+  await recordPushClick(c);
   const session = await getSession(c);
   if (!session) {
     return c.html(renderInboxSignedOut());
@@ -451,9 +471,13 @@ pages.post("/logout", privateNoStore, csrfGuard, async (c) => {
     return c.json({ error: "csrf_token_mismatch" }, 403);
   }
 
-  await c.env.DB.prepare("DELETE FROM claim_tokens WHERE token_hash = ?")
-    .bind(session.tokenHash)
-    .run();
+  await c.env.DB.batch([
+    c.env.DB.prepare("DELETE FROM claim_tokens WHERE token_hash = ?").bind(session.tokenHash),
+    c.env.DB.prepare("DELETE FROM push_subs WHERE username = ? AND device_id = ?").bind(
+      session.username,
+      session.deviceId
+    )
+  ]);
   clearSessionCookies(c);
 
   return c.redirect("/", 303);

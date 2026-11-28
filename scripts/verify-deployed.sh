@@ -19,6 +19,7 @@ bash scripts/check-secrets.sh "$environment"
 BASE_URL="$BASE_URL" \
 EXPECTED_ENVIRONMENT="$environment" \
 WAITLIST_SMOKE_EMAIL="${WAITLIST_SMOKE_EMAIL:-}" \
+EXPECT_PUSH=1 \
 bash scripts/smoke.sh
 
 BASE_URL="$BASE_URL" \

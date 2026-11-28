@@ -1,9 +1,9 @@
-// sw-build: v8-s1 policy-a5af54e0514a47c5
+// sw-build: v10-s1 policy-bb55e8bbbaa9bee0
 import {
-  cleanNotificationTarget,
   isCacheable,
   isNavigationRequest,
   isPublicRequest,
+  notificationClickData,
   readPushPayload
 } from "./sw-policy.js";
 import { APP_VERSION } from "./sw-version.js";
@@ -59,6 +59,10 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
+  if (url.searchParams.get("ref") === "push") {
+    return;
+  }
+
   event.respondWith(staleWhileRevalidate(event, request));
 });
 
@@ -104,28 +108,70 @@ self.addEventListener("push", (event) => {
     body: payload.body || "",
     tag: payload.tag,
     renotify: false,
+    actions: [{ action: "open", title: "Open reply" }],
     data: {
-      url: cleanNotificationTarget(payload.url, self.location.origin)
+      url: payload.url
     }
   };
 
   event.waitUntil(self.registration.showNotification(title, options));
 });
 
+self.addEventListener("pushsubscriptionchange", (event) => {
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
+      for (const client of clients) {
+        if ("focus" in client) {
+          return client.focus();
+        }
+      }
+      return self.clients.openWindow("/settings");
+    })
+  );
+});
+
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
 
-  const target = cleanNotificationTarget(event.notification.data?.url, self.location.origin);
+  const rawTarget = event.notification.data?.url;
+  const clickData = notificationClickData(rawTarget, self.location.origin);
+  const target = clickData.target;
 
   event.waitUntil(
     (async () => {
-      const clients = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      try {
+        if (clickData.click) {
+          await fetch("/api/push/click", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(clickData.click)
+          });
+        }
+      } catch {
+        // Click attribution is best effort; still open the target.
+      }
 
-      for (const client of clients) {
+      const clients = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      const targetUrl = new URL(target, self.location.origin);
+      const storyId = targetUrl.searchParams.get("id");
+      const preferred = storyId
+        ? clients.find((client) => client.url.includes(`/item?id=${storyId}`))
+        : undefined;
+      const ordered = preferred
+        ? [preferred, ...clients.filter((client) => client !== preferred)]
+        : clients;
+
+      for (const client of ordered) {
         if ("focus" in client) {
-          await client.focus();
-          await client.navigate(target);
-          return;
+          try {
+            await client.focus();
+            if (typeof client.navigate === "function") {
+              await client.navigate(target);
+              return;
+            }
+          } catch {
+            // Fall through to opening a new window.
+          }
         }
       }
 

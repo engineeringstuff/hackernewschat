@@ -89,7 +89,7 @@ test("delivers a real push payload through the service worker", async ({ context
       body: "Push body",
       tag: "s1",
       data: {
-        url: "/item?id=1#comment-1"
+        url: "/item?id=1&ref=push&sub=abc&sig=def&exp=123#comment-1"
       }
     }
   ]);

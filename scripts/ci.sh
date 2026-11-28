@@ -11,7 +11,7 @@ npm run paths:check
 npm run lint
 npm run format:check
 npm run db:migrate:local
-npm test
+npm run test:coverage
 npm run dry-run
 npm run dry-run:staging
 npm run dry-run:production

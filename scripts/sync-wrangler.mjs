@@ -73,7 +73,7 @@ queue = "hackernewschat-push${suffix}"
 queue = "hackernewschat-push${suffix}"
 max_batch_size = 25
 max_batch_timeout = 5
-max_retries = 5
+max_retries = 10
 dead_letter_queue = "hackernewschat-push-dlq${suffix}"
 
 [[durable_objects.bindings]]

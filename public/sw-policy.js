@@ -40,6 +40,30 @@ export function isNavigationRequest(request) {
   return request.mode === "navigate" || request.destination === "document";
 }
 
+export function notificationClickData(raw, origin) {
+  const target = cleanNotificationTarget(raw, origin);
+  try {
+    const url = new URL(raw || "/notifications", origin);
+    if (url.searchParams.get("ref") !== "push") {
+      return { target, click: null };
+    }
+    const subscriptionId = Number(url.searchParams.get("sub"));
+    const expiresAt = Number(url.searchParams.get("exp"));
+    const signature = url.searchParams.get("sig");
+    const commentId = Number((url.hash.match(/comment-(\d+)/) || [])[1] || 0);
+    const storyId = Number(url.searchParams.get("id") || 0);
+    if (subscriptionId > 0 && expiresAt > 0 && signature && commentId > 0) {
+      return {
+        target,
+        click: { subscriptionId, expiresAt, signature, storyId, commentId }
+      };
+    }
+  } catch {
+    // Ignore malformed notification payloads.
+  }
+  return { target, click: null };
+}
+
 export function cleanNotificationTarget(raw, origin) {
   let url;
 
@@ -62,7 +86,7 @@ export function cleanNotificationTarget(raw, origin) {
     return "/notifications";
   }
 
-  for (const key of ["ref", "sub", "sig", "exp"]) {
+  for (const key of ["ref", "sub", "sig", "exp", "comment"]) {
     url.searchParams.delete(key);
   }
 

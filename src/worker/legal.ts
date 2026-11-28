@@ -65,9 +65,11 @@ export function renderPrivacyPage(path = "/privacy"): string {
     <h2>Sharing and subprocessors</h2>
     <p>
       We use Cloudflare for hosting, storage, and operational logs; Hacker News/Firebase and Algolia
-      for public content retrieval; and our email provider for messages you send us. We do not sell
-      personal information or share it for cross-context behavioural advertising. These providers
-      may process data in other countries under their safeguards and data-processing terms.
+      for public content retrieval; browser push services (including Google FCM, Mozilla, Apple, and
+      Microsoft) to deliver encrypted notifications; and our email provider for messages you send
+      us. We do not sell personal information or share it for cross-context behavioural advertising.
+      These providers may process data in other countries under their safeguards and data-processing
+      terms.
     </p>
 
     <h2>Retention</h2>
@@ -76,10 +78,15 @@ export function renderPrivacyPage(path = "/privacy"): string {
         Waitlist email: until the beta opens plus 12 months, or until you ask us to delete it.
       </li>
       <li>Operational logs: up to 30 days, except where needed for security or legal matters.</li>
-      <li>Push subscription: while you remain subscribed; deleted on unsubscribe.</li>
+      <li>
+        Push subscription: disabled after 90 days without a click and deleted 365 days after
+        creation or last click, or immediately when you unsubscribe, log out that device, recover
+        the claim, or delete your account. Click attribution tokens expire after 24 hours and are
+        single-use.
+      </li>
       <li>
         Verified claims: retained until you use “Delete my account”; logging out removes device
-        sessions but does not delete the claim or inbox.
+        sessions and that device’s push subscription but does not delete the claim or inbox.
       </li>
       <li>
         Unverified claims: deleted after 30 days without activity, or 7 days after the last device

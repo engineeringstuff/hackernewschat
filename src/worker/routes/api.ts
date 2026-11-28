@@ -4,6 +4,7 @@ import type { AppEnv } from "../../shared/env";
 import { fetchItem } from "../../shared/hn";
 import { parsePositiveInt } from "../../shared/ids";
 import { MAX_LIST_ITEMS } from "../../shared/lists";
+import { pushConfigured, vapidKeyPairValid } from "../../shared/push";
 import { RENDER_VERSION, SANITIZER_VERSION } from "../../shared/version";
 import { normaliseEmail } from "../../shared/waitlist";
 import { cacheKey, cachedJson } from "../cache";
@@ -11,20 +12,68 @@ import { DEV_ITEM_ID, devStory, devTree } from "../dev-fixtures";
 import { refreshListSnapshots } from "../lists";
 import { saveWaitlistEmail } from "../waitlist";
 import { csrfGuard } from "../middleware";
+import { applyPushClick } from "../push";
 import { rateLimit } from "../rate-limit";
 import { issueSession } from "../identity";
 
 export const api = new Hono<AppEnv>();
 
-api.get("/health", (c) => {
+api.get("/health", async (c) => {
   c.header("Cache-Control", "no-store");
+  const pushConfig = pushConfigured(c.env);
   return c.json({
     ok: true,
     environment: c.env.ENVIRONMENT,
     renderVersion: RENDER_VERSION,
     sanitizerVersion: SANITIZER_VERSION,
+    push: {
+      configured: pushConfig,
+      keyPairValid: pushConfig ? await vapidKeyPairValid(c.env) : false
+    },
     now: Date.now()
   });
+});
+
+api.post("/push/click", rateLimit("push-click", 60, 60_000), async (c) => {
+  c.header("Cache-Control", "no-store");
+  const body = await c.req
+    .json<{
+      subscriptionId?: unknown;
+      expiresAt?: unknown;
+      signature?: unknown;
+      storyId?: unknown;
+      commentId?: unknown;
+    }>()
+    .catch(() => null);
+  const subscriptionId = typeof body?.subscriptionId === "number" ? body.subscriptionId : null;
+  const expiresAt = typeof body?.expiresAt === "number" ? body.expiresAt : null;
+  const signature = typeof body?.signature === "string" ? body.signature : null;
+  const commentId = typeof body?.commentId === "number" ? body.commentId : null;
+  const storyId = typeof body?.storyId === "number" && body.storyId > 0 ? body.storyId : null;
+
+  if (
+    !Number.isSafeInteger(subscriptionId) ||
+    subscriptionId === null ||
+    subscriptionId <= 0 ||
+    !Number.isSafeInteger(expiresAt) ||
+    expiresAt === null ||
+    expiresAt <= 0 ||
+    !signature ||
+    !Number.isSafeInteger(commentId) ||
+    commentId === null ||
+    commentId <= 0
+  ) {
+    return c.json({ error: "invalid_click" }, 400);
+  }
+
+  const ok = await applyPushClick(c.env, {
+    subscriptionId,
+    expiresAt,
+    signature,
+    storyId,
+    commentId
+  }).catch(() => false);
+  return c.json({ ok });
 });
 
 api.get(
@@ -145,7 +194,8 @@ api.post("/dev/seed-session", async (c) => {
          read_at = NULL,
          dismissed_at = NULL,
          created_at = excluded.created_at`
-    ).bind(username, 990001, 1, 1, "dev-author", "Dev story", "Dev reply", now)
+    ).bind(username, 990001, 1, 1, "dev-author", "Dev story", "Dev reply", now),
+    c.env.DB.prepare("DELETE FROM rate_events WHERE key LIKE 'pair:%'")
   ]);
 
   await issueSession(c, username, "Playwright inbox test");

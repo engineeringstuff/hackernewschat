@@ -24,6 +24,10 @@ process.stdin.on("end", () => {
     console.error(`environment mismatch: expected ${process.env.EXPECTED_ENVIRONMENT}, got ${body.environment}`);
     process.exit(1);
   }
+  if (process.env.EXPECT_PUSH === "1" && (!body.push?.configured || !body.push?.keyPairValid)) {
+    console.error("push configuration/key-pair check failed", body.push);
+    process.exit(1);
+  }
   console.log(`health ok: ${body.environment}`);
 });
 '

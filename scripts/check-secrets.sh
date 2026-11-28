@@ -7,7 +7,7 @@ config="wrangler.${environment}.toml"
 list="$(npx wrangler secret list --config "$config" --format json 2>/dev/null || true)"
 missing=0
 
-for name in TOKEN_HMAC_SECRET PAIRING_HMAC_SECRET; do
+for name in TOKEN_HMAC_SECRET PAIRING_HMAC_SECRET CLICK_HMAC_SECRET VAPID_PUBLIC_KEY VAPID_PRIVATE_KEY VAPID_SUBJECT; do
   if ! printf '%s' "$list" | grep -q "\"name\"[[:space:]]*:[[:space:]]*\"${name}\""; then
     echo "${config}: missing secret ${name}" >&2
     missing=1

@@ -1,24 +1,247 @@
+import { buildPushPayload } from "@block65/webcrypto-web-push";
 import type { Env } from "../shared/env";
+import { alert } from "../shared/alert";
 import { errorMessage, log } from "../shared/log";
+import {
+  pushConfigured,
+  vapidKeyPairValid,
+  validatePushEndpoint,
+  validatePushKeys
+} from "../shared/push";
 import type { PushMessage } from "../shared/queue";
 
-export async function handleQueue(
-  batch: MessageBatch<PushMessage>,
-  _env: Env,
-  _ctx: ExecutionContext
-): Promise<void> {
-  for (const message of batch.messages) {
-    try {
-      log("info", "push_message_received", {
-        notificationId: message.body.notificationId,
-        username: message.body.username
+interface StoredSubscription {
+  id: number;
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+  disabled_at: number | null;
+}
+
+const MAX_ATTEMPTS = 10;
+const MAX_CONCURRENCY = 5;
+const BATCH_DEADLINE_MS = 20_000;
+const RETRY_DELAY_SECONDS = 300;
+const NOT_FOUND_RETRY_SECONDS = 2 * 60 * 60;
+const FETCH_TIMEOUT_MS = 10_000;
+
+async function loadSubscription(
+  env: Env,
+  message: PushMessage
+): Promise<StoredSubscription | null> {
+  return env.DB.prepare(
+    "SELECT id, endpoint, p256dh, auth, disabled_at FROM push_subs WHERE id = ? AND username = ?"
+  )
+    .bind(message.subscriptionId, message.username)
+    .first<StoredSubscription>();
+}
+
+async function disableSubscription(env: Env, id: number): Promise<void> {
+  await env.DB.prepare("UPDATE push_subs SET disabled_at = ? WHERE id = ?")
+    .bind(Math.floor(Date.now() / 1000), id)
+    .run();
+}
+
+async function deleteSubscription(env: Env, id: number): Promise<void> {
+  await env.DB.prepare("DELETE FROM push_subs WHERE id = ?").bind(id).run();
+}
+
+function retryAfterSeconds(response: Response): number {
+  const raw = response.headers.get("retry-after");
+  const seconds = raw ? Number(raw) : NaN;
+  return Number.isFinite(seconds) && seconds > 0
+    ? Math.min(Math.max(Math.floor(seconds), 30), 3600)
+    : RETRY_DELAY_SECONDS;
+}
+
+async function processMessage(message: Message<PushMessage>, env: Env): Promise<void> {
+  const body = message.body;
+  const attempts = message.attempts ?? 1;
+
+  try {
+    const subscription = await loadSubscription(env, body);
+    if (!subscription || subscription.disabled_at !== null) {
+      message.ack();
+      return;
+    }
+
+    if (!validatePushEndpoint(subscription.endpoint)) {
+      await disableSubscription(env, subscription.id);
+      await alert(env, "push_invalid_endpoint", { subscriptionId: subscription.id });
+      message.ack();
+      return;
+    }
+
+    if (!validatePushKeys(subscription.p256dh, subscription.auth)) {
+      await disableSubscription(env, subscription.id);
+      await alert(env, "push_invalid_keys", { subscriptionId: subscription.id });
+      message.ack();
+      return;
+    }
+
+    const payload = await buildPushPayload(
+      {
+        data: {
+          title: body.title,
+          body: body.body ?? "",
+          tag: body.tag,
+          url: body.url
+        },
+        options: {
+          ttl: 86_400,
+          urgency: "normal"
+        }
+      },
+      {
+        endpoint: subscription.endpoint,
+        expirationTime: null,
+        keys: {
+          p256dh: subscription.p256dh,
+          auth: subscription.auth
+        }
+      },
+      {
+        subject: env.VAPID_SUBJECT,
+        publicKey: env.VAPID_PUBLIC_KEY,
+        privateKey: env.VAPID_PRIVATE_KEY
+      }
+    );
+
+    const response = await fetch(subscription.endpoint, {
+      method: "POST",
+      headers: payload.headers,
+      body: payload.body,
+      redirect: "error",
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS)
+    });
+
+    if (response.body) {
+      await response.body.cancel();
+    }
+
+    if (response.ok) {
+      await env.DB.prepare("UPDATE push_subs SET disabled_at = NULL WHERE id = ?")
+        .bind(subscription.id)
+        .run();
+      message.ack();
+      return;
+    }
+
+    if (response.status === 410) {
+      await deleteSubscription(env, subscription.id);
+      message.ack();
+      return;
+    }
+
+    if (response.status === 404) {
+      if (attempts >= MAX_ATTEMPTS) {
+        await disableSubscription(env, subscription.id);
+        await alert(env, "push_subscription_disabled", {
+          notificationId: body.notificationId,
+          subscriptionId: subscription.id,
+          reason: "not_found"
+        });
+        message.retry();
+      } else {
+        message.retry({ delaySeconds: NOT_FOUND_RETRY_SECONDS });
+      }
+      return;
+    }
+
+    if (response.status === 413) {
+      await alert(env, "push_payload_rejected", {
+        notificationId: body.notificationId,
+        subscriptionId: subscription.id
       });
       message.ack();
-    } catch (error) {
-      log("error", "push_message_failed", {
+      return;
+    }
+
+    if (response.status === 400 || response.status === 401 || response.status === 403) {
+      await alert(env, "push_auth_or_payload_rejected", {
+        notificationId: body.notificationId,
+        subscriptionId: subscription.id,
+        status: response.status
+      });
+      if (attempts >= MAX_ATTEMPTS) {
+        await alert(env, "push_delivery_failed", {
+          notificationId: body.notificationId,
+          subscriptionId: subscription.id,
+          status: response.status
+        });
+        message.retry();
+      } else {
+        message.retry({ delaySeconds: RETRY_DELAY_SECONDS });
+      }
+      return;
+    }
+
+    if (response.status === 429) {
+      message.retry({ delaySeconds: retryAfterSeconds(response) });
+      return;
+    }
+
+    throw new Error(`push_endpoint_status_${response.status}`);
+  } catch (error) {
+    log("warn", "push_delivery_failed", {
+      notificationId: body.notificationId,
+      subscriptionId: body.subscriptionId,
+      attempts,
+      error: errorMessage(error)
+    });
+
+    if (attempts >= MAX_ATTEMPTS) {
+      await alert(env, "push_delivery_failed", {
+        notificationId: body.notificationId,
+        subscriptionId: body.subscriptionId,
         error: errorMessage(error)
       });
       message.retry();
+    } else {
+      message.retry({ delaySeconds: RETRY_DELAY_SECONDS });
     }
   }
+}
+
+export async function handleQueue(
+  batch: MessageBatch<PushMessage>,
+  env: Env,
+  _ctx: ExecutionContext
+): Promise<void> {
+  const configured = pushConfigured(env) && (await vapidKeyPairValid(env));
+  if (!configured) {
+    log("error", "push_configuration_invalid");
+    await alert(env, "push_configuration_invalid", {});
+    for (const message of batch.messages) {
+      message.retry({ delaySeconds: RETRY_DELAY_SECONDS });
+    }
+    return;
+  }
+
+  let next = 0;
+  const deadline = Date.now() + BATCH_DEADLINE_MS;
+  const worker = async () => {
+    for (;;) {
+      const index = next;
+      next += 1;
+      if (index >= batch.messages.length) {
+        return;
+      }
+
+      const message = batch.messages[index];
+      if (!message) {
+        continue;
+      }
+      if (Date.now() > deadline) {
+        message.retry({ delaySeconds: 30 });
+        continue;
+      }
+
+      await processMessage(message, env);
+    }
+  };
+
+  await Promise.all(
+    Array.from({ length: Math.min(MAX_CONCURRENCY, batch.messages.length) }, () => worker())
+  );
 }

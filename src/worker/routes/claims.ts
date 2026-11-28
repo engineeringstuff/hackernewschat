@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { renderSVG } from "uqr";
 import { DAILY_LIMITS, RATE_LIMITS } from "../../shared/config";
 import { clientIp, consumeDailyLimit, dailyLimitAvailable, verifyTurnstile } from "../abuse";
 import type { AppEnv } from "../../shared/env";
@@ -26,6 +27,22 @@ claims.use("*", csrfGuard);
 function deviceLabel(c: { req: { header: (name: string) => string | undefined } }): string {
   return c.req.header("user-agent")?.slice(0, 120) ?? "unknown device";
 }
+
+claims.post("/pair/qr", rateLimit("pair-qr", 60, 60_000), async (c) => {
+  const session = await getSession(c);
+  if (!session) {
+    return c.json({ error: "unauthorized" }, 401);
+  }
+
+  const body = await c.req.json<{ data?: unknown }>().catch(() => null);
+  if (typeof body?.data !== "string" || body.data.length > 512) {
+    return c.json({ error: "invalid_qr_data" }, 400);
+  }
+
+  const svg = renderSVG(body.data, { ecc: "M", border: 2 });
+  c.header("Cache-Control", "no-store");
+  return c.body(svg, 200, { "content-type": "image/svg+xml; charset=utf-8" });
+});
 
 claims.post(
   "/claim",

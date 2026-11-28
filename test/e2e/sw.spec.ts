@@ -9,6 +9,20 @@ test("service worker registers and does not cache private paths", async ({ page 
 
   await page.goto("/%6Eotifications");
 
+  await page.goto("/item?id=1&ref=push&sub=1&sig=test&exp=1&comment=1");
+  const cachedPushUrls = await page.evaluate(async () => {
+    const names = await caches.keys();
+    const urls = [];
+    for (const name of names) {
+      const cache = await caches.open(name);
+      for (const request of await cache.keys()) {
+        urls.push(request.url);
+      }
+    }
+    return urls.filter((url) => url.includes("ref=push"));
+  });
+  expect(cachedPushUrls).toEqual([]);
+
   const cacheState = await page.evaluate(async () => {
     const names = await caches.keys();
     const name = names.find((entry) => entry.startsWith("public-"));

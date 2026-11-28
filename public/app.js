@@ -1,3 +1,11 @@
+const pushLanding = new URL(window.location.href);
+if (pushLanding.searchParams.get("ref") === "push") {
+  for (const key of ["ref", "sub", "sig", "exp", "comment"]) {
+    pushLanding.searchParams.delete(key);
+  }
+  history.replaceState(null, "", pushLanding);
+}
+
 const themeToggle = document.querySelector("#theme-toggle");
 
 const themeColor = document.querySelector("#theme-color");
@@ -392,6 +400,33 @@ pairMint?.addEventListener("submit", async (event) => {
       copyPair.hidden = false;
       copyPair.dataset.copy = `Code: ${data.code} Pairing ID: ${data.pairId}`;
     }
+    const pairQr = document.querySelector("#pair-qr");
+    if (pairQr) {
+      try {
+        const qrResponse = await fetch("/api/pair/qr", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: {
+            "content-type": "application/json",
+            ...(csrfToken() ? { "x-csrf-token": csrfToken() } : {})
+          },
+          body: JSON.stringify({
+            data: `${window.location.origin}/pair#code=${encodeURIComponent(data.code)}&pairId=${encodeURIComponent(data.pairId)}`
+          })
+        });
+        if (qrResponse.ok) {
+          const image = document.createElement("img");
+          image.src = URL.createObjectURL(await qrResponse.blob());
+          image.alt = "Pairing QR code";
+          image.width = 180;
+          image.height = 180;
+          pairQr.replaceChildren(image);
+          pairQr.hidden = false;
+        }
+      } catch {
+        // The copyable code remains available if QR rendering fails.
+      }
+    }
     const pairIdInput = pairRedeem?.querySelector("input[name=pair_id]");
     if (pairIdInput) {
       pairIdInput.value = data.pairId;
@@ -416,6 +451,17 @@ copyPair?.addEventListener("click", async () => {
 
 const pairRedeem = document.querySelector("#pair-redeem");
 const pairResult = document.querySelector("#pair-result");
+if (pairRedeem && window.location.hash.length > 1) {
+  const fragment = new URLSearchParams(window.location.hash.slice(1));
+  const codeInput = pairRedeem.querySelector("input[name=code]");
+  const pairIdInput = pairRedeem.querySelector("input[name=pair_id]");
+  if (codeInput && fragment.get("code")) {
+    codeInput.value = fragment.get("code") || "";
+  }
+  if (pairIdInput && fragment.get("pairId")) {
+    pairIdInput.value = fragment.get("pairId") || "";
+  }
+}
 
 pairRedeem?.addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -835,6 +881,24 @@ settingsPrefs?.addEventListener("submit", async (event) => {
 });
 
 document.addEventListener("click", async (event) => {
+  const revokePush = event.target.closest("[data-revoke-push]");
+  if (revokePush) {
+    revokePush.disabled = true;
+    try {
+      const response = await postJson("/api/devices/revoke-push", {
+        deviceId: revokePush.dataset.revokePush
+      });
+      if (!response.ok) {
+        throw new Error("revoke_push_failed");
+      }
+      window.location.reload();
+    } catch {
+      revokePush.disabled = false;
+      announce("Could not revoke push for that device.");
+    }
+    return;
+  }
+
   const revoke = event.target.closest("[data-revoke-device]");
   if (revoke) {
     revoke.disabled = true;
@@ -917,3 +981,155 @@ async function refreshUnreadBadge() {
 }
 
 refreshUnreadBadge();
+
+const pushToggle = document.querySelector("#push-toggle");
+const pushStatus = document.querySelector("#push-status");
+
+if (pushToggle) {
+  const setPushStatus = (message) => {
+    if (pushStatus) {
+      pushStatus.textContent = message;
+    }
+  };
+  const setPushLabel = (subscribed) => {
+    pushToggle.textContent = subscribed ? "Disable push" : "Enable push";
+    pushToggle.setAttribute("aria-pressed", subscribed ? "true" : "false");
+  };
+  const decodePublicKey = (value) => {
+    const padded = value.replace(/-/g, "+").replace(/_/g, "/");
+    const decoded = atob(padded.padEnd(Math.ceil(padded.length / 4) * 4, "="));
+    return Uint8Array.from(decoded, (char) => char.charCodeAt(0));
+  };
+  const sameKey = (left, right) =>
+    left.length === right.length && left.every((value, index) => value === right[index]);
+  let subscribed = pushToggle.dataset.subscribed === "true";
+
+  const initPush = async () => {
+    if (
+      !("serviceWorker" in navigator) ||
+      !("PushManager" in window) ||
+      !("Notification" in window)
+    ) {
+      setPushStatus("This browser does not support push notifications.");
+      pushToggle.disabled = true;
+      return;
+    }
+
+    setPushLabel(subscribed);
+    if (Notification.permission === "denied") {
+      setPushStatus("Notifications are blocked in this browser.");
+      return;
+    }
+
+    try {
+      const registration = await navigator.serviceWorker.ready;
+      let current = await registration.pushManager.getSubscription();
+      const currentKey = current?.options?.applicationServerKey;
+      if (
+        current &&
+        currentKey &&
+        !sameKey(new Uint8Array(currentKey), decodePublicKey(pushToggle.dataset.publicKey))
+      ) {
+        const endpoint = current.endpoint;
+        await current.unsubscribe();
+        await postJson("/api/push/unsubscribe", { endpoint });
+        current = null;
+        subscribed = false;
+        setPushLabel(false);
+        setPushStatus("Push was reset after a key change. Enable push again.");
+        return;
+      }
+      if (current) {
+        setPushStatus(subscribed ? "Push is enabled on this device." : "Push is ready to enable.");
+      } else {
+        if (subscribed) {
+          subscribed = false;
+          setPushLabel(false);
+        }
+        setPushStatus("Push is off on this device.");
+      }
+    } catch {
+      setPushStatus("Could not inspect this browser's push subscription.");
+    }
+  };
+
+  const pushTest = document.querySelector("#push-test");
+  pushTest?.addEventListener("click", async () => {
+    pushTest.disabled = true;
+    try {
+      const response = await postJson("/api/push/test", {});
+      if (!response.ok) {
+        throw new Error("test_failed");
+      }
+      setPushStatus("Test notification queued.");
+    } catch {
+      setPushStatus("Could not queue a test notification.");
+    } finally {
+      pushTest.disabled = false;
+    }
+  });
+
+  pushToggle.addEventListener("click", async () => {
+    pushToggle.disabled = true;
+
+    try {
+      const registration = await navigator.serviceWorker.ready;
+      const current = await registration.pushManager.getSubscription();
+
+      if (subscribed) {
+        if (!current) {
+          setPushStatus("This browser has no subscription to remove. Reload and try again.");
+          return;
+        }
+        const endpoint = current.endpoint;
+        await current.unsubscribe();
+        await postJson("/api/push/unsubscribe", { endpoint });
+        subscribed = false;
+        setPushLabel(false);
+        setPushStatus("Push is off on this device.");
+        return;
+      }
+
+      const permission = await Notification.requestPermission();
+      if (permission !== "granted") {
+        setPushStatus("Notification permission was not granted.");
+        return;
+      }
+
+      const subscription =
+        current ??
+        (await registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: decodePublicKey(pushToggle.dataset.publicKey)
+        }));
+      const json = subscription.toJSON();
+      const response = await postJson("/api/push/subscribe", {
+        endpoint: json.endpoint,
+        keys: json.keys
+      });
+      if (!response.ok) {
+        if (response.status === 403) {
+          if (!current) {
+            await subscription.unsubscribe();
+          }
+          throw new Error("verification_required");
+        }
+        throw new Error("subscribe_failed");
+      }
+
+      subscribed = true;
+      setPushLabel(true);
+      setPushStatus("Push is enabled on this device.");
+    } catch (error) {
+      setPushStatus(
+        error instanceof Error && error.message === "verification_required"
+          ? "Verify your profile before enabling push."
+          : "Could not update push notifications."
+      );
+    } finally {
+      pushToggle.disabled = false;
+    }
+  });
+
+  initPush();
+}

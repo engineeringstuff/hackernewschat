@@ -1,0 +1,139 @@
+import type { Env } from "../shared/env";
+import { errorMessage, log } from "../shared/log";
+import type { Preferences } from "../shared/prefs";
+import {
+  PUSH_HOURLY_LIMIT,
+  PUSH_MAX_SUBSCRIPTIONS_PER_USER,
+  pushClickUrl,
+  pushConfigured
+} from "../shared/push";
+import type { PushMessage } from "../shared/queue";
+
+interface PushEnqueueOptions {
+  username: string;
+  notificationId: number;
+  commentId: number;
+  storyId: number | null;
+  author: string;
+  storyTitle: string | null;
+  snippet: string | null;
+  prefs: Preferences;
+  now: number;
+}
+
+function dayKey(timestamp: number): string {
+  return new Date(timestamp * 1000).toISOString().slice(0, 10);
+}
+
+function hourKey(timestamp: number): string {
+  return new Date(timestamp * 1000).toISOString().slice(0, 13);
+}
+
+export async function enqueuePush(env: Env, options: PushEnqueueOptions): Promise<void> {
+  if (!pushConfigured(env)) {
+    return;
+  }
+
+  try {
+    const subscriptions = await env.DB.prepare(
+      "SELECT id FROM push_subs WHERE username = ? AND disabled_at IS NULL ORDER BY id LIMIT ?"
+    )
+      .bind(options.username, PUSH_MAX_SUBSCRIPTIONS_PER_USER)
+      .all<{ id: number }>();
+    if (!subscriptions.results?.length) {
+      return;
+    }
+
+    const hour = hourKey(options.now);
+    const cap = await env.DB.prepare(
+      `INSERT INTO cap_counters (username, kind, scope_id, day, n, suppressed)
+       VALUES (?, 'push_hour', ?, ?, 1, 0)
+       ON CONFLICT(username, kind, scope_id, day) DO UPDATE SET n = n + 1
+       RETURNING n`
+    )
+      .bind(options.username, hour, dayKey(options.now))
+      .first<{ n: number }>();
+
+    if ((cap?.n ?? 0) > PUSH_HOURLY_LIMIT) {
+      return;
+    }
+
+    const body = options.prefs.pushSnippets ? (options.snippet ?? undefined) : undefined;
+    const storyContext = options.storyTitle ? ` on ${options.storyTitle.slice(0, 60)}` : "";
+    const messages: PushMessage[] = [];
+
+    for (const subscription of subscriptions.results) {
+      const url = await pushClickUrl(
+        env,
+        subscription.id,
+        options.storyId,
+        options.commentId,
+        options.now
+      );
+      if (!url) {
+        continue;
+      }
+
+      messages.push({
+        notificationId: options.notificationId,
+        username: options.username,
+        subscriptionId: subscription.id,
+        commentId: options.commentId,
+        storyId: options.storyId ?? 0,
+        storyTitle: options.storyTitle ?? "",
+        title: `New reply from ${options.author}${storyContext}`,
+        body,
+        url,
+        tag: `s${options.storyId ?? options.notificationId}`,
+        createdAt: options.now
+      });
+    }
+
+    for (let index = 0; index < messages.length; index += 100) {
+      const chunk = messages.slice(index, index + 100);
+      await env.PUSH_QUEUE.sendBatch(chunk.map((message) => ({ body: message })));
+    }
+  } catch (error) {
+    log("warn", "push_enqueue_failed", {
+      username: options.username,
+      notificationId: options.notificationId,
+      error: errorMessage(error)
+    });
+  }
+}
+
+export async function enqueueTestPush(env: Env, username: string): Promise<number> {
+  if (!pushConfigured(env)) {
+    return 0;
+  }
+
+  const subscriptions = await env.DB.prepare(
+    "SELECT id FROM push_subs WHERE username = ? AND disabled_at IS NULL ORDER BY id LIMIT ?"
+  )
+    .bind(username, PUSH_MAX_SUBSCRIPTIONS_PER_USER)
+    .all<{ id: number }>();
+  if (!subscriptions.results?.length) {
+    return 0;
+  }
+
+  const now = Math.floor(Date.now() / 1000);
+  const messages: PushMessage[] = subscriptions.results.map((subscription) => ({
+    notificationId: 0,
+    username,
+    subscriptionId: subscription.id,
+    commentId: 0,
+    storyId: 0,
+    storyTitle: "",
+    title: "Push test from hackernewschat",
+    body: "Push is working.",
+    url: "/settings",
+    tag: "push-test",
+    createdAt: now
+  }));
+
+  for (let index = 0; index < messages.length; index += 100) {
+    const chunk = messages.slice(index, index + 100);
+    await env.PUSH_QUEUE.sendBatch(chunk.map((message) => ({ body: message })));
+  }
+  return messages.length;
+}

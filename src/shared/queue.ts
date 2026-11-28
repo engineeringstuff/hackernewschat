@@ -1,6 +1,7 @@
 export interface PushMessage {
   notificationId: number;
   username: string;
+  subscriptionId: number;
   commentId: number;
   storyId: number;
   storyTitle: string;

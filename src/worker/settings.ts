@@ -9,6 +9,7 @@ export interface SettingsDevice {
   createdAt: number;
   lastSeenAt: number | null;
   current: boolean;
+  pushEnabled: boolean;
 }
 
 export interface SettingsPageOptions {
@@ -18,6 +19,8 @@ export interface SettingsPageOptions {
   devices: SettingsDevice[];
   unread: number;
   csrfToken: string;
+  pushPublicKey?: string;
+  pushSubscribed: boolean;
 }
 
 function checkbox(name: string, label: string, checked: boolean): string {
@@ -38,16 +41,31 @@ export function renderSettingsPage(options: SettingsPageOptions): string {
             <div class="muted">
               Added ${relativeTime(device.createdAt)}
               ${device.lastSeenAt ? ` · last seen ${relativeTime(device.lastSeenAt)}` : ""}
+              ${device.pushEnabled ? " · Push enabled" : ""}
             </div>
           </div>
-          <button
-            type="button"
-            class="text-button"
-            data-revoke-device="${device.deviceId}"
-            aria-label="Revoke ${device.label || "unnamed device"}"
-          >
-            Revoke
-          </button>
+          <div class="device-actions">
+            ${
+              device.pushEnabled
+                ? html`<button
+                    type="button"
+                    class="text-button"
+                    data-revoke-push="${device.deviceId}"
+                    aria-label="Revoke push for ${device.label || "unnamed device"}"
+                  >
+                    Revoke push
+                  </button>`
+                : ""
+            }
+            <button
+              type="button"
+              class="text-button"
+              data-revoke-device="${device.deviceId}"
+              aria-label="Revoke ${device.label || "unnamed device"}"
+            >
+              Revoke
+            </button>
+          </div>
         </li>`
     )
     .join("");
@@ -76,7 +94,7 @@ export function renderSettingsPage(options: SettingsPageOptions): string {
         ${raw(
           checkbox(
             "pushSnippets",
-            "Include a snippet in push notifications (M2)",
+            "Include a snippet in push notifications",
             options.prefs.pushSnippets
           )
         )}
@@ -86,6 +104,30 @@ ${options.prefs.mutes.join("\n")}</textarea>
         <button type="submit">Save preferences</button>
       </form>
       <p id="settings-prefs-status" class="muted" role="status" aria-live="polite"></p>
+    </section>
+    <section class="settings-section">
+      <h2>Push notifications</h2>
+      <p class="muted">
+        Push requires a verified profile. On iPhone and iPad, install this site to your Home Screen
+        first. Titles are sent by default; snippets are opt-in above.
+      </p>
+      ${
+        options.verified
+          ? options.pushPublicKey
+            ? html`<button
+                  type="button"
+                  id="push-toggle"
+                  class="text-button"
+                  data-public-key="${options.pushPublicKey}"
+                  data-subscribed="${options.pushSubscribed ? "true" : "false"}"
+                >
+                  ${options.pushSubscribed ? "Disable push" : "Enable push"}
+                </button>
+                ${options.pushSubscribed ? html`<button type="button" id="push-test" class="text-button">Send test notification</button>` : ""}`
+            : html`<p class="muted">Push is not configured on this deployment.</p>`
+          : html`<p><a href="/claim">Verify your profile</a> to enable push.</p>`
+      }
+      <p id="push-status" class="muted" role="status" aria-live="polite"></p>
     </section>
     <section class="settings-section">
       <h2>Devices</h2>

@@ -6,6 +6,7 @@ import { errorMessage, log } from "../shared/log";
 import { parsePreferences } from "../shared/prefs";
 import type { Preferences } from "../shared/prefs";
 import { plainTextFromHtml, truncateText } from "../shared/sanitise";
+import { enqueuePush } from "./push";
 
 const WINDOW_SECONDS = 60;
 const OVERLAP_SECONDS = 30;
@@ -27,6 +28,7 @@ interface ClaimState {
   username: string;
   notifySince: number;
   prefs: Preferences;
+  verifiedAt: number | null;
 }
 
 interface Target {
@@ -88,16 +90,22 @@ async function getClaim(env: Env, username: string): Promise<ClaimState | null> 
   }
 
   const row = await env.DB.prepare(
-    "SELECT username, notify_since, prefs_json FROM claims WHERE username = ?"
+    "SELECT username, notify_since, prefs_json, verified_at FROM claims WHERE username = ?"
   )
     .bind(username)
-    .first<{ username: string; notify_since: number; prefs_json: string }>();
+    .first<{
+      username: string;
+      notify_since: number;
+      prefs_json: string;
+      verified_at: number | null;
+    }>();
 
   const claim = row
     ? {
         username: row.username,
         notifySince: row.notify_since,
-        prefs: parsePreferences(row.prefs_json)
+        prefs: parsePreferences(row.prefs_json),
+        verifiedAt: row.verified_at
       }
     : null;
 
@@ -526,11 +534,27 @@ async function processHit(
     )
     .run<{ id: number }>();
 
-  if (!insert.results || insert.results.length === 0) {
+  const notificationId = insert.results?.[0]?.id;
+  if (notificationId === undefined) {
     return "skipped";
   }
 
   await commitCap(env, target.username, commentId, hit.story_id ?? 0, hit.author, now);
+
+  if (target.claim.verifiedAt !== null) {
+    await enqueuePush(env, {
+      username: target.username,
+      notificationId,
+      commentId,
+      storyId: hit.story_id,
+      author: hit.author,
+      storyTitle: hit.story_title,
+      snippet,
+      prefs: target.claim.prefs,
+      now
+    });
+  }
+
   return "inserted";
 }
 

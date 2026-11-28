@@ -10,11 +10,14 @@ describe("worker", () => {
       ok: boolean;
       environment: string;
       renderVersion: string;
+      push: { configured: boolean; keyPairValid: boolean };
     };
 
     expect(body.ok).toBe(true);
     expect(body.environment).toBe("development");
-    expect(body.renderVersion).toBe("v8");
+    expect(body.renderVersion).toBe("v10");
+    expect(body.push.configured).toBe(true);
+    expect(body.push.keyPairValid).toBe(true);
   });
 
   it("redirects reply requests to Hacker News", async () => {

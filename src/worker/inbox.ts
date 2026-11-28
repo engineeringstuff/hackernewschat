@@ -368,7 +368,8 @@ export function renderPairPage(
             <p id="pair-code" class="pair-code" role="status" aria-live="polite"></p>
             <button type="button" id="copy-pair" class="text-button" hidden>
               Copy code + pairing ID
-            </button>`
+            </button>
+            <div id="pair-qr" class="pair-qr" hidden></div>`
         : ""
     }
     <noscript>

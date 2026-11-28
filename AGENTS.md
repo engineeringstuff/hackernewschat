@@ -11,7 +11,7 @@ Start with `PROJECT.md` for the project overview, architecture, invariants, and 
 - Sync generated SW cache/header files: `npm run paths:sync && npm run version:sync && npm run headers:sync`
 - Sync Wrangler env files (after editing `config/wrangler-resources.json`): `npm run wrangler:sync`
 - Sync SW public paths: `npm run paths:sync`
-- Unit/integration tests: `npm test`
+- Unit/integration tests: `npm test`; coverage gate: `npm run test:coverage`
 - Playwright: `npm run test:e2e:install` once, then `npm run test:e2e` (also part of `npm run ci`)
 - Local D1 migrations: `npm run db:migrate:local`
 - Seed local R2 lists (dev server must be running): `npm run seed:lists`

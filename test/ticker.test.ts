@@ -31,6 +31,7 @@ beforeEach(async () => {
     env.DB.prepare("DELETE FROM notifications"),
     env.DB.prepare("DELETE FROM notify_pending"),
     env.DB.prepare("DELETE FROM notify_dlq"),
+    env.DB.prepare("DELETE FROM push_subs"),
     env.DB.prepare("DELETE FROM cap_seen"),
     env.DB.prepare("DELETE FROM cap_counters"),
     env.DB.prepare("DELETE FROM comment_authors"),
@@ -623,5 +624,126 @@ describe("notification ingestion failure paths", () => {
     expect(
       await env.DB.prepare("SELECT value FROM cursor WHERE name = 'notify_last_success'").first()
     ).toBeNull();
+  });
+});
+
+describe("push enqueue", () => {
+  it("enqueues signed push messages for verified claims only", async () => {
+    const now = Math.floor(Date.now() / 1000);
+    await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO claims (username, created_at, notify_since, prefs_json, verified_at) VALUES ('alice', ?, ?, ?, ?)"
+      ).bind(now, now, JSON.stringify({ pushSnippets: true }), now),
+      env.DB.prepare(
+        "INSERT INTO claimed_comments (comment_id, username, created_at_i) VALUES (?, 'alice', ?)"
+      ).bind(800, now - 60),
+      env.DB.prepare(
+        "INSERT INTO push_subs (username, device_id, endpoint, p256dh, auth) VALUES ('alice', 'device', 'https://fcm.googleapis.com/wp/ticker', 'key', 'auth')"
+      )
+    ]);
+
+    const sendBatch = vi.fn().mockResolvedValue(undefined);
+    const pushEnv = {
+      ...env,
+      PUSH_QUEUE: { sendBatch }
+    } as unknown as typeof env;
+
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      const url = urlOf(input);
+      if (url.includes("search_by_date")) {
+        return searchResponse([
+          {
+            objectID: "936",
+            parent_id: 800,
+            story_id: 700,
+            author: "bob",
+            created_at_i: now,
+            story_title: "A story"
+          }
+        ]);
+      }
+      if (url.includes("/item/936.json")) {
+        return json({
+          id: 936,
+          type: "comment",
+          by: "bob",
+          parent: 800,
+          time: now,
+          text: "<p>Push me</p>"
+        });
+      }
+      return new Response("not found", { status: 404 });
+    });
+
+    await runNotificationTick(pushEnv);
+
+    expect(sendBatch).toHaveBeenCalledTimes(1);
+    const messages = sendBatch.mock.calls[0]?.[0] as Array<{ body: Record<string, unknown> }>;
+    expect(messages).toHaveLength(1);
+    expect(messages[0]?.body).toMatchObject({
+      username: "alice",
+      title: "New reply from bob on A story",
+      body: "Push me",
+      tag: "s700"
+    });
+    expect(String(messages[0]?.body.url)).toContain("ref=push&sub=");
+    expect(String(messages[0]?.body.url)).toContain("#comment-936");
+  });
+});
+
+describe("push fan-out", () => {
+  it("limits one notification to ten subscriptions", async () => {
+    const now = Math.floor(Date.now() / 1000);
+    await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO claims (username, created_at, notify_since, verified_at) VALUES ('alice', ?, ?, ?)"
+      ).bind(now, now, now),
+      env.DB.prepare(
+        "INSERT INTO claimed_comments (comment_id, username, created_at_i) VALUES (800, 'alice', ?)"
+      ).bind(now - 60),
+      ...Array.from({ length: 11 }, (_, index) =>
+        env.DB.prepare(
+          "INSERT INTO push_subs (username, device_id, endpoint, p256dh, auth) VALUES ('alice', 'device', ?, 'key', 'auth')"
+        ).bind(`https://fcm.googleapis.com/wp/fanout-${index}`)
+      )
+    ]);
+
+    const sendBatch = vi.fn().mockResolvedValue(undefined);
+    const pushEnv = {
+      ...env,
+      PUSH_QUEUE: { sendBatch }
+    } as unknown as typeof env;
+
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      const url = urlOf(input);
+      if (url.includes("search_by_date")) {
+        return searchResponse([
+          {
+            objectID: "937",
+            parent_id: 800,
+            story_id: 700,
+            author: "bob",
+            created_at_i: now,
+            story_title: "A story"
+          }
+        ]);
+      }
+      if (url.includes("/item/937.json")) {
+        return json({
+          id: 937,
+          type: "comment",
+          by: "bob",
+          parent: 800,
+          time: now,
+          text: "<p>Fanout</p>"
+        });
+      }
+      return new Response("not found", { status: 404 });
+    });
+
+    await runNotificationTick(pushEnv);
+
+    const messages = sendBatch.mock.calls[0]?.[0] as Array<unknown>;
+    expect(messages).toHaveLength(10);
   });
 });

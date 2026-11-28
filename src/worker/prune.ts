@@ -45,6 +45,15 @@ export async function prune(env: Env, now = Math.floor(Date.now() / 1000)): Prom
     env.DB.prepare("DELETE FROM cap_counters WHERE day < ?").bind(
       new Date((now - 30 * DAY) * 1000).toISOString().slice(0, 10)
     ),
+    env.DB.prepare("DELETE FROM cap_counters WHERE kind = 'push_hour' AND day < ?").bind(
+      new Date((now - 2 * DAY) * 1000).toISOString().slice(0, 10)
+    ),
+    env.DB.prepare(
+      "UPDATE push_subs SET disabled_at = ? WHERE disabled_at IS NULL AND COALESCE(last_used_at, created_at) < ?"
+    ).bind(now, now - 90 * DAY),
+    env.DB.prepare("DELETE FROM push_subs WHERE COALESCE(last_used_at, created_at) < ?").bind(
+      now - 365 * DAY
+    ),
     env.DB.prepare("DELETE FROM comment_authors WHERE checked_at < ?").bind(now - 30 * DAY),
     env.DB.prepare("DELETE FROM claimed_comments WHERE created_at_i < ?").bind(now - 90 * DAY),
     env.DB.prepare("DELETE FROM notify_dlq WHERE created_at < ?").bind(now - 30 * DAY),

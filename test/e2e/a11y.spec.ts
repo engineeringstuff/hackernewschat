@@ -61,3 +61,10 @@ test("privacy page has no WCAG A/AA violations", async ({ page }) => {
   await page.goto("/privacy");
   await expectNoViolations(page);
 });
+
+test("settings page has no WCAG A/AA violations", async ({ context, page }) => {
+  const seed = await context.request.post("/api/dev/seed-session?username=a11ysettings");
+  expect(seed.ok()).toBeTruthy();
+  await page.goto("/settings");
+  await expectNoViolations(page);
+});

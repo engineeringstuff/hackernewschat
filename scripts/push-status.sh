@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+: "${CLOUDFLARE_ACCOUNT_ID:?Set CLOUDFLARE_ACCOUNT_ID}"
+environment="${1:-staging}"
+config="wrangler.${environment}.toml"
+database="hackernewschat-${environment}"
+
+npx wrangler d1 execute "$database" \
+  --remote \
+  --config "$config" \
+  --json \
+  --command "SELECT COUNT(*) AS total, SUM(CASE WHEN disabled_at IS NULL THEN 1 ELSE 0 END) AS active, SUM(CASE WHEN disabled_at IS NOT NULL THEN 1 ELSE 0 END) AS disabled FROM push_subs; SELECT COALESCE(SUM(n),0) AS pushed, COALESCE(SUM(suppressed),0) AS suppressed FROM cap_counters WHERE kind = 'push_hour' AND day = date('now');" |
+  node -e '
+let input = "";
+process.stdin.on("data", (chunk) => {
+  input += chunk;
+});
+process.stdin.on("end", () => {
+  const payload = JSON.parse(input);
+  const counts = payload?.[0]?.results?.[0] ?? {};
+  const hour = payload?.[1]?.results?.[0] ?? {};
+  console.log(JSON.stringify({
+    activeSubscriptions: counts.active ?? 0,
+    disabledSubscriptions: counts.disabled ?? 0,
+    totalSubscriptions: counts.total ?? 0,
+    pushesThisHour: hour.pushed ?? 0,
+    suppressedThisHour: hour.suppressed ?? 0,
+    queueDashboard: "Use the Cloudflare Queues dashboard/GraphQL for backlog and DLQ depth"
+  }, null, 2));
+});
+'
