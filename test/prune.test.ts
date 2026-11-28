@@ -123,6 +123,12 @@ describe("prune", () => {
         "INSERT INTO claimed_comments (comment_id, username, created_at_i) VALUES (40, 'old', ?)"
       ).bind(now - 91 * DAY),
       env.DB.prepare(
+        "INSERT INTO claimed_stories (story_id, username, created_at_i) VALUES (70, 'old', ?)"
+      ).bind(now - 91 * DAY),
+      env.DB.prepare(
+        "INSERT INTO claimed_stories (story_id, username, created_at_i) VALUES (71, 'old', ?)"
+      ).bind(now - 89 * DAY),
+      env.DB.prepare(
         "INSERT INTO claimed_comments (comment_id, username, created_at_i) VALUES (41, 'old', ?)"
       ).bind(now - 89 * DAY),
       env.DB.prepare(
@@ -234,6 +240,8 @@ describe("prune", () => {
     expect(await exists("comment_authors", "comment_id", 31)).toBe(true);
     expect(await exists("claimed_comments", "comment_id", 40)).toBe(false);
     expect(await exists("claimed_comments", "comment_id", 41)).toBe(true);
+    expect(await exists("claimed_stories", "story_id", 70)).toBe(false);
+    expect(await exists("claimed_stories", "story_id", 71)).toBe(true);
     expect(await exists("notify_dlq", "comment_id", 50)).toBe(false);
     expect(await exists("notify_dlq", "comment_id", 51)).toBe(true);
     expect(await exists("claim_proofs", "token_hash", "expired")).toBe(false);

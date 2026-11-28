@@ -57,6 +57,7 @@ export async function prune(env: Env, now = Math.floor(Date.now() / 1000)): Prom
     ),
     env.DB.prepare("DELETE FROM comment_authors WHERE checked_at < ?").bind(now - 30 * DAY),
     env.DB.prepare("DELETE FROM claimed_comments WHERE created_at_i < ?").bind(now - 90 * DAY),
+    env.DB.prepare("DELETE FROM claimed_stories WHERE created_at_i < ?").bind(now - 90 * DAY),
     env.DB.prepare("DELETE FROM notify_dlq WHERE created_at < ?").bind(now - 30 * DAY),
     env.DB.prepare("DELETE FROM push_dlq WHERE created_at < ?").bind(now - 30 * DAY),
     env.DB.prepare("DELETE FROM push_clicks WHERE used_at < ?").bind(now - 2 * DAY),

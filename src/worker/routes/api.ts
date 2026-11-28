@@ -165,7 +165,7 @@ api.get(
     const loadComments = async (): Promise<Response> => {
       let tree;
       try {
-        tree = await fetchTree(c.env, id);
+        tree = await cachedJson(cacheKey("tree", id), TTL.tree, () => fetchTree(c.env, id));
       } catch (error) {
         if (error instanceof TreeTooLargeError) {
           return new Response(JSON.stringify({ error: "tree_too_large" }), {

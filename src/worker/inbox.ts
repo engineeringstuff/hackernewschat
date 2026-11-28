@@ -416,9 +416,9 @@ export function renderRecoverPage(options: { turnstileSiteKey?: string } = {}): 
       <p class="eyebrow">Profile proof</p>
       <h1>Recover an unverified claim</h1>
       <p class="muted">
-        If you claimed a username but lost this browser’s cookie before verifying it, prove
-        ownership through your public Hacker News profile. This does not work for already-verified
-        claims; use a paired device for those.
+        If you claimed a username but lost this browser’s cookie, prove ownership through your
+        public Hacker News profile. Unverified claims recover immediately; verified claims require a
+        24-hour cooldown before the new session is issued.
       </p>
     </section>
     <noscript>

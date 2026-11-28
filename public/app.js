@@ -501,11 +501,16 @@ if (notificationList) {
   const unreadCount = document.querySelector("#unread-count");
 
   const updateUnread = (delta) => {
-    if (!unreadCount) {
-      return;
+    const badge = document.querySelector("#unread-badge");
+    const current = Number(unreadCount?.textContent ?? badge?.textContent ?? 0) || 0;
+    const next = Math.max(0, current + delta);
+    if (unreadCount) {
+      unreadCount.textContent = String(next);
     }
-    const current = Number(unreadCount.textContent) || 0;
-    unreadCount.textContent = String(Math.max(0, current + delta));
+    if (badge) {
+      badge.textContent = next > 99 ? "99+" : String(next);
+      badge.hidden = next === 0;
+    }
   };
 
   const markReadLocally = (rows) => {
@@ -596,9 +601,13 @@ if (notificationList) {
       }
 
       lastDismissedIds = ids;
+      const unreadDismissed = selected.filter((checkbox) =>
+        checkbox.closest(".notification")?.classList.contains("is-unread")
+      ).length;
       for (const checkbox of selected) {
         checkbox.closest(".notification")?.remove();
       }
+      updateUnread(-unreadDismissed);
       if (bulkUndo) {
         bulkUndo.hidden = false;
       }
@@ -1282,11 +1291,8 @@ if (commentsSection && liveComments && commentsSection.dataset.storyId) {
                 "Load new comments"
               );
             }
-            if (!comments.truncated && !comments.treeTruncated && count > 0) {
-              lastCommentId = Number(comments.lastCommentId ?? lastCommentId);
-              lastCommentCreatedAt = Number(comments.lastCommentCreatedAt ?? lastCommentCreatedAt);
-            }
-            if (count > 0 || comments.truncated || comments.treeTruncated) {
+            const returned = Array.isArray(comments.comments) ? comments.comments.length : 0;
+            if (count > 0 || comments.truncated || comments.treeTruncated || returned > 0) {
               descendants = nextDescendants;
             }
           }
@@ -1328,7 +1334,7 @@ if (commentsSection && liveComments && commentsSection.dataset.storyId) {
         const nextLast = Number(data?.lastCommentId ?? 0);
         if (nextLast > lastCommentId) {
           showLiveMessage("New comments are available.", true, "Load new comments");
-        } else {
+        } else if (nextLast === lastCommentId) {
           showLiveMessage("Comments were edited or deleted.", true, "Refresh comments");
         }
       }
