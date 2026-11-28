@@ -7,9 +7,10 @@ This file tracks the difference between a good staging demo and a public Show HN
 - [x] CI runs validation on pushes and pull requests; deploys stay manual.
 - [x] Contributor, security, conduct, issue, and changelog files exist.
 - [x] Generated cache/header/version files are checked.
-- [ ] Commit and tag the exact deployed revision.
+- [x] Commit and tag the exact deployed revision (`v0.3.1`, `e0b41cf`).
 - [x] Load test includes list, item, meta, and comment-summary paths.
-- [ ] Re-run `npm run ci` on the release commit and redeploy from it.
+- [x] Run `npm run ci` locally on the release commit and redeploy from it (staging `88c2d377`).
+- [ ] Hosted CI must be green; GitHub Actions billing currently blocks hosted runs.
 - [ ] Rename legacy `hackernewschat-*` Cloudflare resources before production if required.
 
 ## Domain and mail
