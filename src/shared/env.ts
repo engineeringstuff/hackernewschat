@@ -8,6 +8,7 @@ export interface Env {
   TICKER: DurableObjectNamespace;
   ASSETS: Fetcher;
   ENVIRONMENT: string;
+  TURNSTILE_SITE_KEY?: string;
   ALGOLIA_BASE_URL: string;
   FIREBASE_BASE_URL: string;
   PAIRING_HMAC_SECRET?: string;
@@ -17,6 +18,7 @@ export interface Env {
   VAPID_PUBLIC_KEY?: string;
   VAPID_PRIVATE_KEY?: string;
   VAPID_SUBJECT?: string;
+  ALERT_WEBHOOK_URL?: string;
   ITEM_RATE_LIMITER?: RateLimit;
   COMMENTS_RATE_LIMITER?: RateLimit;
   META_RATE_LIMITER?: RateLimit;

@@ -25,9 +25,23 @@ export const LIST_REFRESH_INTERVALS = {
 } as const;
 export const WAITLIST_KEY_PREFIX = "waitlist:";
 
+export const DAILY_LIMITS = {
+  claimIp: 50,
+  pairIp: 30,
+  pairUsername: 20,
+  pairGlobal: 1000,
+  recoverIp: 10,
+  recoverUsername: 10,
+  verifyIp: 30
+} as const;
+
 export const RATE_LIMITS = {
   item: { limit: 60, windowMs: 60_000 },
   comments: { limit: 30, windowMs: 60_000 },
   meta: { limit: 120, windowMs: 60_000 },
-  waitlist: { limit: 10, windowMs: 60_000 }
+  waitlist: { limit: 10, windowMs: 60_000 },
+  claim: { limit: 10, windowMs: 60_000 },
+  pair: { limit: 10, windowMs: 60_000 },
+  recover: { limit: 5, windowMs: 60_000 },
+  account: { limit: 60, windowMs: 60_000 }
 } as const;

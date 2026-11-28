@@ -12,7 +12,10 @@ export default defineConfig(async () => {
         },
         miniflare: {
           bindings: {
-            TEST_MIGRATIONS: migrations
+            TEST_MIGRATIONS: migrations,
+            TOKEN_HMAC_SECRET: "test-token-secret",
+            PAIRING_HMAC_SECRET: "test-pairing-secret",
+            CLICK_HMAC_SECRET: "test-click-secret"
           }
         }
       })

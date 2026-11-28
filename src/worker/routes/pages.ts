@@ -10,9 +10,23 @@ import type { ListSnapshot } from "../../shared/lists";
 import { errorMessage, log } from "../../shared/log";
 import { RENDER_VERSION, SANITIZER_VERSION } from "../../shared/version";
 import { normaliseEmail } from "../../shared/waitlist";
+import { clearSessionCookies, constantTimeEqual, csrfCookieName, getSession } from "../identity";
+import {
+  getUnreadCount,
+  listNotifications,
+  renderClaimPage,
+  renderInboxPage,
+  renderInboxSignedOut,
+  renderPairPage,
+  renderRecoverPage
+} from "../inbox";
+import type { InboxFilter } from "../inbox";
+import { parsePreferences } from "../../shared/prefs";
+import { renderSettingsPage } from "../settings";
 import { cacheKey, cachedJson, cachedResponse } from "../cache";
 import { buildCommentTree } from "../comments";
-import { csrfGuard, noindex } from "../middleware";
+import { getCookie } from "hono/cookie";
+import { csrfGuard, noindex, privateNoStore } from "../middleware";
 import { rateLimit } from "../rate-limit";
 import {
   renderErrorPage,
@@ -20,7 +34,6 @@ import {
   renderItemUnavailablePage,
   renderListPage,
   renderNotFoundPage,
-  renderNotificationsPage,
   renderNotImplementedPage,
   renderWaitlistPage
 } from "../render";
@@ -253,7 +266,153 @@ pages.post(
   }
 );
 
-pages.get("/notifications", noindex, (c) => c.html(renderNotificationsPage(c.req.path)));
+pages.post("/claim", privateNoStore, (c) =>
+  c.html(
+    renderNotImplementedPage(
+      "JavaScript required",
+      "Enable JavaScript to claim and verify a username.",
+      "/claim"
+    ),
+    400
+  )
+);
+
+pages.get("/claim", privateNoStore, async (c) => {
+  const session = await getSession(c);
+  return c.html(
+    renderClaimPage({
+      username: session?.username,
+      verified: session ? session.verifiedAt !== null : false,
+      turnstileSiteKey: c.env.TURNSTILE_SITE_KEY
+    })
+  );
+});
+
+pages.post("/recover", privateNoStore, (c) =>
+  c.html(
+    renderNotImplementedPage(
+      "JavaScript required",
+      "Enable JavaScript to recover a claim.",
+      "/recover"
+    ),
+    400
+  )
+);
+
+pages.get("/recover", privateNoStore, (c) =>
+  c.html(renderRecoverPage({ turnstileSiteKey: c.env.TURNSTILE_SITE_KEY }))
+);
+
+pages.post("/pair", privateNoStore, (c) =>
+  c.html(
+    renderNotImplementedPage("JavaScript required", "Enable JavaScript to pair a device.", "/pair"),
+    400
+  )
+);
+
+pages.get("/pair", privateNoStore, async (c) => {
+  const session = await getSession(c);
+  return c.html(
+    renderPairPage({
+      username: session?.username,
+      turnstileSiteKey: c.env.TURNSTILE_SITE_KEY
+    })
+  );
+});
+
+pages.get("/settings", noindex, privateNoStore, async (c) => {
+  const session = await getSession(c);
+  if (!session) {
+    return c.redirect("/claim", 303);
+  }
+
+  const [claim, devices, unread] = await Promise.all([
+    c.env.DB.prepare("SELECT prefs_json FROM claims WHERE username = ?")
+      .bind(session.username)
+      .first<{ prefs_json: string }>(),
+    c.env.DB.prepare(
+      "SELECT device_id, label, created_at, last_seen_at FROM claim_tokens WHERE username = ? ORDER BY created_at DESC"
+    )
+      .bind(session.username)
+      .all<{
+        device_id: string;
+        label: string | null;
+        created_at: number;
+        last_seen_at: number | null;
+      }>(),
+    getUnreadCount(c.env, session.username)
+  ]);
+  return c.html(
+    renderSettingsPage({
+      username: session.username,
+      verified: session.verifiedAt !== null,
+      prefs: parsePreferences(claim?.prefs_json),
+      devices: (devices.results ?? []).map((device) => ({
+        deviceId: device.device_id,
+        label: device.label,
+        createdAt: device.created_at,
+        lastSeenAt: device.last_seen_at,
+        current: device.device_id === session.deviceId
+      })),
+      unread,
+      csrfToken: session.csrf
+    })
+  );
+});
+
+pages.get("/notifications", noindex, privateNoStore, async (c) => {
+  const session = await getSession(c);
+  if (!session) {
+    return c.html(renderInboxSignedOut());
+  }
+
+  const requestedFilter = c.req.query("filter");
+  const filter: InboxFilter =
+    requestedFilter === "unread" || requestedFilter === "dismissed" ? requestedFilter : "all";
+  const before = parsePositiveInt(c.req.query("before"));
+  const [{ rows, hasMore, nextBefore }, unread] = await Promise.all([
+    listNotifications(c.env, session.username, filter, before),
+    getUnreadCount(c.env, session.username)
+  ]);
+  const csrfToken = session.csrf;
+
+  return c.html(
+    renderInboxPage({
+      username: session.username,
+      filter,
+      before,
+      rows,
+      hasMore,
+      nextBefore,
+      unread,
+      csrfToken,
+      verified: session.verifiedAt !== null
+    })
+  );
+});
+
+pages.post("/notifications/read-all", noindex, privateNoStore, csrfGuard, async (c) => {
+  const session = await getSession(c);
+  if (!session) {
+    return c.redirect("/notifications", 303);
+  }
+
+  const form = (await c.req.parseBody().catch(() => ({}))) as Record<string, string | File>;
+  const cookie = getCookie(c, csrfCookieName(c.env)) ?? "";
+  const supplied = typeof form.csrf === "string" ? form.csrf : "";
+
+  if (!cookie || !constantTimeEqual(cookie, supplied)) {
+    return c.json({ error: "csrf_token_mismatch" }, 403);
+  }
+
+  await c.env.DB.prepare(
+    "UPDATE notifications SET read_at = ? WHERE username = ? AND read_at IS NULL AND dismissed_at IS NULL AND deleted_at IS NULL"
+  )
+    .bind(Math.floor(Date.now() / 1000), session.username)
+    .run();
+
+  return c.redirect("/notifications", 303);
+});
 
 pages.get("/user", noindex, (c) =>
   c.html(
@@ -278,7 +437,27 @@ pages.get("/threads", noindex, (c) =>
 );
 
 pages.get("/login", (c) => c.redirect(`${HN_ORIGIN}/login`, 302));
-pages.get("/logout", (c) => c.redirect(`${HN_ORIGIN}/logout`, 302));
+pages.post("/logout", privateNoStore, csrfGuard, async (c) => {
+  const session = await getSession(c);
+  if (!session) {
+    return c.redirect("/", 303);
+  }
+
+  const form = (await c.req.parseBody().catch(() => ({}))) as Record<string, string | File>;
+  const cookie = getCookie(c, csrfCookieName(c.env)) ?? "";
+  const supplied = typeof form.csrf === "string" ? form.csrf : "";
+
+  if (!cookie || !constantTimeEqual(cookie, supplied)) {
+    return c.json({ error: "csrf_token_mismatch" }, 403);
+  }
+
+  await c.env.DB.prepare("DELETE FROM claim_tokens WHERE token_hash = ?")
+    .bind(session.tokenHash)
+    .run();
+  clearSessionCookies(c);
+
+  return c.redirect("/", 303);
+});
 pages.get("/submit", (c) => c.redirect(`${HN_ORIGIN}/submit`, 302));
 pages.get("/vote", (c) => c.redirect(`${HN_ORIGIN}/vote${new URL(c.req.url).search}`, 302));
 pages.get("/favorite", (c) => c.redirect(`${HN_ORIGIN}/favorite${new URL(c.req.url).search}`, 302));

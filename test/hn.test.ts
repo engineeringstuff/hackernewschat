@@ -63,6 +63,20 @@ describe("fetchText", () => {
     expect(calls).toBe(1);
   });
 
+  it("aborts a request that exceeds its timeout", async () => {
+    vi.stubGlobal("fetch", (_input: RequestInfo | URL, init?: RequestInit) => {
+      return new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => {
+          reject(new DOMException("Aborted", "AbortError"));
+        });
+      });
+    });
+
+    await expect(
+      fetchText("https://example.com/slow", { timeoutMs: 10, retries: 0, backoffMs: 1 })
+    ).rejects.toThrow();
+  });
+
   it("rejects declared oversized responses without reading them", async () => {
     vi.stubGlobal("fetch", async () =>
       jsonResponse({ tree: true }, 200, { "content-length": "9999999" })

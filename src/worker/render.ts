@@ -1,5 +1,6 @@
 import { html, raw } from "hono/html";
 import { HN_ORIGIN } from "../shared/config";
+import { relativeTime } from "../shared/time";
 import { PAGE_SIZE } from "../shared/lists";
 import type { ListSnapshot, StorySummary } from "../shared/lists";
 import type { AlgoliaItem, HnItem } from "../shared/hn";
@@ -16,7 +17,13 @@ interface DocumentOptions {
   noindex?: boolean;
 }
 
-function navLink(href: string, label: string, currentPath: string, soon = false): string {
+function navLink(
+  href: string,
+  label: string,
+  currentPath: string,
+  soon = false,
+  unread = false
+): string {
   const active =
     href === "/news"
       ? currentPath === "/" || currentPath === "/news"
@@ -25,7 +32,9 @@ function navLink(href: string, label: string, currentPath: string, soon = false)
         : currentPath === href || currentPath.startsWith(`${href}/`);
 
   return html`<a href="${href}" ${active ? raw(' aria-current="page"') : ""}>
-    ${label}${soon ? html` <span class="soon">soon</span>` : ""}
+    ${label}${soon ? html` <span class="soon">soon</span>` : ""}${
+      unread ? html`<span id="unread-badge" class="unread-badge" hidden></span>` : ""
+    }
   </a>`.toString();
 }
 
@@ -66,7 +75,7 @@ export function documentShell(options: DocumentOptions): string {
           <nav aria-label="Primary">
             ${raw(navLink("/news", "Top", currentPath))}
             ${raw(navLink("/newest", "Newest", currentPath))}
-            ${raw(navLink("/notifications", "Inbox", currentPath, true))}
+            ${raw(navLink("/notifications", "Inbox", currentPath, false, true))}
           </nav>
           <div class="header-actions">
             <button
@@ -96,7 +105,7 @@ export function documentShell(options: DocumentOptions): string {
         <p id="ios-install" class="install-note muted" hidden>
           On iPhone or iPad, use Share → Add to Home Screen.
         </p>
-        <main id="main">${raw(options.body)}</main>
+        <main id="main" tabindex="-1">${raw(options.body)}</main>
         <div id="live-region" class="sr-only" aria-live="polite" aria-atomic="true"></div>
         <footer class="site-footer">
           <p>Unofficial Hacker News client. Not affiliated with Y Combinator.</p>
@@ -109,9 +118,9 @@ export function documentShell(options: DocumentOptions): string {
             }
           </p>
           <p class="footer-links">
+            <a href="/claim">Claim username</a> · <a href="/settings">Settings</a> ·
             <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a> ·
-            <a href="/security">Security</a> ·
-            <a href="/dmca">DMCA</a>
+            <a href="/security">Security</a> · <a href="/dmca">DMCA</a>
           </p>
         </footer>
         <script src="/app.js" defer></script>
@@ -241,33 +250,6 @@ export function renderListPage(options: ListPageOptions): string {
     currentPath: options.currentPath,
     canonicalPath
   });
-}
-
-function relativeTime(createdAt: number): string {
-  const diff = Math.max(0, Math.floor(Date.now() / 1000) - createdAt);
-
-  if (diff < 60) {
-    return "just now";
-  }
-  if (diff < 3600) {
-    const minutes = Math.floor(diff / 60);
-    return `${minutes} minute${minutes === 1 ? "" : "s"} ago`;
-  }
-  if (diff < 86_400) {
-    const hours = Math.floor(diff / 3600);
-    return `${hours} hour${hours === 1 ? "" : "s"} ago`;
-  }
-  if (diff < 2_592_000) {
-    const days = Math.floor(diff / 86_400);
-    return `${days} day${days === 1 ? "" : "s"} ago`;
-  }
-  if (diff < 31_536_000) {
-    const months = Math.floor(diff / 2_592_000);
-    return `${months} month${months === 1 ? "" : "s"} ago`;
-  }
-
-  const years = Math.floor(diff / 31_536_000);
-  return `${years} year${years === 1 ? "" : "s"} ago`;
 }
 
 function renderComment(node: CommentNode, storyId: number, depth = 0): string {

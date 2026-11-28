@@ -14,7 +14,7 @@ describe("worker", () => {
 
     expect(body.ok).toBe(true);
     expect(body.environment).toBe("development");
-    expect(body.renderVersion).toBe("v2");
+    expect(body.renderVersion).toBe("v8");
   });
 
   it("redirects reply requests to Hacker News", async () => {
@@ -38,6 +38,20 @@ describe("worker", () => {
     expect(response.headers.get("content-security-policy")).toContain("default-src 'self'");
     expect(response.headers.get("referrer-policy")).toBe("no-referrer");
     expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+  });
+
+  it("allows the Turnstile widget on claim pages", async () => {
+    for (const path of ["/claim", "/pair", "/recover"]) {
+      const response = await SELF.fetch(`https://example.com${path}`);
+      const policy = response.headers.get("content-security-policy") ?? "";
+      expect(policy).toContain("https://challenges.cloudflare.com");
+      expect(policy).toContain("frame-src https://challenges.cloudflare.com");
+    }
+
+    const home = await SELF.fetch("https://example.com/");
+    expect(home.headers.get("content-security-policy")).not.toContain(
+      "https://challenges.cloudflare.com"
+    );
   });
 
   it("marks item pages noindex", async () => {
@@ -92,6 +106,19 @@ describe("worker", () => {
     }
   });
 
+  it("rejects oversized page POST bodies", async () => {
+    const response = await SELF.fetch("https://example.com/notifications/read-all", {
+      method: "POST",
+      headers: {
+        origin: "https://example.com",
+        "content-type": "text/plain"
+      },
+      body: "x".repeat(70 * 1024)
+    });
+
+    expect(response.status).toBe(413);
+  });
+
   it("rate limits the comments API per IP", async () => {
     const ip = "203.0.113.250";
     let last: Response | null = null;
@@ -109,16 +136,16 @@ describe("worker", () => {
     expect(last?.headers.get("x-ratelimit-remaining")).toBe("0");
   });
 
-  it("accepts write stubs with a matching Origin", async () => {
+  it("accepts writes with a matching Origin and validates the body", async () => {
     const response = await SELF.fetch("https://example.com/api/claim", {
       method: "POST",
       headers: {
         origin: "https://example.com",
         "content-type": "application/json"
       },
-      body: JSON.stringify({ username: "pg" })
+      body: JSON.stringify({})
     });
 
-    expect(response.status).toBe(501);
+    expect(response.status).toBe(400);
   });
 });

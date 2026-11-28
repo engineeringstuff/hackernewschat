@@ -52,7 +52,10 @@
     "waitlist:stats": "node scripts/waitlist-stats.mjs",
     "verify:staging": "bash scripts/verify-deployed.sh staging",
     "verify:production": "bash scripts/verify-deployed.sh production",
-    "metrics:workers": "node scripts/workers-metrics.mjs"
+    "metrics:workers": "node scripts/workers-metrics.mjs",
+    "predev": "bash scripts/ensure-dev-secrets.sh",
+    "predev:test": "bash scripts/ensure-dev-secrets.sh",
+    "pretest:e2e": "bash scripts/ensure-dev-secrets.sh"
   },
   "dependencies": {
     "he": "^2.0.0",

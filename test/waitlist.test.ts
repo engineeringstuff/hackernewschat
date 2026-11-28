@@ -48,6 +48,24 @@ describe("waitlist", () => {
     expect(response.status).toBe(403);
   });
 
+  it("rate limits a burst of waitlist writes", async () => {
+    let last: Response | null = null;
+    for (let index = 0; index < 11; index += 1) {
+      last = await SELF.fetch("https://example.com/api/waitlist", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          origin: "https://example.com",
+          "cf-connecting-ip": "203.0.113.77"
+        },
+        body: JSON.stringify({ email: `burst-${index}@example.com` })
+      });
+    }
+
+    expect(last?.status).toBe(429);
+    expect(last?.headers.get("retry-after")).toBeTruthy();
+  });
+
   it("accepts the no-JS form fallback and redirects", async () => {
     const response = await SELF.fetch("https://example.com/waitlist", {
       method: "POST",

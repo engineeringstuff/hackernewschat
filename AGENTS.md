@@ -6,7 +6,7 @@
 - Typecheck: `npm run typecheck`
 - Lint: `npm run lint`
 - Format: `npm run format`
-- Sync generated SW cache/header files: `npm run version:sync && npm run headers:sync`
+- Sync generated SW cache/header files: `npm run paths:sync && npm run version:sync && npm run headers:sync`
 - Sync Wrangler env files (after editing `config/wrangler-resources.json`): `npm run wrangler:sync`
 - Sync SW public paths: `npm run paths:sync`
 - Unit/integration tests: `npm test`

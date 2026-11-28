@@ -20,7 +20,7 @@ export function createApp(): Hono<AppEnv> {
 
   app.use("*", securityHeaders);
   app.use(
-    "/api/*",
+    "*",
     bodyLimit({
       maxSize: MAX_JSON_BODY_BYTES,
       onError: (c) => c.json({ error: "payload_too_large" }, 413)

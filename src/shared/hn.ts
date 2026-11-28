@@ -75,6 +75,13 @@ export interface AlgoliaSearchResponse<T> {
   hitsPerPage: number;
 }
 
+export interface AlgoliaStoryHit {
+  objectID: string;
+  author: string | null;
+  created_at_i: number;
+  title: string | null;
+}
+
 export interface CommentSearchOptions {
   since: number;
   until: number;
@@ -204,6 +211,34 @@ export async function fetchTree(env: Env, id: number): Promise<AlgoliaItem | nul
     ...tree,
     children: Array.isArray(tree.children) ? tree.children : []
   };
+}
+
+export async function searchStoriesByAuthor(
+  env: Env,
+  username: string
+): Promise<AlgoliaStoryHit[]> {
+  const params = new URLSearchParams({
+    tags: `story,author_${username}`,
+    attributesToRetrieve: "objectID,author,created_at_i,title",
+    hitsPerPage: "1000",
+    page: "0"
+  });
+
+  const result = await fetchText(
+    `${algoliaEndpoint(env, "search")}?${params.toString()}`,
+    FETCH_OPTIONS
+  );
+
+  if (!result) {
+    return [];
+  }
+
+  const data = JSON.parse(result.text) as unknown;
+  if (!isObject(data) || !Array.isArray(data.hits)) {
+    throw new Error("invalid_story_search_response");
+  }
+
+  return data.hits as AlgoliaStoryHit[];
 }
 
 export async function searchCommentsByDate(

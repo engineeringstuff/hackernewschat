@@ -1,0 +1,1163 @@
+import { env, SELF } from "cloudflare:test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { backfillClaim } from "../src/worker/claims";
+import { prune } from "../src/worker/prune";
+import { resetRateLimits } from "../src/worker/rate-limit";
+
+const origin = "https://example.com";
+let about = "";
+
+function urlOf(input: RequestInfo | URL): string {
+  return typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+}
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json" }
+  });
+}
+
+function installHnMock(): void {
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+    const url = urlOf(input);
+
+    if (url.includes("/user/alice.json")) {
+      return json({ id: "alice", created: 1, karma: 1, about, submitted: [101, 102] });
+    }
+    if (url.includes("/user/bob.json")) {
+      return json({ id: "bob", created: 1, karma: 1, about, submitted: [] });
+    }
+    if (url.includes("/item/101.json")) {
+      return json({
+        id: 101,
+        type: "comment",
+        by: "alice",
+        parent: 99,
+        time: 1,
+        text: "<p>Hello</p>"
+      });
+    }
+    if (url.includes("/item/102.json")) {
+      return json({ id: 102, type: "story", by: "alice", time: 2, title: "A story" });
+    }
+
+    return new Response("not found", { status: 404 });
+  });
+}
+
+function cookiesFrom(response: Response): { cookie: string; csrf: string } {
+  const header = response.headers.get("set-cookie") ?? "";
+  const values = header.match(/(?:claim|csrf)=[^;]+/g) ?? [];
+  const csrf = values.find((value) => value.startsWith("csrf="))?.slice("csrf=".length) ?? "";
+
+  return {
+    cookie: values.join("; "),
+    csrf
+  };
+}
+
+beforeEach(async () => {
+  resetRateLimits();
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM notifications"),
+    env.DB.prepare("DELETE FROM claim_tokens"),
+    env.DB.prepare("DELETE FROM claim_proofs"),
+    env.DB.prepare("DELETE FROM claim_recoveries"),
+    env.DB.prepare("DELETE FROM pair_codes"),
+    env.DB.prepare("DELETE FROM claimed_comments"),
+    env.DB.prepare("DELETE FROM claimed_stories"),
+    env.DB.prepare("DELETE FROM rate_events"),
+    env.DB.prepare("DELETE FROM claims")
+  ]);
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("M1 claims and inbox", () => {
+  it("claims a username, verifies it, and reads the inbox", async () => {
+    about = "";
+    installHnMock();
+
+    const claim = await SELF.fetch(`${origin}/api/claim`, {
+      method: "POST",
+      headers: {
+        origin,
+        "content-type": "application/json"
+      },
+      body: JSON.stringify({ username: "alice" })
+    });
+
+    expect(claim.status).toBe(200);
+    const data = (await claim.json()) as {
+      username: string;
+      verification: { token: string; text: string };
+    };
+    expect(data.username).toBe("alice");
+    expect(data.verification.text).toContain("hackernewschat-verify-");
+
+    const { cookie, csrf } = cookiesFrom(claim);
+    expect(cookie).toContain("claim=");
+    expect(csrf).not.toBe("");
+
+    const claimRow = await env.DB.prepare("SELECT username FROM claims WHERE username = ?")
+      .bind("alice")
+      .first<{ username: string }>();
+    expect(claimRow?.username).toBe("alice");
+
+    const claimedComments = await env.DB.prepare(
+      "SELECT comment_id FROM claimed_comments WHERE username = ?"
+    )
+      .bind("alice")
+      .all<{ comment_id: number }>();
+    expect(claimedComments.results?.map((row) => row.comment_id)).toContain(101);
+
+    about = `Profile ${data.verification.text}`;
+    const verify = await SELF.fetch(`${origin}/api/verify/check`, {
+      method: "POST",
+      headers: {
+        origin,
+        cookie,
+        "content-type": "application/json",
+        "x-csrf-token": csrf
+      },
+      body: JSON.stringify({ token: data.verification.token })
+    });
+    expect(verify.status).toBe(200);
+
+    const verified = await env.DB.prepare("SELECT verified_at FROM claims WHERE username = ?")
+      .bind("alice")
+      .first<{ verified_at: number | null }>();
+    expect(verified?.verified_at).toBeTypeOf("number");
+
+    await env.DB.prepare(
+      `INSERT INTO notifications
+         (username, comment_id, story_id, parent_id, author, story_title, snippet, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+      .bind("alice", 201, 102, 101, "bob", "A story", "A reply", 10)
+      .run();
+
+    const inbox = await SELF.fetch(`${origin}/notifications`, {
+      headers: { cookie }
+    });
+    expect(inbox.status).toBe(200);
+    const inboxHtml = await inbox.text();
+    expect(inboxHtml).toContain("A reply");
+    expect(inboxHtml).toContain("bob");
+
+    const unread = await SELF.fetch(`${origin}/api/unread`, {
+      headers: { cookie }
+    });
+    await expect(unread.json()).resolves.toEqual({ unread: 1 });
+
+    const read = await SELF.fetch(`${origin}/api/notifications/read`, {
+      method: "POST",
+      headers: {
+        origin,
+        cookie,
+        "content-type": "application/json",
+        "x-csrf-token": csrf
+      },
+      body: JSON.stringify({ ids: [1] })
+    });
+    expect(read.status).toBe(200);
+
+    const unreadAfter = await SELF.fetch(`${origin}/api/unread`, {
+      headers: { cookie }
+    });
+    await expect(unreadAfter.json()).resolves.toEqual({ unread: 0 });
+
+    const prefs = await SELF.fetch(`${origin}/api/prefs`, {
+      method: "POST",
+      headers: {
+        origin,
+        cookie,
+        "content-type": "application/json",
+        "x-csrf-token": csrf
+      },
+      body: JSON.stringify({
+        mutes: ["bob", "bad author", "x".repeat(40), "bob"]
+      })
+    });
+    const prefsData = (await prefs.json()) as { prefs: { mutes: string[] } };
+    expect(prefsData.prefs.mutes).toEqual(["bob"]);
+
+    const extra = Array.from({ length: 31 }, (_, index) =>
+      env.DB.prepare(
+        `INSERT INTO notifications
+           (username, comment_id, story_id, parent_id, author, story_title, snippet, created_at)
+         VALUES ('alice', ?, 102, 101, 'bob', 'A story', 'Extra reply', ?)`
+      ).bind(3000 + index, 20 + index)
+    );
+    await env.DB.batch(extra);
+
+    const firstPage = await SELF.fetch(`${origin}/notifications?filter=all`, {
+      headers: { cookie }
+    });
+    const firstPageHtml = await firstPage.text();
+    expect(firstPageHtml).toContain("Older");
+    const beforeMatch = firstPageHtml.match(/before=(\d+)/);
+    expect(beforeMatch).toBeTruthy();
+
+    const olderPage = await SELF.fetch(
+      `${origin}/notifications?filter=all&before=${beforeMatch?.[1]}`,
+      { headers: { cookie } }
+    );
+    expect(olderPage.status).toBe(200);
+
+    const purge = await SELF.fetch(`${origin}/api/account/purge`, {
+      method: "POST",
+      headers: {
+        origin,
+        cookie,
+        "content-type": "application/json",
+        "x-csrf-token": csrf
+      },
+      body: "{}"
+    });
+    expect(purge.status).toBe(200);
+
+    const remaining = await env.DB.prepare("SELECT username FROM claims WHERE username = ?")
+      .bind("alice")
+      .first();
+    expect(remaining).toBeNull();
+  });
+
+  it("recovers an unverified claim with a profile proof", async () => {
+    about = "";
+    installHnMock();
+
+    const claim = await SELF.fetch(`${origin}/api/claim`, {
+      method: "POST",
+      headers: { origin, "content-type": "application/json" },
+      body: JSON.stringify({ username: "alice" })
+    });
+    const oldSession = cookiesFrom(claim);
+
+    const start = await SELF.fetch(`${origin}/api/recover/start`, {
+      method: "POST",
+      headers: { origin, "content-type": "application/json" },
+      body: JSON.stringify({ username: "alice" })
+    });
+    expect(start.status).toBe(200);
+    const startData = (await start.json()) as {
+      verification: { token: string; text: string };
+    };
+    about = startData.verification.text;
+
+    const recovered = await SELF.fetch(`${origin}/api/recover/check`, {
+      method: "POST",
+      headers: { origin, "content-type": "application/json" },
+      body: JSON.stringify({
+        username: "alice",
+        token: startData.verification.token
+      })
+    });
+    expect(recovered.status).toBe(200);
+    const newSession = cookiesFrom(recovered);
+    expect(newSession.cookie).toContain("claim=");
+
+    const oldCookie = await SELF.fetch(`${origin}/api/unread`, {
+      headers: { cookie: oldSession.cookie }
+    });
+    expect(oldCookie.status).toBe(401);
+
+    const newCookie = await SELF.fetch(`${origin}/api/unread`, {
+      headers: { cookie: newSession.cookie }
+    });
+    expect(newCookie.status).toBe(200);
+  });
+
+  it("schedules and executes verified-claim recovery after the cooldown", async () => {
+    about = "";
+    installHnMock();
+    const claimResponse = await SELF.fetch(`${origin}/api/claim`, {
+      method: "POST",
+      headers: { origin, "content-type": "application/json" },
+      body: JSON.stringify({ username: "alice" })
+    });
+    const first = cookiesFrom(claimResponse);
+    const claimData = (await claimResponse.json()) as {
+      verification: { token: string; text: string };
+    };
+    about = claimData.verification.text;
+
+    const verified = await SELF.fetch(`${origin}/api/verify/check`, {
+      method: "POST",
+      headers: {
+        origin,
+        cookie: first.cookie,
+        "content-type": "application/json",
+        "x-csrf-token": first.csrf
+      },
+      body: JSON.stringify({ token: claimData.verification.token })
+    });
+    expect(verified.status).toBe(200);
+
+    const start = await SELF.fetch(`${origin}/api/recover/start`, {
+      method: "POST",
+      headers: { origin, "content-type": "application/json" },
+      body: JSON.stringify({ username: "alice" })
+    });
+    const startData = (await start.json()) as {
+      verification: { token: string; text: string; expiresAt: number };
+    };
+    about = startData.verification.text;
+
+    const scheduled = await SELF.fetch(`${origin}/api/recover/check`, {
+      method: "POST",
+      headers: { origin, "content-type": "application/json" },
+      body: JSON.stringify({
+        username: "alice",
+        token: startData.verification.token
+      })
+    });
+    expect(scheduled.status).toBe(202);
+    const scheduledData = (await scheduled.json()) as { executeAfter: number };
+    expect(startData.verification.expiresAt).toBeGreaterThan(scheduledData.executeAfter);
+
+    const recovery = await env.DB.prepare(
+      "SELECT proof_hash FROM claim_recoveries WHERE username = 'alice'"
+    ).first<{ proof_hash: string }>();
+    expect(recovery?.proof_hash).toBeTypeOf("string");
+
+    await env.DB.prepare("UPDATE claim_recoveries SET execute_after = ? WHERE username = 'alice'")
+      .bind(Math.floor(Date.now() / 1000) - 1)
+      .run();
+
+    const executed = await SELF.fetch(`${origin}/api/recover/check`, {
+      method: "POST",
+      headers: { origin, "content-type": "application/json" },
+      body: JSON.stringify({
+        username: "alice",
+        token: startData.verification.token
+      })
+    });
+    expect(executed.status).toBe(200);
+    const newSession = cookiesFrom(executed);
+
+    const oldCookie = await SELF.fetch(`${origin}/api/unread`, {
+      headers: { cookie: first.cookie }
+    });
+    expect(oldCookie.status).toBe(401);
+
+    const newCookie = await SELF.fetch(`${origin}/api/unread`, {
+      headers: { cookie: newSession.cookie }
+    });
+    expect(newCookie.status).toBe(200);
+  });
+
+  it("does not accept a verification proof as a recovery credential", async () => {
+    about = "";
+    installHnMock();
+    const claimResponse = await SELF.fetch(`${origin}/api/claim`, {
+      method: "POST",
+      headers: { origin, "content-type": "application/json" },
+      body: JSON.stringify({ username: "alice" })
+    });
+    const session = cookiesFrom(claimResponse);
+    const claimData = (await claimResponse.json()) as {
+      verification: { token: string; text: string };
+    };
+    about = claimData.verification.text;
+
+    const theft = await SELF.fetch(`${origin}/api/recover/check`, {
+      method: "POST",
+      headers: { origin, "content-type": "application/json" },
+      body: JSON.stringify({
+        username: "alice",
+        token: claimData.verification.token
+      })
+    });
+    expect(theft.status).toBe(401);
+
+    const verify = await SELF.fetch(`${origin}/api/verify/check`, {
+      method: "POST",
+      headers: {
+        origin,
+        cookie: session.cookie,
+        "content-type": "application/json",
+        "x-csrf-token": session.csrf
+      },
+      body: JSON.stringify({ token: claimData.verification.token })
+    });
+    expect(verify.status).toBe(200);
+  });
+
+  it("keeps a recovered old unverified claim through prune", async () => {
+    about = "";
+    installHnMock();
+    const now = Math.floor(Date.now() / 1000);
+    await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO claims (username, created_at, notify_since, last_seen_at) VALUES ('alice', ?, ?, ?)"
+      ).bind(now - 40 * 86_400, now - 40 * 86_400, now - 40 * 86_400),
+      env.DB.prepare(
+        "INSERT INTO claim_tokens (token_hash, username, device_id, created_at, last_seen_at) VALUES ('old-token', 'alice', 'old-device', ?, ?)"
+      ).bind(now - 40 * 86_400, now - 40 * 86_400)
+    ]);
+
+    const start = await SELF.fetch(`${origin}/api/recover/start`, {
+      method: "POST",
+      headers: { origin, "content-type": "application/json" },
+      body: JSON.stringify({ username: "alice" })
+    });
+    const startData = (await start.json()) as {
+      verification: { token: string; text: string };
+    };
+    about = startData.verification.text;
+
+    const recovered = await SELF.fetch(`${origin}/api/recover/check`, {
+      method: "POST",
+      headers: { origin, "content-type": "application/json" },
+      body: JSON.stringify({
+        username: "alice",
+        token: startData.verification.token
+      })
+    });
+    expect(recovered.status).toBe(200);
+    const session = cookiesFrom(recovered);
+
+    await prune(env, now + 60);
+
+    const claim = await env.DB.prepare(
+      "SELECT username FROM claims WHERE username = 'alice'"
+    ).first<{ username: string }>();
+    const token = await env.DB.prepare(
+      "SELECT token_hash FROM claim_tokens WHERE username = 'alice'"
+    ).first<{ token_hash: string }>();
+    expect(claim?.username).toBe("alice");
+    expect(session.cookie).toContain("claim=");
+    expect(token?.token_hash).toBeTypeOf("string");
+  });
+
+  it("rejects a recovery proof after it expires", async () => {
+    about = "";
+    installHnMock();
+    const claimResponse = await SELF.fetch(`${origin}/api/claim`, {
+      method: "POST",
+      headers: { origin, "content-type": "application/json" },
+      body: JSON.stringify({ username: "alice" })
+    });
+    const first = cookiesFrom(claimResponse);
+    const claimData = (await claimResponse.json()) as {
+      verification: { token: string; text: string };
+    };
+    about = claimData.verification.text;
+    await SELF.fetch(`${origin}/api/verify/check`, {
+      method: "POST",
+      headers: {
+        origin,
+        cookie: first.cookie,
+        "content-type": "application/json",
+        "x-csrf-token": first.csrf
+      },
+      body: JSON.stringify({ token: claimData.verification.token })
+    });
+
+    const start = await SELF.fetch(`${origin}/api/recover/start`, {
+      method: "POST",
+      headers: { origin, "content-type": "application/json" },
+      body: JSON.stringify({ username: "alice" })
+    });
+    const startData = (await start.json()) as {
+      verification: { token: string; text: string };
+    };
+    about = startData.verification.text;
+    await env.DB.prepare(
+      "UPDATE claim_proofs SET expires_at = ? WHERE username = 'alice' AND purpose = 'recover'"
+    )
+      .bind(Math.floor(Date.now() / 1000) - 1)
+      .run();
+
+    const expired = await SELF.fetch(`${origin}/api/recover/check`, {
+      method: "POST",
+      headers: { origin, "content-type": "application/json" },
+      body: JSON.stringify({
+        username: "alice",
+        token: startData.verification.token
+      })
+    });
+    expect(expired.status).toBe(401);
+  });
+
+  it("binds verification proofs to the issuing device", async () => {
+    about = "";
+    installHnMock();
+    const claimResponse = await SELF.fetch(`${origin}/api/claim`, {
+      method: "POST",
+      headers: { origin, "content-type": "application/json" },
+      body: JSON.stringify({ username: "alice" })
+    });
+    const first = cookiesFrom(claimResponse);
+    const claimData = (await claimResponse.json()) as {
+      verification: { token: string; text: string };
+    };
+
+    const mint = await SELF.fetch(`${origin}/api/pair`, {
+      method: "POST",
+      headers: {
+        origin,
+        cookie: first.cookie,
+        "content-type": "application/json",
+        "x-csrf-token": first.csrf
+      },
+      body: JSON.stringify({ action: "mint" })
+    });
+    const mintData = (await mint.json()) as { code: string; pairId: string };
+    const secondResponse = await SELF.fetch(`${origin}/api/pair`, {
+      method: "POST",
+      headers: { origin, "content-type": "application/json" },
+      body: JSON.stringify({
+        username: "alice",
+        code: mintData.code,
+        pairId: mintData.pairId
+      })
+    });
+    const second = cookiesFrom(secondResponse);
+
+    about = claimData.verification.text;
+
+    const wrongDevice = await SELF.fetch(`${origin}/api/verify/check`, {
+      method: "POST",
+      headers: {
+        origin,
+        cookie: second.cookie,
+        "content-type": "application/json",
+        "x-csrf-token": second.csrf
+      },
+      body: JSON.stringify({ token: claimData.verification.token })
+    });
+    expect(wrongDevice.status).toBe(400);
+
+    const rightDevice = await SELF.fetch(`${origin}/api/verify/check`, {
+      method: "POST",
+      headers: {
+        origin,
+        cookie: first.cookie,
+        "content-type": "application/json",
+        "x-csrf-token": first.csrf
+      },
+      body: JSON.stringify({ token: claimData.verification.token })
+    });
+    expect(rightDevice.status).toBe(200);
+  });
+
+  it("exports and purges username-keyed rate events and comment-author cache", async () => {
+    about = "";
+    installHnMock();
+    const claim = await SELF.fetch(`${origin}/api/claim`, {
+      method: "POST",
+      headers: { origin, "content-type": "application/json" },
+      body: JSON.stringify({ username: "alice" })
+    });
+    const { cookie, csrf } = cookiesFrom(claim);
+
+    await SELF.fetch(`${origin}/api/pair`, {
+      method: "POST",
+      headers: {
+        origin,
+        cookie,
+        "content-type": "application/json",
+        "x-csrf-token": csrf
+      },
+      body: JSON.stringify({ action: "mint" })
+    });
+    await env.DB.prepare(
+      "INSERT INTO comment_authors (comment_id, author, checked_at) VALUES (123, 'alice', ?)"
+    )
+      .bind(Math.floor(Date.now() / 1000))
+      .run();
+
+    const exported = await SELF.fetch(`${origin}/api/account/export`, {
+      headers: { cookie }
+    });
+    expect(exported.status).toBe(200);
+    const data = (await exported.json()) as {
+      rateEvents: Array<{ key: string; n: number }>;
+      commentAuthors: Array<{ author: string }>;
+    };
+    expect(data.rateEvents).toContainEqual(
+      expect.objectContaining({ key: "pair:user:alice", n: 1 })
+    );
+    expect(data.commentAuthors.some((row) => row.author === "alice")).toBe(true);
+
+    const purge = await SELF.fetch(`${origin}/api/account/purge`, {
+      method: "POST",
+      headers: {
+        origin,
+        cookie,
+        "content-type": "application/json",
+        "x-csrf-token": csrf
+      },
+      body: "{}"
+    });
+    expect(purge.status).toBe(200);
+
+    const rateEvent = await env.DB.prepare(
+      "SELECT n FROM rate_events WHERE key = 'pair:user:alice'"
+    ).first();
+    const author = await env.DB.prepare(
+      "SELECT comment_id FROM comment_authors WHERE author = 'alice'"
+    ).first();
+    expect(rateEvent).toBeNull();
+    expect(author).toBeNull();
+  });
+
+  it("mints a missing CSRF cookie for a valid session and protects backfill data", async () => {
+    about = "";
+    installHnMock();
+    const claim = await SELF.fetch(`${origin}/api/claim`, {
+      method: "POST",
+      headers: { origin, "content-type": "application/json" },
+      body: JSON.stringify({ username: "alice" })
+    });
+    const session = cookiesFrom(claim);
+    const cookieWithoutCsrf = session.cookie
+      .split("; ")
+      .filter((value) => !value.startsWith("csrf="))
+      .join("; ");
+
+    const page = await SELF.fetch(`${origin}/notifications`, {
+      headers: { cookie: cookieWithoutCsrf }
+    });
+    expect(page.status).toBe(200);
+    const refreshed = cookiesFrom(page);
+    expect(refreshed.csrf).not.toBe("");
+    const html = await page.text();
+    expect(html).toContain(`name="csrf" value="${refreshed.csrf}"`);
+
+    const backfill = await SELF.fetch(`${origin}/api/claim/backfill`, {
+      headers: { cookie: cookieWithoutCsrf }
+    });
+    expect(backfill.status).toBe(200);
+    expect(backfill.headers.get("cache-control")).toBe("no-store");
+
+    const read = await SELF.fetch(`${origin}/api/notifications/read`, {
+      method: "POST",
+      headers: {
+        origin,
+        cookie: `${cookieWithoutCsrf}; csrf=${refreshed.csrf}`,
+        "content-type": "application/json",
+        "x-csrf-token": refreshed.csrf
+      },
+      body: JSON.stringify({ ids: [] })
+    });
+    expect(read.status).toBe(400);
+  });
+
+  it("logs out the current device without removing the claim", async () => {
+    about = "";
+    installHnMock();
+    const claimResponse = await SELF.fetch(`${origin}/api/claim`, {
+      method: "POST",
+      headers: { origin, "content-type": "application/json" },
+      body: JSON.stringify({ username: "alice" })
+    });
+    const { cookie, csrf } = cookiesFrom(claimResponse);
+
+    const logout = await SELF.fetch(`${origin}/logout`, {
+      method: "POST",
+      headers: {
+        origin,
+        cookie,
+        "content-type": "application/x-www-form-urlencoded"
+      },
+      body: new URLSearchParams({ csrf }).toString(),
+      redirect: "manual"
+    });
+    expect(logout.status).toBe(303);
+
+    const oldSession = await SELF.fetch(`${origin}/api/unread`, {
+      headers: { cookie }
+    });
+    expect(oldSession.status).toBe(401);
+
+    const claim = await env.DB.prepare(
+      "SELECT username FROM claims WHERE username = 'alice'"
+    ).first();
+    expect(claim).not.toBeNull();
+  });
+
+  it("does not consume recovery quotas for an unknown username", async () => {
+    about = "";
+    installHnMock();
+    const claim = await SELF.fetch(`${origin}/api/claim`, {
+      method: "POST",
+      headers: { origin, "content-type": "application/json" },
+      body: JSON.stringify({ username: "alice" })
+    });
+    expect(claim.status).toBe(200);
+
+    const missing = await SELF.fetch(`${origin}/api/recover/start`, {
+      method: "POST",
+      headers: { origin, "content-type": "application/json" },
+      body: JSON.stringify({ username: "unknown-user" })
+    });
+    expect(missing.status).toBe(404);
+
+    const userCount = await env.DB.prepare(
+      "SELECT n FROM rate_events WHERE key = 'recover:user:unknown-user'"
+    ).first();
+    expect(userCount).toBeNull();
+  });
+
+  it("does not consume pairing quotas for an invalid code", async () => {
+    about = "";
+    installHnMock();
+    const claim = await SELF.fetch(`${origin}/api/claim`, {
+      method: "POST",
+      headers: { origin, "content-type": "application/json" },
+      body: JSON.stringify({ username: "alice" })
+    });
+    const { cookie, csrf } = cookiesFrom(claim);
+
+    await SELF.fetch(`${origin}/api/pair`, {
+      method: "POST",
+      headers: {
+        origin,
+        cookie,
+        "content-type": "application/json",
+        "x-csrf-token": csrf
+      },
+      body: JSON.stringify({ action: "mint" })
+    });
+
+    const invalid = await SELF.fetch(`${origin}/api/pair`, {
+      method: "POST",
+      headers: { origin, "content-type": "application/json" },
+      body: JSON.stringify({
+        username: "alice",
+        code: "000000",
+        pairId: "not-the-pair-id"
+      })
+    });
+    expect(invalid.status).toBe(401);
+
+    const userCount = await env.DB.prepare(
+      "SELECT n FROM rate_events WHERE key = 'pair:user:alice'"
+    ).first<{ n: number }>();
+    const globalCount = await env.DB.prepare(
+      "SELECT n FROM rate_events WHERE key = 'pair:global'"
+    ).first<{ n: number }>();
+
+    expect(userCount?.n).toBe(1);
+    expect(globalCount).toBeNull();
+  });
+
+  it("mints and redeems a pairing code", async () => {
+    about = "";
+    installHnMock();
+
+    const claim = await SELF.fetch(`${origin}/api/claim`, {
+      method: "POST",
+      headers: { origin, "content-type": "application/json" },
+      body: JSON.stringify({ username: "alice" })
+    });
+    const { cookie, csrf } = cookiesFrom(claim);
+
+    const mint = await SELF.fetch(`${origin}/api/pair`, {
+      method: "POST",
+      headers: {
+        origin,
+        cookie,
+        "content-type": "application/json",
+        "x-csrf-token": csrf
+      },
+      body: JSON.stringify({ action: "mint" })
+    });
+    const mintData = (await mint.json()) as { code: string; pairId: string };
+    expect(mintData.code).toMatch(/^\d{6}$/);
+    expect(mintData.pairId).toBeTypeOf("string");
+
+    const wrongPairId = await SELF.fetch(`${origin}/api/pair`, {
+      method: "POST",
+      headers: { origin, "content-type": "application/json" },
+      body: JSON.stringify({
+        username: "alice",
+        code: mintData.code,
+        pairId: "wrong-pair-id"
+      })
+    });
+    expect(wrongPairId.status).toBe(401);
+
+    const redeem = await SELF.fetch(`${origin}/api/pair`, {
+      method: "POST",
+      headers: { origin, "content-type": "application/json" },
+      body: JSON.stringify({
+        username: "alice",
+        code: mintData.code,
+        pairId: mintData.pairId
+      })
+    });
+    expect(redeem.status).toBe(200);
+    expect(cookiesFrom(redeem).cookie).toContain("claim=");
+  });
+  it("expires pairing codes and burns the code after five bad attempts", async () => {
+    about = "";
+    installHnMock();
+    const claimResponse = await SELF.fetch(`${origin}/api/claim`, {
+      method: "POST",
+      headers: { origin, "content-type": "application/json" },
+      body: JSON.stringify({ username: "alice" })
+    });
+    const session = cookiesFrom(claimResponse);
+
+    const mint = await SELF.fetch(`${origin}/api/pair`, {
+      method: "POST",
+      headers: {
+        origin,
+        cookie: session.cookie,
+        "content-type": "application/json",
+        "x-csrf-token": session.csrf
+      },
+      body: JSON.stringify({ action: "mint" })
+    });
+    const firstCode = (await mint.json()) as { code: string; pairId: string };
+    await env.DB.prepare("UPDATE pair_codes SET expires_at = ? WHERE username = 'alice'")
+      .bind(Math.floor(Date.now() / 1000) - 1)
+      .run();
+
+    const expired = await SELF.fetch(`${origin}/api/pair`, {
+      method: "POST",
+      headers: { origin, "content-type": "application/json" },
+      body: JSON.stringify({
+        username: "alice",
+        code: firstCode.code,
+        pairId: firstCode.pairId
+      })
+    });
+    expect(expired.status).toBe(401);
+    expect(
+      await env.DB.prepare("SELECT username FROM pair_codes WHERE username = 'alice'").first()
+    ).toBeNull();
+
+    const mintAgain = await SELF.fetch(`${origin}/api/pair`, {
+      method: "POST",
+      headers: {
+        origin,
+        cookie: session.cookie,
+        "content-type": "application/json",
+        "x-csrf-token": session.csrf
+      },
+      body: JSON.stringify({ action: "mint" })
+    });
+    const secondCode = (await mintAgain.json()) as { code: string; pairId: string };
+    const wrongCode = secondCode.code === "000000" ? "000001" : "000000";
+
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const response = await SELF.fetch(`${origin}/api/pair`, {
+        method: "POST",
+        headers: { origin, "content-type": "application/json" },
+        body: JSON.stringify({
+          username: "alice",
+          code: wrongCode,
+          pairId: secondCode.pairId
+        })
+      });
+      expect(response.status).toBe(401);
+    }
+
+    expect(
+      await env.DB.prepare("SELECT username FROM pair_codes WHERE username = 'alice'").first()
+    ).toBeNull();
+    const afterAttempts = await SELF.fetch(`${origin}/api/pair`, {
+      method: "POST",
+      headers: { origin, "content-type": "application/json" },
+      body: JSON.stringify({
+        username: "alice",
+        code: secondCode.code,
+        pairId: secondCode.pairId
+      })
+    });
+    expect(afterAttempts.status).toBe(401);
+  });
+
+  it("rejects expired and replayed verification proofs", async () => {
+    about = "";
+    installHnMock();
+    const claimResponse = await SELF.fetch(`${origin}/api/claim`, {
+      method: "POST",
+      headers: { origin, "content-type": "application/json" },
+      body: JSON.stringify({ username: "alice" })
+    });
+    const session = cookiesFrom(claimResponse);
+    const firstData = (await claimResponse.json()) as {
+      verification: { token: string; text: string };
+    };
+    about = firstData.verification.text;
+    await env.DB.prepare(
+      "UPDATE claim_proofs SET expires_at = ? WHERE username = 'alice' AND purpose = 'verify'"
+    )
+      .bind(Math.floor(Date.now() / 1000) - 1)
+      .run();
+
+    const expired = await SELF.fetch(`${origin}/api/verify/check`, {
+      method: "POST",
+      headers: {
+        origin,
+        cookie: session.cookie,
+        "content-type": "application/json",
+        "x-csrf-token": session.csrf
+      },
+      body: JSON.stringify({ token: firstData.verification.token })
+    });
+    expect(expired.status).toBe(400);
+
+    const start = await SELF.fetch(`${origin}/api/verify/start`, {
+      method: "POST",
+      headers: {
+        origin,
+        cookie: session.cookie,
+        "content-type": "application/json",
+        "x-csrf-token": session.csrf
+      },
+      body: "{}"
+    });
+    const secondData = (await start.json()) as {
+      verification: { token: string; text: string };
+    };
+    about = secondData.verification.text;
+
+    const verified = await SELF.fetch(`${origin}/api/verify/check`, {
+      method: "POST",
+      headers: {
+        origin,
+        cookie: session.cookie,
+        "content-type": "application/json",
+        "x-csrf-token": session.csrf
+      },
+      body: JSON.stringify({ token: secondData.verification.token })
+    });
+    expect(verified.status).toBe(200);
+
+    const replay = await SELF.fetch(`${origin}/api/verify/check`, {
+      method: "POST",
+      headers: {
+        origin,
+        cookie: session.cookie,
+        "content-type": "application/json",
+        "x-csrf-token": session.csrf
+      },
+      body: JSON.stringify({ token: secondData.verification.token })
+    });
+    expect(replay.status).toBe(400);
+  });
+
+  it("expires idle sessions and refreshes claim activity", async () => {
+    about = "";
+    installHnMock();
+    const claimResponse = await SELF.fetch(`${origin}/api/claim`, {
+      method: "POST",
+      headers: { origin, "content-type": "application/json" },
+      body: JSON.stringify({ username: "alice" })
+    });
+    const session = cookiesFrom(claimResponse);
+    const claimData = (await claimResponse.json()) as {
+      verification: { token: string; text: string };
+    };
+    about = claimData.verification.text;
+    const verify = await SELF.fetch(`${origin}/api/verify/check`, {
+      method: "POST",
+      headers: {
+        origin,
+        cookie: session.cookie,
+        "content-type": "application/json",
+        "x-csrf-token": session.csrf
+      },
+      body: JSON.stringify({ token: claimData.verification.token })
+    });
+    expect(verify.status).toBe(200);
+
+    const now = Math.floor(Date.now() / 1000);
+    await env.DB.batch([
+      env.DB.prepare("UPDATE claims SET last_seen_at = ? WHERE username = 'alice'").bind(
+        now - 40 * 86_400
+      ),
+      env.DB.prepare("UPDATE claim_tokens SET last_seen_at = ? WHERE username = 'alice'").bind(now)
+    ]);
+
+    const active = await SELF.fetch(`${origin}/api/unread`, {
+      headers: { cookie: session.cookie }
+    });
+    expect(active.status).toBe(200);
+    const refreshed = await env.DB.prepare(
+      "SELECT last_seen_at FROM claims WHERE username = 'alice'"
+    ).first<{ last_seen_at: number }>();
+    expect(refreshed?.last_seen_at).toBeGreaterThan(now - 10);
+
+    await env.DB.batch([
+      env.DB.prepare("UPDATE claims SET last_seen_at = ? WHERE username = 'alice'").bind(
+        now - 181 * 86_400
+      ),
+      env.DB.prepare("UPDATE claim_tokens SET last_seen_at = ? WHERE username = 'alice'").bind(
+        now - 181 * 86_400
+      )
+    ]);
+    const expiredVerified = await SELF.fetch(`${origin}/api/unread`, {
+      headers: { cookie: session.cookie }
+    });
+    expect(expiredVerified.status).toBe(401);
+
+    const bobResponse = await SELF.fetch(`${origin}/api/claim`, {
+      method: "POST",
+      headers: { origin, "content-type": "application/json" },
+      body: JSON.stringify({ username: "bob" })
+    });
+    const bob = cookiesFrom(bobResponse);
+    await env.DB.batch([
+      env.DB.prepare("UPDATE claims SET last_seen_at = ? WHERE username = 'bob'").bind(
+        now - 31 * 86_400
+      ),
+      env.DB.prepare("UPDATE claim_tokens SET last_seen_at = ? WHERE username = 'bob'").bind(
+        now - 31 * 86_400
+      )
+    ]);
+    const expiredUnverified = await SELF.fetch(`${origin}/api/unread`, {
+      headers: { cookie: bob.cookie }
+    });
+    expect(expiredUnverified.status).toBe(401);
+  });
+
+  it("revokes one device and all devices including pairing and push state", async () => {
+    about = "";
+    installHnMock();
+    const firstResponse = await SELF.fetch(`${origin}/api/claim`, {
+      method: "POST",
+      headers: { origin, "content-type": "application/json" },
+      body: JSON.stringify({ username: "alice" })
+    });
+    const first = cookiesFrom(firstResponse);
+
+    const mint = await SELF.fetch(`${origin}/api/pair`, {
+      method: "POST",
+      headers: {
+        origin,
+        cookie: first.cookie,
+        "content-type": "application/json",
+        "x-csrf-token": first.csrf
+      },
+      body: JSON.stringify({ action: "mint" })
+    });
+    const mintData = (await mint.json()) as { code: string; pairId: string };
+    const secondResponse = await SELF.fetch(`${origin}/api/pair`, {
+      method: "POST",
+      headers: { origin, "content-type": "application/json" },
+      body: JSON.stringify({ username: "alice", code: mintData.code, pairId: mintData.pairId })
+    });
+    const second = cookiesFrom(secondResponse);
+    expect(secondResponse.status).toBe(200);
+
+    const devicesResponse = await SELF.fetch(`${origin}/api/devices`, {
+      headers: { cookie: first.cookie }
+    });
+    const devices = (await devicesResponse.json()) as {
+      devices: Array<{ deviceId: string; current: boolean }>;
+    };
+    const other = devices.devices.find((device) => !device.current);
+    expect(other).toBeTruthy();
+    await env.DB.prepare(
+      `INSERT INTO push_subs (username, device_id, endpoint, p256dh, auth)
+       VALUES ('alice', ?, 'https://push.example/one', 'key', 'auth')`
+    )
+      .bind(other?.deviceId)
+      .run();
+
+    const revoke = await SELF.fetch(`${origin}/api/devices/revoke`, {
+      method: "POST",
+      headers: {
+        origin,
+        cookie: first.cookie,
+        "content-type": "application/json",
+        "x-csrf-token": first.csrf
+      },
+      body: JSON.stringify({ deviceId: other?.deviceId })
+    });
+    expect(revoke.status).toBe(200);
+    expect(
+      (await SELF.fetch(`${origin}/api/unread`, { headers: { cookie: second.cookie } })).status
+    ).toBe(401);
+    expect(
+      (await SELF.fetch(`${origin}/api/unread`, { headers: { cookie: first.cookie } })).status
+    ).toBe(200);
+    expect(
+      await env.DB.prepare("SELECT id FROM push_subs WHERE username = 'alice' AND device_id = ?")
+        .bind(other?.deviceId)
+        .first()
+    ).toBeNull();
+
+    const mintAgain = await SELF.fetch(`${origin}/api/pair`, {
+      method: "POST",
+      headers: {
+        origin,
+        cookie: first.cookie,
+        "content-type": "application/json",
+        "x-csrf-token": first.csrf
+      },
+      body: JSON.stringify({ action: "mint" })
+    });
+    expect(mintAgain.status).toBe(200);
+    const revokeAll = await SELF.fetch(`${origin}/api/devices/revoke-all`, {
+      method: "POST",
+      headers: {
+        origin,
+        cookie: first.cookie,
+        "content-type": "application/json",
+        "x-csrf-token": first.csrf
+      },
+      body: "{}"
+    });
+    expect(revokeAll.status).toBe(200);
+    expect(
+      (await SELF.fetch(`${origin}/api/unread`, { headers: { cookie: first.cookie } })).status
+    ).toBe(401);
+    expect(
+      await env.DB.prepare("SELECT username FROM pair_codes WHERE username = 'alice'").first()
+    ).toBeNull();
+    expect(
+      await env.DB.prepare("SELECT id FROM push_subs WHERE username = 'alice'").first()
+    ).toBeNull();
+  });
+
+  it("backfills at most 200 submissions and tolerates missing items", async () => {
+    const submitted = Array.from({ length: 250 }, (_, index) => 1000 + index);
+    let calls = 0;
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      const url = urlOf(input);
+      const match = url.match(/\/item\/(\d+)\.json/);
+      if (!match) {
+        return new Response("not found", { status: 404 });
+      }
+      calls += 1;
+      const id = Number(match[1]);
+      if (id % 10 === 0) {
+        return new Response("null", { headers: { "content-type": "application/json" } });
+      }
+      return json({
+        id,
+        type: "comment",
+        by: "alice",
+        parent: 1,
+        time: 1,
+        text: "comment"
+      });
+    });
+    await env.DB.prepare(
+      "INSERT INTO claims (username, created_at, notify_since) VALUES ('alice', 1, 1)"
+    ).run();
+    await backfillClaim(env, "alice", { id: "alice", created: 1, karma: 1, about: "", submitted });
+
+    const backfilled = await env.DB.prepare(
+      "SELECT backfilled_at FROM claims WHERE username = 'alice'"
+    ).first<{ backfilled_at: number | null }>();
+    const comments = await env.DB.prepare(
+      "SELECT COUNT(*) AS n FROM claimed_comments WHERE username = 'alice'"
+    ).first<{ n: number }>();
+    expect(calls).toBe(200);
+    expect(backfilled?.backfilled_at).toBeTypeOf("number");
+    expect(comments?.n).toBe(180);
+  });
+});

@@ -12,6 +12,7 @@ import { refreshListSnapshots } from "../lists";
 import { saveWaitlistEmail } from "../waitlist";
 import { csrfGuard } from "../middleware";
 import { rateLimit } from "../rate-limit";
+import { issueSession } from "../identity";
 
 export const api = new Hono<AppEnv>();
 
@@ -121,6 +122,35 @@ api.post("/dev/seed-item", async (c) => {
   );
 
   return c.json({ ok: true, id: DEV_ITEM_ID });
+});
+
+api.post("/dev/seed-session", async (c) => {
+  if (c.env.ENVIRONMENT !== "development") {
+    return c.json({ error: "not_found" }, 404);
+  }
+
+  const requested = c.req.query("username") ?? "devuser";
+  const username = /^[a-z0-9-]{3,32}$/.test(requested) ? requested : "devuser";
+  const now = Math.floor(Date.now() / 1000);
+
+  await c.env.DB.batch([
+    c.env.DB.prepare(
+      "INSERT INTO claims (username, created_at, notify_since) VALUES (?, ?, ?) ON CONFLICT(username) DO NOTHING"
+    ).bind(username, now, now),
+    c.env.DB.prepare(
+      `INSERT INTO notifications
+         (username, comment_id, story_id, parent_id, author, story_title, snippet, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(username, comment_id) DO UPDATE SET
+         read_at = NULL,
+         dismissed_at = NULL,
+         created_at = excluded.created_at`
+    ).bind(username, 990001, 1, 1, "dev-author", "Dev story", "Dev reply", now)
+  ]);
+
+  await issueSession(c, username, "Playwright inbox test");
+  c.header("Cache-Control", "no-store");
+  return c.json({ ok: true, username });
 });
 
 api.post("/abuse", csrfGuard, (c) => c.json({ error: "not_implemented" }, 501));

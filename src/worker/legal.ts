@@ -6,7 +6,7 @@ const CONTACT_EMAIL = "hello@hackernewschat.com";
 const SECURITY_EMAIL = "security@hackernewschat.com";
 const ABUSE_EMAIL = "abuse@hackernewschat.com";
 const DMCA_EMAIL = "dmca@hackernewschat.com";
-const LEGAL_UPDATED = "27 November 2026";
+const LEGAL_UPDATED = "28 November 2026";
 
 function legalPage(title: string, description: string, body: string, path: string): string {
   return documentShell({
@@ -46,11 +46,11 @@ export function renderPrivacyPage(path = "/privacy"): string {
         local storage. It is not sent to us.
       </li>
       <li>
-        <strong>Cookies.</strong> The prototype does not use analytics or advertising cookies. When
-        claim and notification features launch, we may set strictly necessary
-        <code>__Host-claim</code> and <code>__Host-csrf</code> cookies. Push subscriptions are
-        created only if you opt in and include a push endpoint, encryption keys, and a device
-        identifier.
+        <strong>Cookies.</strong> The prototype does not use analytics or advertising cookies. If
+        you claim a username, we set strictly necessary <code>__Host-claim</code> and
+        <code>__Host-csrf</code> cookies to keep you signed in and protect writes. Push
+        subscriptions are created only if you opt in and include a push endpoint, encryption keys,
+        and a device identifier.
       </li>
     </ul>
 
@@ -78,9 +78,18 @@ export function renderPrivacyPage(path = "/privacy"): string {
       <li>Operational logs: up to 30 days, except where needed for security or legal matters.</li>
       <li>Push subscription: while you remain subscribed; deleted on unsubscribe.</li>
       <li>
-        Claim and notification data: described here when those features launch; retained only as
-        long as needed for the service and the published retention rules.
+        Verified claims: retained until you use “Delete my account”; logging out removes device
+        sessions but does not delete the claim or inbox.
       </li>
+      <li>
+        Unverified claims: deleted after 30 days without activity, or 7 days after the last device
+        is removed.
+      </li>
+      <li>
+        Inbox notifications: 30 days undismissed, 7 days after dismissal; deleted-comment
+        revalidation state: 30 days; claim comment/story mappings: 90 days.
+      </li>
+      <li>Abuse rate counters: 2 days; operational logs: up to 30 days as described above.</li>
     </ul>
 
     <h2>Your rights</h2>

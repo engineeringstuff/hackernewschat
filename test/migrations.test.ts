@@ -14,9 +14,11 @@ const expectedTables = [
   "comment_authors",
   "cursor",
   "notifications",
+  "notify_dlq",
   "notify_pending",
   "pair_codes",
-  "push_subs"
+  "push_subs",
+  "rate_events"
 ].sort();
 
 const expectedIndexes = [
@@ -29,10 +31,12 @@ const expectedIndexes = [
   "idx_comment_authors_checked_at",
   "idx_notifications_created_at",
   "idx_notifications_unread",
+  "idx_notifications_username_created_at",
   "idx_notifications_username_dismissed_id",
   "idx_notify_pending_next_attempt_at",
   "idx_push_subs_device_id",
-  "idx_push_subs_username"
+  "idx_push_subs_username",
+  "idx_notifications_checked_at"
 ].sort();
 
 describe("d1 migrations", () => {

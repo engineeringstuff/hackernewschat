@@ -20,6 +20,7 @@ source "$(dirname "$0")/lock.sh"
 acquire_deploy_lock
 
 node scripts/check-resources.mjs "$environment"
+bash scripts/check-secrets.sh "$environment"
 
 read -r -p "Deploy to ${environment}? [y/N] " answer
 if [[ ! "$answer" =~ ^[Yy]$ ]]; then

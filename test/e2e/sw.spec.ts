@@ -8,7 +8,6 @@ test("service worker registers and does not cache private paths", async ({ page 
   await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
 
   await page.goto("/%6Eotifications");
-  await page.waitForLoadState("networkidle");
 
   const cacheState = await page.evaluate(async () => {
     const names = await caches.keys();

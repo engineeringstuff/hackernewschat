@@ -1,0 +1,627 @@
+import { env } from "cloudflare:test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { resetClaimsCache, runNotificationTick } from "../src/ticker/ingest";
+
+function urlOf(input: RequestInfo | URL): string {
+  return typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+}
+
+function json(body: unknown): Response {
+  return new Response(JSON.stringify(body), {
+    headers: { "content-type": "application/json" }
+  });
+}
+
+function searchResponse(
+  hits: unknown[],
+  options: { nbHits?: number; page?: number; nbPages?: number } = {}
+): Response {
+  return json({
+    hits,
+    nbHits: options.nbHits ?? hits.length,
+    page: options.page ?? 0,
+    nbPages: options.nbPages ?? (hits.length > 0 ? 1 : 0),
+    hitsPerPage: 1000
+  });
+}
+
+beforeEach(async () => {
+  resetClaimsCache();
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM notifications"),
+    env.DB.prepare("DELETE FROM notify_pending"),
+    env.DB.prepare("DELETE FROM notify_dlq"),
+    env.DB.prepare("DELETE FROM cap_seen"),
+    env.DB.prepare("DELETE FROM cap_counters"),
+    env.DB.prepare("DELETE FROM comment_authors"),
+    env.DB.prepare("DELETE FROM claimed_comments"),
+    env.DB.prepare("DELETE FROM claimed_stories"),
+    env.DB.prepare("DELETE FROM claims"),
+    env.DB.prepare("DELETE FROM cursor")
+  ]);
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("notification ingestion", () => {
+  it("creates a notification for a reply to a claimed comment", async () => {
+    const now = Math.floor(Date.now() / 1000);
+
+    await env.DB.prepare("INSERT INTO claims (username, created_at, notify_since) VALUES (?, ?, ?)")
+      .bind("alice", now, now)
+      .run();
+    await env.DB.prepare(
+      "INSERT INTO claimed_comments (comment_id, username, created_at_i) VALUES (?, ?, ?)"
+    )
+      .bind(800, "alice", now - 60)
+      .run();
+
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      const url = urlOf(input);
+
+      if (url.includes("search_by_date")) {
+        return searchResponse([
+          {
+            objectID: "900",
+            parent_id: 800,
+            story_id: 700,
+            author: "bob",
+            created_at_i: now,
+            story_title: "A story"
+          }
+        ]);
+      }
+
+      if (url.includes("/item/900.json")) {
+        return json({
+          id: 900,
+          type: "comment",
+          by: "bob",
+          parent: 800,
+          time: now,
+          text: "<p>Reply text</p>"
+        });
+      }
+
+      return new Response("not found", { status: 404 });
+    });
+
+    await runNotificationTick(env);
+
+    const notification = await env.DB.prepare(
+      "SELECT username, author, snippet FROM notifications WHERE comment_id = 900"
+    ).first<{ username: string; author: string; snippet: string }>();
+
+    expect(notification).toMatchObject({
+      username: "alice",
+      author: "bob",
+      snippet: "Reply text"
+    });
+  });
+
+  it("honours the replies preference", async () => {
+    const now = Math.floor(Date.now() / 1000);
+
+    await env.DB.prepare(
+      "INSERT INTO claims (username, created_at, notify_since, prefs_json) VALUES (?, ?, ?, ?)"
+    )
+      .bind("alice", now, now, JSON.stringify({ replies: false }))
+      .run();
+    await env.DB.prepare(
+      "INSERT INTO claimed_comments (comment_id, username, created_at_i) VALUES (?, ?, ?)"
+    )
+      .bind(800, "alice", now - 60)
+      .run();
+
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      const url = urlOf(input);
+
+      if (url.includes("search_by_date")) {
+        return searchResponse([
+          {
+            objectID: "901",
+            parent_id: 800,
+            story_id: 700,
+            author: "bob",
+            created_at_i: now,
+            story_title: "A story"
+          }
+        ]);
+      }
+
+      if (url.includes("/item/901.json")) {
+        return json({
+          id: 901,
+          type: "comment",
+          by: "bob",
+          parent: 800,
+          time: now,
+          text: "<p>Muted by preference</p>"
+        });
+      }
+
+      return new Response("not found", { status: 404 });
+    });
+
+    await runNotificationTick(env);
+
+    const count = await env.DB.prepare(
+      "SELECT COUNT(*) AS n FROM notifications WHERE comment_id = 901"
+    ).first<{ n: number }>();
+    expect(count?.n).toBe(0);
+  });
+
+  it("does not poison the author cache on a transient parent failure", async () => {
+    const now = Math.floor(Date.now() / 1000);
+
+    await env.DB.prepare("INSERT INTO claims (username, created_at, notify_since) VALUES (?, ?, ?)")
+      .bind("alice", now, now)
+      .run();
+
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      const url = urlOf(input);
+
+      if (url.includes("search_by_date")) {
+        return searchResponse([
+          {
+            objectID: "902",
+            parent_id: 801,
+            story_id: 700,
+            author: "bob",
+            created_at_i: now,
+            story_title: "A story"
+          }
+        ]);
+      }
+
+      if (url.includes("/item/801.json")) {
+        return new Response("temporary failure", { status: 503 });
+      }
+
+      return new Response("not found", { status: 404 });
+    });
+
+    await runNotificationTick(env);
+
+    const cache = await env.DB.prepare(
+      "SELECT author FROM comment_authors WHERE comment_id = 801"
+    ).first<{ author: string }>();
+    expect(cache).toBeNull();
+
+    const pending = await env.DB.prepare(
+      "SELECT comment_id FROM notify_pending WHERE comment_id = 902"
+    ).first<{ comment_id: number }>();
+    expect(pending?.comment_id).toBe(902);
+  });
+
+  it("retries a pending top-level story reply", async () => {
+    const now = Math.floor(Date.now() / 1000);
+
+    await env.DB.prepare(
+      "INSERT INTO claims (username, created_at, notify_since, prefs_json) VALUES (?, ?, ?, ?)"
+    )
+      .bind("alice", now, now, JSON.stringify({ storyReplies: true }))
+      .run();
+    await env.DB.prepare(
+      "INSERT INTO claimed_stories (story_id, username, created_at_i) VALUES (?, ?, ?)"
+    )
+      .bind(700, "alice", now - 60)
+      .run();
+    await env.DB.prepare(
+      `INSERT INTO notify_pending
+         (comment_id, parent_id, story_id, author, created_at, story_title, kind, attempts, next_attempt_at)
+       VALUES (?, ?, ?, ?, ?, ?, 'story', 0, ?)`
+    )
+      .bind(903, 700, 700, "bob", now, "A story", now - 1)
+      .run();
+
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      const url = urlOf(input);
+
+      if (url.includes("search_by_date")) {
+        return searchResponse([]);
+      }
+
+      if (url.includes("/item/903.json")) {
+        return json({
+          id: 903,
+          type: "comment",
+          by: "bob",
+          parent: 700,
+          time: now,
+          text: "<p>Top-level reply</p>"
+        });
+      }
+
+      return new Response("not found", { status: 404 });
+    });
+
+    await runNotificationTick(env);
+
+    const notification = await env.DB.prepare(
+      "SELECT username, author, snippet, story_title FROM notifications WHERE comment_id = 903"
+    ).first<{
+      username: string;
+      author: string;
+      snippet: string;
+      story_title: string | null;
+    }>();
+
+    expect(notification).toMatchObject({
+      username: "alice",
+      author: "bob",
+      snippet: "Top-level reply",
+      story_title: "A story"
+    });
+
+    const pending = await env.DB.prepare(
+      "SELECT comment_id FROM notify_pending WHERE comment_id = 903"
+    ).first();
+    expect(pending).toBeNull();
+  });
+});
+
+describe("notification ingestion edge cases", () => {
+  it("lazily maps a story when a top-level reply arrives", async () => {
+    const now = Math.floor(Date.now() / 1000);
+
+    await env.DB.prepare(
+      "INSERT INTO claims (username, created_at, notify_since, prefs_json) VALUES (?, ?, ?, ?)"
+    )
+      .bind("alice", now, now, JSON.stringify({ storyReplies: true }))
+      .run();
+
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      const url = urlOf(input);
+
+      if (url.includes("search_by_date")) {
+        return searchResponse([
+          {
+            objectID: "904",
+            parent_id: 700,
+            story_id: 700,
+            author: "bob",
+            created_at_i: now,
+            story_title: "A story"
+          }
+        ]);
+      }
+
+      if (url.includes("/item/700.json")) {
+        return json({ id: 700, type: "story", by: "alice", time: now, title: "A story" });
+      }
+
+      if (url.includes("/item/904.json")) {
+        return json({
+          id: 904,
+          type: "comment",
+          by: "bob",
+          parent: 700,
+          time: now,
+          text: "<p>Top-level reply</p>"
+        });
+      }
+
+      return new Response("not found", { status: 404 });
+    });
+
+    await runNotificationTick(env);
+
+    const notification = await env.DB.prepare(
+      "SELECT username, snippet FROM notifications WHERE comment_id = 904"
+    ).first<{ username: string; snippet: string }>();
+    const story = await env.DB.prepare(
+      "SELECT username FROM claimed_stories WHERE story_id = 700"
+    ).first<{ username: string }>();
+
+    expect(notification).toMatchObject({ username: "alice", snippet: "Top-level reply" });
+    expect(story?.username).toBe("alice");
+  });
+
+  it("paginates Algolia windows instead of dropping overflow", async () => {
+    const now = Math.floor(Date.now() / 1000);
+
+    await env.DB.prepare("INSERT INTO claims (username, created_at, notify_since) VALUES (?, ?, ?)")
+      .bind("alice", now, now)
+      .run();
+    await env.DB.prepare(
+      "INSERT INTO claimed_comments (comment_id, username, created_at_i) VALUES (?, ?, ?)"
+    )
+      .bind(800, "alice", now - 60)
+      .run();
+
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      const url = urlOf(input);
+
+      if (url.includes("search_by_date")) {
+        const page = Number(new URL(url).searchParams.get("page") ?? "0");
+        return searchResponse(
+          [
+            {
+              objectID: String(page === 0 ? 910 : 911),
+              parent_id: 800,
+              story_id: 700,
+              author: "bob",
+              created_at_i: now,
+              story_title: "A story"
+            }
+          ],
+          { nbHits: 2, page, nbPages: 2 }
+        );
+      }
+
+      if (url.includes("/item/910.json") || url.includes("/item/911.json")) {
+        const id = url.includes("/item/910.json") ? 910 : 911;
+        return json({
+          id,
+          type: "comment",
+          by: "bob",
+          parent: 800,
+          time: now,
+          text: `<p>Paginated reply ${id}</p>`
+        });
+      }
+
+      return new Response("not found", { status: 404 });
+    });
+
+    await runNotificationTick(env);
+
+    const count = await env.DB.prepare(
+      "SELECT COUNT(*) AS n FROM notifications WHERE comment_id IN (910, 911)"
+    ).first<{ n: number }>();
+    expect(count?.n).toBe(2);
+  });
+});
+
+describe("notification ingestion failure paths", () => {
+  const now = Math.floor(Date.now() / 1000);
+
+  async function seedClaim(prefs: Record<string, unknown> = {}): Promise<void> {
+    await env.DB.prepare(
+      "INSERT INTO claims (username, created_at, notify_since, prefs_json) VALUES (?, ?, ?, ?)"
+    )
+      .bind("alice", now, now, JSON.stringify(prefs))
+      .run();
+    await env.DB.prepare(
+      "INSERT INTO claimed_comments (comment_id, username, created_at_i) VALUES (?, ?, ?)"
+    )
+      .bind(800, "alice", now - 60)
+      .run();
+  }
+
+  it("suppresses muted authors", async () => {
+    await seedClaim({ mutes: ["bob"] });
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      const url = urlOf(input);
+      if (url.includes("search_by_date")) {
+        return searchResponse([
+          {
+            objectID: "930",
+            parent_id: 800,
+            story_id: 700,
+            author: "bob",
+            created_at_i: now,
+            story_title: "A story"
+          }
+        ]);
+      }
+      if (url.includes("/item/930.json")) {
+        return json({
+          id: 930,
+          type: "comment",
+          by: "bob",
+          parent: 800,
+          time: now,
+          text: "<p>Muted reply</p>"
+        });
+      }
+      return new Response("not found", { status: 404 });
+    });
+
+    await runNotificationTick(env);
+
+    expect(
+      await env.DB.prepare("SELECT id FROM notifications WHERE comment_id = 930").first()
+    ).toBeNull();
+  });
+
+  it("suppresses story and author caps and records the suppression", async () => {
+    await seedClaim();
+    const day = new Date(now * 1000).toISOString().slice(0, 10);
+    await env.DB.batch([
+      env.DB.prepare(
+        `INSERT INTO cap_counters (username, kind, scope_id, day, n, suppressed)
+         VALUES ('alice', 'inbox_story', '700', ?, 20, 0)`
+      ).bind(day),
+      env.DB.prepare(
+        `INSERT INTO cap_counters (username, kind, scope_id, day, n, suppressed)
+         VALUES ('alice', 'inbox_author', 'bob', ?, 10, 0)`
+      ).bind(day)
+    ]);
+
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      const url = urlOf(input);
+      if (url.includes("search_by_date")) {
+        return searchResponse([
+          {
+            objectID: "931",
+            parent_id: 800,
+            story_id: 700,
+            author: "bob",
+            created_at_i: now,
+            story_title: "A story"
+          }
+        ]);
+      }
+      if (url.includes("/item/931.json")) {
+        return json({
+          id: 931,
+          type: "comment",
+          by: "bob",
+          parent: 800,
+          time: now,
+          text: "<p>Capped reply</p>"
+        });
+      }
+      return new Response("not found", { status: 404 });
+    });
+
+    await runNotificationTick(env);
+
+    expect(
+      await env.DB.prepare("SELECT id FROM notifications WHERE comment_id = 931").first()
+    ).toBeNull();
+    const suppressed = await env.DB.prepare(
+      "SELECT kind, suppressed FROM cap_counters WHERE username = 'alice' AND day = ? ORDER BY kind"
+    )
+      .bind(day)
+      .all<{ kind: string; suppressed: number }>();
+    expect(suppressed.results).toHaveLength(2);
+    expect(suppressed.results?.every((row) => row.suppressed >= 1)).toBe(true);
+  });
+
+  it("skips dead and deleted comments", async () => {
+    await seedClaim();
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      const url = urlOf(input);
+      if (url.includes("search_by_date")) {
+        return searchResponse([
+          {
+            objectID: "932",
+            parent_id: 800,
+            story_id: 700,
+            author: "bob",
+            created_at_i: now,
+            story_title: "A story"
+          },
+          {
+            objectID: "933",
+            parent_id: 800,
+            story_id: 700,
+            author: "bob",
+            created_at_i: now,
+            story_title: "A story"
+          }
+        ]);
+      }
+      if (url.includes("/item/932.json")) {
+        return json({
+          id: 932,
+          type: "comment",
+          by: "bob",
+          parent: 800,
+          time: now,
+          text: "dead",
+          dead: true
+        });
+      }
+      if (url.includes("/item/933.json")) {
+        return json({
+          id: 933,
+          type: "comment",
+          by: "bob",
+          parent: 800,
+          time: now,
+          text: "deleted",
+          deleted: true
+        });
+      }
+      return new Response("not found", { status: 404 });
+    });
+
+    await runNotificationTick(env);
+
+    const count = await env.DB.prepare(
+      "SELECT COUNT(*) AS n FROM notifications WHERE comment_id IN (932, 933)"
+    ).first<{ n: number }>();
+    expect(count?.n).toBe(0);
+  });
+
+  it("drops expired pending rows", async () => {
+    await seedClaim();
+    await env.DB.prepare(
+      `INSERT INTO notify_pending
+         (comment_id, parent_id, story_id, author, created_at, story_title, kind, attempts, next_attempt_at)
+       VALUES (?, ?, ?, ?, ?, ?, 'reply', 0, ?)`
+    )
+      .bind(934, 800, 700, "bob", now - 3 * 60 * 60, "A story", now - 1)
+      .run();
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      if (urlOf(input).includes("search_by_date")) {
+        return searchResponse([]);
+      }
+      return new Response("not found", { status: 404 });
+    });
+
+    await runNotificationTick(env);
+
+    expect(
+      await env.DB.prepare("SELECT comment_id FROM notify_pending WHERE comment_id = 934").first()
+    ).toBeNull();
+  });
+
+  it("moves an exhausted pending row to the DLQ", async () => {
+    await seedClaim();
+    await env.DB.prepare(
+      `INSERT INTO notify_pending
+         (comment_id, parent_id, story_id, author, created_at, story_title, kind, attempts, next_attempt_at)
+       VALUES (?, ?, ?, ?, ?, ?, 'reply', 2, ?)`
+    )
+      .bind(935, 801, 700, "bob", now, "A story", now - 1)
+      .run();
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      const url = urlOf(input);
+      if (url.includes("search_by_date")) {
+        return searchResponse([]);
+      }
+      if (url.includes("/item/801.json")) {
+        return new Response("temporary failure", { status: 503 });
+      }
+      return new Response("not found", { status: 404 });
+    });
+
+    await runNotificationTick(env);
+
+    const dlq = await env.DB.prepare(
+      "SELECT comment_id FROM notify_dlq WHERE comment_id = 935"
+    ).first<{ comment_id: number }>();
+    const pending = await env.DB.prepare(
+      "SELECT comment_id FROM notify_pending WHERE comment_id = 935"
+    ).first();
+    expect(dlq?.comment_id).toBe(935);
+    expect(pending).toBeNull();
+  });
+
+  it("does not advance the cursor when an Algolia window cannot be fully read", async () => {
+    await seedClaim();
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      const url = urlOf(input);
+      if (url.includes("search_by_date")) {
+        const page = Number(new URL(url).searchParams.get("page") ?? "0");
+        return searchResponse(
+          [
+            {
+              objectID: String(940 + page),
+              parent_id: 800,
+              story_id: 700,
+              author: "bob",
+              created_at_i: now,
+              story_title: "A story"
+            }
+          ],
+          { nbHits: 100_000, page, nbPages: 100 }
+        );
+      }
+      return new Response("not found", { status: 404 });
+    });
+
+    await runNotificationTick(env);
+
+    expect(
+      await env.DB.prepare("SELECT value FROM cursor WHERE name = 'notify_last_success'").first()
+    ).toBeNull();
+  });
+});

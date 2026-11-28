@@ -1,0 +1,99 @@
+import { expect, test } from "@playwright/test";
+
+test("pairing UI mints a copyable code and pairing ID", async ({ context, page }) => {
+  const seed = await context.request.post("/api/dev/seed-session?username=pairuser");
+  expect(seed.ok()).toBeTruthy();
+
+  await page.goto("/pair");
+  await page.getByRole("button", { name: "Create a 6-digit pairing code" }).click();
+  await expect(page.locator("#pair-code")).toContainText("Pairing ID:");
+  await expect(page.locator("#copy-pair")).toBeVisible();
+});
+
+test("no-JS claim submission fails clearly", async ({ browser }) => {
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  const page = await context.newPage();
+
+  await page.goto("/claim");
+  await page.getByLabel("Hacker News username").fill("someone");
+  await page.getByRole("button", { name: "Claim username" }).click();
+
+  await expect(page.getByText("JavaScript required")).toBeVisible();
+  await context.close();
+});
+
+test("settings page shows account, devices, and unread badge", async ({ context, page }) => {
+  const seed = await context.request.post("/api/dev/seed-session?username=settingsuser");
+  expect(seed.ok()).toBeTruthy();
+
+  await page.goto("/notifications");
+  await page.getByRole("link", { name: "Settings" }).first().click();
+  await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
+  await expect(page.getByText("Playwright inbox test").first()).toBeVisible();
+  await expect(page.locator("#unread-badge")).toHaveText("1");
+
+  const dangerBackground = await page
+    .locator("#purge-account .danger-button")
+    .evaluate((element) => getComputedStyle(element).backgroundColor);
+  expect(dangerBackground).toBe("rgb(138, 20, 20)");
+});
+
+test("recover page renders the profile-proof flow", async ({ page }) => {
+  await page.goto("/recover");
+  await expect(page.getByRole("heading", { name: "Recover an unverified claim" })).toBeVisible();
+  await expect(page.getByLabel("Hacker News username")).toBeVisible();
+});
+
+test("restores a scheduled recovery after reload", async ({ page }) => {
+  await page.goto("/recover");
+  await page.evaluate(() => {
+    const now = Math.floor(Date.now() / 1000);
+    localStorage.setItem(
+      "hackernewschat-recovery",
+      JSON.stringify({
+        username: "alice",
+        token: "recovery-token",
+        text: "hackernewschat-verify-recovery-token",
+        expiresAt: now + 3600,
+        executeAfter: now + 86400
+      })
+    );
+  });
+
+  await page.reload();
+  await expect(page.getByText(/Recovery scheduled for/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Check recovery status" })).toBeVisible();
+});
+
+test("saves preferences and logs out all devices", async ({ context, page }) => {
+  const seed = await context.request.post("/api/dev/seed-session?username=settingsactions");
+  expect(seed.ok()).toBeTruthy();
+
+  await page.goto("/settings");
+  const replies = page.getByRole("checkbox", { name: "Notify me about replies to my comments" });
+  await replies.uncheck();
+  await page.getByLabel("Muted authors, one per line").fill("bob\ncarol");
+  await page.getByRole("button", { name: "Save preferences" }).click();
+  await expect(page.getByText("Preferences saved.")).toBeVisible();
+
+  await page.reload();
+  await expect(replies).not.toBeChecked();
+  await expect(page.getByLabel("Muted authors, one per line")).toHaveValue("bob\ncarol");
+
+  await page.getByRole("button", { name: "Log out all devices" }).click();
+  await page.waitForURL("**/");
+  await page.goto("/notifications");
+  await expect(page.getByText("Claim your Hacker News username")).toBeVisible();
+});
+
+test("deletes the account from settings", async ({ context, page }) => {
+  const seed = await context.request.post("/api/dev/seed-session?username=purgeuser");
+  expect(seed.ok()).toBeTruthy();
+
+  await page.goto("/settings");
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.locator("#purge-account button[type=submit]").click();
+  await page.waitForURL("**/");
+  await page.goto("/notifications");
+  await expect(page.getByText("Claim your Hacker News username")).toBeVisible();
+});

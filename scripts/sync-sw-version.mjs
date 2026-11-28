@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 
 const source = readFileSync("src/shared/version.ts", "utf8");
@@ -9,8 +10,17 @@ if (!renderVersion || !sanitizerVersion) {
   process.exit(1);
 }
 
-const content = `export const APP_VERSION = "${renderVersion}-${sanitizerVersion}";\n`;
+const appVersion = `${renderVersion}-${sanitizerVersion}`;
+const content = `export const APP_VERSION = "${appVersion}";\n`;
 const target = "public/sw-version.js";
+const swTarget = "public/sw.js";
+const policyHash = createHash("sha256")
+  .update(readFileSync("public/sw-policy.js", "utf8"))
+  .update(readFileSync("public/sw-paths.js", "utf8"))
+  .digest("hex")
+  .slice(0, 16);
+const marker = `// sw-build: ${appVersion} policy-${policyHash}`;
+const markerPattern = /^\/\/ sw-build: .*$/m;
 
 if (process.argv.includes("--check")) {
   if (readFileSync(target, "utf8") !== content) {
@@ -19,8 +29,19 @@ if (process.argv.includes("--check")) {
     );
     process.exit(1);
   }
-  console.log("Service-worker cache version is in sync.");
+
+  const sw = readFileSync(swTarget, "utf8");
+  if (!markerPattern.test(sw) || !sw.includes(marker)) {
+    console.error(
+      "public/sw.js is out of sync with its version/policy marker. Run npm run version:sync."
+    );
+    process.exit(1);
+  }
+  console.log("Service-worker cache version and update marker are in sync.");
 } else {
   writeFileSync(target, content);
-  console.log(`Wrote ${target} (${renderVersion}-${sanitizerVersion}).`);
+  const sw = readFileSync(swTarget, "utf8");
+  const updated = markerPattern.test(sw) ? sw.replace(markerPattern, marker) : `${marker}\n${sw}`;
+  writeFileSync(swTarget, updated);
+  console.log(`Wrote ${target} and updated ${swTarget} (${appVersion}, policy ${policyHash}).`);
 }

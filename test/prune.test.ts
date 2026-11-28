@@ -1,0 +1,228 @@
+import { env } from "cloudflare:test";
+import { beforeEach, describe, expect, it } from "vitest";
+import { prune } from "../src/worker/prune";
+
+const DAY = 86_400;
+
+beforeEach(async () => {
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM notifications"),
+    env.DB.prepare("DELETE FROM notify_dlq"),
+    env.DB.prepare("DELETE FROM cap_seen"),
+    env.DB.prepare("DELETE FROM cap_counters"),
+    env.DB.prepare("DELETE FROM comment_authors"),
+    env.DB.prepare("DELETE FROM claimed_comments"),
+    env.DB.prepare("DELETE FROM claimed_stories"),
+    env.DB.prepare("DELETE FROM claim_proofs"),
+    env.DB.prepare("DELETE FROM claim_recoveries"),
+    env.DB.prepare("DELETE FROM pair_codes"),
+    env.DB.prepare("DELETE FROM claim_tokens"),
+    env.DB.prepare("DELETE FROM claims"),
+    env.DB.prepare("DELETE FROM rate_events"),
+    env.DB.prepare("DELETE FROM cursor")
+  ]);
+});
+
+describe("prune", () => {
+  it("removes old personal state and releases idle unverified claims", async () => {
+    const now = 2_000_000_000;
+
+    await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO claims (username, created_at, notify_since, last_seen_at) VALUES ('old', ?, ?, ?)"
+      ).bind(now - 40 * DAY, now - 40 * DAY, now - 40 * DAY),
+      env.DB.prepare(
+        "INSERT INTO claim_tokens (token_hash, username, device_id, created_at, last_seen_at) VALUES ('old-token', 'old', 'device', ?, ?)"
+      ).bind(now - 40 * DAY, now - 40 * DAY),
+      env.DB.prepare(
+        "INSERT INTO notifications (username, comment_id, author, created_at, dismissed_at) VALUES ('old', 1, 'bob', ?, ?)"
+      ).bind(now - 10 * DAY, now - 10 * DAY),
+      env.DB.prepare(
+        "INSERT INTO comment_authors (comment_id, author, checked_at) VALUES (99, 'old', ?)"
+      ).bind(now - 40 * DAY),
+      env.DB.prepare(
+        "INSERT INTO claimed_comments (comment_id, username, created_at_i) VALUES (100, 'old', ?)"
+      ).bind(now - 100 * DAY),
+      env.DB.prepare(
+        "INSERT INTO claims (username, created_at, notify_since, last_seen_at) VALUES ('active', ?, ?, ?)"
+      ).bind(now, now, now),
+      env.DB.prepare(
+        "INSERT INTO claim_tokens (token_hash, username, device_id, created_at, last_seen_at) VALUES ('active-token', 'active', 'device', ?, ?)"
+      ).bind(now, now),
+      env.DB.prepare(
+        "INSERT INTO claims (username, created_at, notify_since, last_seen_at, verified_at) VALUES ('verified', ?, ?, ?, ?)"
+      ).bind(now - 40 * DAY, now - 40 * DAY, now - 40 * DAY, now - 50 * DAY)
+    ]);
+
+    await prune(env, now);
+
+    const oldClaim = await env.DB.prepare(
+      "SELECT username FROM claims WHERE username = 'old'"
+    ).first();
+    const activeClaim = await env.DB.prepare(
+      "SELECT username FROM claims WHERE username = 'active'"
+    ).first();
+    const oldNotification = await env.DB.prepare(
+      "SELECT id FROM notifications WHERE username = 'old'"
+    ).first();
+    const oldAuthor = await env.DB.prepare(
+      "SELECT comment_id FROM comment_authors WHERE comment_id = 99"
+    ).first();
+    const oldClaimed = await env.DB.prepare(
+      "SELECT comment_id FROM claimed_comments WHERE comment_id = 100"
+    ).first();
+    const verifiedClaim = await env.DB.prepare(
+      "SELECT username FROM claims WHERE username = 'verified'"
+    ).first();
+
+    expect(oldClaim).toBeNull();
+    expect(activeClaim).not.toBeNull();
+    expect(oldNotification).toBeNull();
+    expect(oldAuthor).toBeNull();
+    expect(oldClaimed).toBeNull();
+    expect(verifiedClaim).not.toBeNull();
+  });
+
+  it("applies each retention window independently", async () => {
+    const now = 2_000_000_000;
+    const day = (offset: number) =>
+      new Date((now - offset * DAY) * 1000).toISOString().slice(0, 10);
+
+    await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO notifications (username, comment_id, author, created_at, dismissed_at) VALUES ('old', 10, 'x', ?, NULL)"
+      ).bind(now - 31 * DAY),
+      env.DB.prepare(
+        "INSERT INTO notifications (username, comment_id, author, created_at, dismissed_at) VALUES ('old', 11, 'x', ?, NULL)"
+      ).bind(now - 29 * DAY),
+      env.DB.prepare(
+        "INSERT INTO notifications (username, comment_id, author, created_at, dismissed_at) VALUES ('old', 12, 'x', ?, ?)"
+      ).bind(now - 8 * DAY, now - 8 * DAY),
+      env.DB.prepare(
+        "INSERT INTO notifications (username, comment_id, author, created_at, dismissed_at) VALUES ('old', 13, 'x', ?, ?)"
+      ).bind(now - 6 * DAY, now - 6 * DAY),
+      env.DB.prepare("INSERT INTO cap_seen (username, comment_id, day) VALUES ('old', 20, ?)").bind(
+        day(8)
+      ),
+      env.DB.prepare("INSERT INTO cap_seen (username, comment_id, day) VALUES ('old', 21, ?)").bind(
+        day(6)
+      ),
+      env.DB.prepare(
+        "INSERT INTO cap_counters (username, kind, scope_id, day, n, suppressed) VALUES ('old', 'inbox_story', 's1', ?, 1, 0)"
+      ).bind(day(31)),
+      env.DB.prepare(
+        "INSERT INTO cap_counters (username, kind, scope_id, day, n, suppressed) VALUES ('old', 'inbox_story', 's2', ?, 1, 0)"
+      ).bind(day(29)),
+      env.DB.prepare(
+        "INSERT INTO comment_authors (comment_id, author, checked_at) VALUES (30, 'old', ?)"
+      ).bind(now - 31 * DAY),
+      env.DB.prepare(
+        "INSERT INTO comment_authors (comment_id, author, checked_at) VALUES (31, 'old', ?)"
+      ).bind(now - 29 * DAY),
+      env.DB.prepare(
+        "INSERT INTO claimed_comments (comment_id, username, created_at_i) VALUES (40, 'old', ?)"
+      ).bind(now - 91 * DAY),
+      env.DB.prepare(
+        "INSERT INTO claimed_comments (comment_id, username, created_at_i) VALUES (41, 'old', ?)"
+      ).bind(now - 89 * DAY),
+      env.DB.prepare(
+        "INSERT INTO notify_dlq (comment_id, username, payload, created_at) VALUES (50, 'old', '{}', ?)"
+      ).bind(now - 31 * DAY),
+      env.DB.prepare(
+        "INSERT INTO notify_dlq (comment_id, username, payload, created_at) VALUES (51, 'old', '{}', ?)"
+      ).bind(now - 29 * DAY),
+      env.DB.prepare(
+        "INSERT INTO claim_proofs (token_hash, username, purpose, expires_at) VALUES ('expired', 'old', 'verify', ?)"
+      ).bind(now - 1),
+      env.DB.prepare(
+        "INSERT INTO claim_proofs (token_hash, username, purpose, expires_at) VALUES ('future', 'old', 'verify', ?)"
+      ).bind(now + 1),
+      env.DB.prepare(
+        "INSERT INTO pair_codes (username, code_hmac, pair_id, expires_at) VALUES ('pexpired', 'x', 'p1', ?)"
+      ).bind(now - 1),
+      env.DB.prepare(
+        "INSERT INTO pair_codes (username, code_hmac, pair_id, expires_at) VALUES ('pfuture', 'x', 'p2', ?)"
+      ).bind(now + 1),
+      env.DB.prepare(
+        "INSERT INTO claim_recoveries (username, requested_at, execute_after, proof_hash) VALUES ('rold', ?, ?, 'h')"
+      ).bind(now - 3 * DAY, now - 2 * DAY),
+      env.DB.prepare(
+        "INSERT INTO claim_recoveries (username, requested_at, execute_after, proof_hash) VALUES ('rkeep', ?, ?, 'h')"
+      ).bind(now - 2 * DAY, now - 60),
+      env.DB.prepare("INSERT INTO rate_events (key, day, n) VALUES ('pair:user:old', ?, 1)").bind(
+        day(3)
+      ),
+      env.DB.prepare("INSERT INTO rate_events (key, day, n) VALUES ('pair:user:old', ?, 1)").bind(
+        day(1)
+      ),
+      env.DB.prepare(
+        "INSERT INTO claims (username, created_at, notify_since, last_seen_at, verified_at) VALUES ('vold', ?, ?, ?, ?)"
+      ).bind(now, now, now, now),
+      env.DB.prepare(
+        "INSERT INTO claims (username, created_at, notify_since, last_seen_at, verified_at) VALUES ('vkeep', ?, ?, ?, ?)"
+      ).bind(now, now, now, now),
+      env.DB.prepare(
+        "INSERT INTO claims (username, created_at, notify_since, last_seen_at) VALUES ('uold', ?, ?, ?)"
+      ).bind(now, now, now),
+      env.DB.prepare(
+        "INSERT INTO claims (username, created_at, notify_since, last_seen_at) VALUES ('ukeep', ?, ?, ?)"
+      ).bind(now, now, now),
+      env.DB.prepare(
+        "INSERT INTO claims (username, created_at, notify_since, last_seen_at) VALUES ('unused', ?, ?, ?)"
+      ).bind(now - 8 * DAY, now - 8 * DAY, now - 8 * DAY),
+      env.DB.prepare(
+        "INSERT INTO claims (username, created_at, notify_since, last_seen_at, verified_at) VALUES ('vunused', ?, ?, ?, ?)"
+      ).bind(now - 8 * DAY, now - 8 * DAY, now - 8 * DAY, now),
+      env.DB.prepare(
+        "INSERT INTO claim_tokens (token_hash, username, device_id, created_at, last_seen_at) VALUES ('v-old', 'vold', 'd', ?, ?)"
+      ).bind(now - 181 * DAY, now - 181 * DAY),
+      env.DB.prepare(
+        "INSERT INTO claim_tokens (token_hash, username, device_id, created_at, last_seen_at) VALUES ('v-keep', 'vkeep', 'd', ?, ?)"
+      ).bind(now - 179 * DAY, now - 179 * DAY),
+      env.DB.prepare(
+        "INSERT INTO claim_tokens (token_hash, username, device_id, created_at, last_seen_at) VALUES ('u-old', 'uold', 'd', ?, ?)"
+      ).bind(now - 31 * DAY, now - 31 * DAY),
+      env.DB.prepare(
+        "INSERT INTO claim_tokens (token_hash, username, device_id, created_at, last_seen_at) VALUES ('u-keep', 'ukeep', 'd', ?, ?)"
+      ).bind(now - 29 * DAY, now - 29 * DAY)
+    ]);
+
+    await prune(env, now);
+
+    const exists = async (table: string, column: string, value: string | number) => {
+      const row = await env.DB.prepare(`SELECT 1 AS present FROM ${table} WHERE ${column} = ?`)
+        .bind(value)
+        .first();
+      return Boolean(row);
+    };
+
+    expect(await exists("notifications", "comment_id", 10)).toBe(false);
+    expect(await exists("notifications", "comment_id", 12)).toBe(false);
+    expect(await exists("notifications", "comment_id", 11)).toBe(true);
+    expect(await exists("notifications", "comment_id", 13)).toBe(true);
+    expect(await exists("cap_seen", "comment_id", 20)).toBe(false);
+    expect(await exists("cap_seen", "comment_id", 21)).toBe(true);
+    expect(await exists("cap_counters", "scope_id", "s1")).toBe(false);
+    expect(await exists("cap_counters", "scope_id", "s2")).toBe(true);
+    expect(await exists("comment_authors", "comment_id", 30)).toBe(false);
+    expect(await exists("comment_authors", "comment_id", 31)).toBe(true);
+    expect(await exists("claimed_comments", "comment_id", 40)).toBe(false);
+    expect(await exists("claimed_comments", "comment_id", 41)).toBe(true);
+    expect(await exists("notify_dlq", "comment_id", 50)).toBe(false);
+    expect(await exists("notify_dlq", "comment_id", 51)).toBe(true);
+    expect(await exists("claim_proofs", "token_hash", "expired")).toBe(false);
+    expect(await exists("claim_proofs", "token_hash", "future")).toBe(true);
+    expect(await exists("pair_codes", "username", "pexpired")).toBe(false);
+    expect(await exists("pair_codes", "username", "pfuture")).toBe(true);
+    expect(await exists("claim_recoveries", "username", "rold")).toBe(false);
+    expect(await exists("claim_recoveries", "username", "rkeep")).toBe(true);
+    expect(await exists("rate_events", "day", day(3))).toBe(false);
+    expect(await exists("rate_events", "day", day(1))).toBe(true);
+    expect(await exists("claim_tokens", "token_hash", "v-old")).toBe(false);
+    expect(await exists("claim_tokens", "token_hash", "v-keep")).toBe(true);
+    expect(await exists("claim_tokens", "token_hash", "u-old")).toBe(false);
+    expect(await exists("claim_tokens", "token_hash", "u-keep")).toBe(true);
+    expect(await exists("claims", "username", "unused")).toBe(false);
+    expect(await exists("claims", "username", "vunused")).toBe(true);
+  });
+});

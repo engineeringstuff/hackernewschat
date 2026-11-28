@@ -1,7 +1,10 @@
 import type { Env } from "../shared/env";
+import { alert } from "../shared/alert";
 import { errorMessage, log } from "../shared/log";
 import { LIST_REFRESH_INTERVALS, LIST_SNAPSHOT_LEASE_SECONDS } from "../shared/config";
+import { searchStoriesByAuthor } from "../shared/hn";
 import { refreshListSnapshots } from "./lists";
+import { pruneJob } from "./prune";
 import type { ListName } from "./lists";
 
 const HEARTBEAT_STALE_SECONDS = 90;
@@ -23,7 +26,7 @@ async function ensureTicker(env: Env, force: boolean): Promise<void> {
   }
 }
 
-async function checkHeartbeat(env: Env): Promise<boolean> {
+export async function checkHeartbeat(env: Env): Promise<boolean> {
   try {
     const row = await env.DB.prepare("SELECT value FROM cursor WHERE name = 'heartbeat'").first<{
       value: number;
@@ -36,7 +39,7 @@ async function checkHeartbeat(env: Env): Promise<boolean> {
 
     const age = Math.floor(Date.now() / 1000) - row.value;
     if (age > HEARTBEAT_STALE_SECONDS) {
-      log("warn", "ticker_heartbeat_stale", { age });
+      await alert(env, "ticker_heartbeat_stale", { age });
       return true;
     }
 
@@ -47,7 +50,7 @@ async function checkHeartbeat(env: Env): Promise<boolean> {
   }
 }
 
-async function refreshLists(env: Env): Promise<void> {
+export async function refreshLists(env: Env): Promise<void> {
   try {
     const now = Math.floor(Date.now() / 1000);
     const due: ListName[] = [];
@@ -88,6 +91,81 @@ async function refreshLists(env: Env): Promise<void> {
   }
 }
 
+async function refreshClaimedStories(env: Env): Promise<void> {
+  try {
+    const now = Math.floor(Date.now() / 1000);
+    const lastRow = await env.DB.prepare(
+      "SELECT value FROM cursor WHERE name = 'claimed_stories_refresh_at'"
+    ).first<{ value: number }>();
+    const offsetRow = await env.DB.prepare(
+      "SELECT value FROM cursor WHERE name = 'claimed_stories_refresh_offset'"
+    ).first<{ value: number }>();
+    const offset = offsetRow?.value ?? 0;
+
+    if (offset === 0 && lastRow && now - lastRow.value < 86_400) {
+      return;
+    }
+
+    const claims = await env.DB.prepare(
+      "SELECT username FROM claims ORDER BY username LIMIT 5 OFFSET ?"
+    )
+      .bind(offset)
+      .all<{ username: string }>();
+    const rows = claims.results ?? [];
+
+    if (rows.length === 0) {
+      await env.DB.batch([
+        env.DB.prepare(
+          "INSERT INTO cursor (name, value) VALUES ('claimed_stories_refresh_offset', 0) ON CONFLICT(name) DO UPDATE SET value = 0"
+        ),
+        env.DB.prepare(
+          "INSERT INTO cursor (name, value) VALUES ('claimed_stories_refresh_at', ?) ON CONFLICT(name) DO UPDATE SET value = excluded.value"
+        ).bind(now)
+      ]);
+      return;
+    }
+
+    for (const claim of rows) {
+      const hits = await searchStoriesByAuthor(env, claim.username);
+      const statements = hits
+        .filter((hit) => Number.isSafeInteger(Number(hit.objectID)))
+        .map((hit) =>
+          env.DB.prepare(
+            `INSERT INTO claimed_stories (story_id, username, created_at_i)
+             VALUES (?, ?, ?)
+             ON CONFLICT(story_id) DO NOTHING`
+          ).bind(Number(hit.objectID), claim.username, hit.created_at_i)
+        );
+
+      for (let index = 0; index < statements.length; index += 100) {
+        await env.DB.batch(statements.slice(index, index + 100));
+      }
+    }
+
+    const nextOffset = offset + rows.length;
+    if (rows.length < 5) {
+      await env.DB.batch([
+        env.DB.prepare(
+          "INSERT INTO cursor (name, value) VALUES ('claimed_stories_refresh_offset', 0) ON CONFLICT(name) DO UPDATE SET value = 0"
+        ),
+        env.DB.prepare(
+          "INSERT INTO cursor (name, value) VALUES ('claimed_stories_refresh_at', ?) ON CONFLICT(name) DO UPDATE SET value = excluded.value"
+        ).bind(now)
+      ]);
+    } else {
+      await env.DB.prepare(
+        "INSERT INTO cursor (name, value) VALUES ('claimed_stories_refresh_offset', ?) ON CONFLICT(name) DO UPDATE SET value = excluded.value"
+      )
+        .bind(nextOffset)
+        .run();
+    }
+  } catch (error) {
+    log("error", "claimed_stories_refresh_job_failed", {
+      error: errorMessage(error)
+    });
+  }
+}
+
 export async function handleScheduled(
   controller: ScheduledController,
   env: Env,
@@ -96,6 +174,8 @@ export async function handleScheduled(
   const staleHeartbeat = await checkHeartbeat(env);
   ctx.waitUntil(ensureTicker(env, staleHeartbeat));
   ctx.waitUntil(refreshLists(env));
+  ctx.waitUntil(refreshClaimedStories(env));
+  ctx.waitUntil(pruneJob(env));
 
   log("info", "cron", {
     cron: controller.cron,

@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
 
+test.describe.configure({ mode: "serial" });
+
 test("service worker can display a notification", async ({ context, page }) => {
   const baseURL = String(test.info().project.use.baseURL);
   await context.grantPermissions(["notifications"], {
@@ -20,6 +22,7 @@ test("service worker can display a notification", async ({ context, page }) => {
 });
 
 test("delivers a real push payload through the service worker", async ({ context, page }) => {
+  test.slow();
   const origin = new URL(String(test.info().project.use.baseURL)).origin;
   await context.grantPermissions(["notifications"], { origin });
 

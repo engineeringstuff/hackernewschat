@@ -14,6 +14,7 @@ esac
 : "${BASE_URL:?Set BASE_URL to the deployed Worker origin}"
 
 node scripts/check-resources.mjs "$environment"
+bash scripts/check-secrets.sh "$environment"
 
 BASE_URL="$BASE_URL" \
 EXPECTED_ENVIRONMENT="$environment" \
@@ -24,6 +25,8 @@ BASE_URL="$BASE_URL" \
 REQUESTS="${REQUESTS:-200}" \
 CONCURRENCY="${CONCURRENCY:-20}" \
 npm run load-test
+
+bash scripts/check-ticker.sh "$environment"
 
 cat <<'EOF'
 

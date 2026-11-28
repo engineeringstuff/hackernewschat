@@ -11,7 +11,10 @@ for environment in staging production; do
   npx wrangler secret put PAIRING_HMAC_SECRET --config "$config"
   npx wrangler secret put TOKEN_HMAC_SECRET --config "$config"
   npx wrangler secret put CLICK_HMAC_SECRET --config "$config"
-  npx wrangler secret put TURNSTILE_SECRET_KEY --config "$config"
+  site_key="$(sed -n 's/^[[:space:]]*TURNSTILE_SITE_KEY[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "$config" | head -1)"
+  if [[ -n "$site_key" ]]; then
+    npx wrangler secret put TURNSTILE_SECRET_KEY --config "$config"
+  fi
   npx wrangler secret put VAPID_PUBLIC_KEY --config "$config"
   npx wrangler secret put VAPID_PRIVATE_KEY --config "$config"
   npx wrangler secret put VAPID_SUBJECT --config "$config"

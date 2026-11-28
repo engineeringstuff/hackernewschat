@@ -6,8 +6,9 @@ Posting stays on HN; reply actions deep-link there.
 The normative product and architecture plan is [`docs/02. PLAN.md`](docs/02.%20PLAN.md). This
 repository currently contains the project scaffold and the M0 read-path foundation; claims, inbox,
 push, and live polling are tracked as follow-up milestones. The remaining M0 gates are tracked in
-[`docs/04. M0-EXIT.md`](docs/04.%20M0-EXIT.md). Legal gates and no-cost hardening options are in
-[`docs/05. LEGAL-GATES.md`](docs/05.%20LEGAL-GATES.md).
+[`docs/04. M0-EXIT.md`](docs/04.%20M0-EXIT.md). M1 implementation status is in [`docs/06. M1-STATUS.md`](docs/06.%20M1-STATUS.md). Legal gates and
+no-cost hardening options are in [`docs/05. LEGAL-GATES.md`](docs/05.%20LEGAL-GATES.md). The
+operational runbook is [`docs/07. OPERATIONS.md`](docs/07.%20OPERATIONS.md).
 
 The intended deployment is a **private, single-user tool**. The waitlist and public-pilot demand
 gate is replaced by the operator’s two-week self-use trial. Put the staging site behind Cloudflare
@@ -68,7 +69,7 @@ notification) with `npm run seed:d1`.
 | `npm run waitlist:stats`                  | Show waitlist demand statistics               |
 | `npm run waitlist:export`                 | Export waitlist emails as CSV                 |
 | `npm run icons`                           | Regenerate PNG icons from `public/icon.svg`   |
-| `npm run version:sync`                    | Regenerate the service-worker cache version   |
+| `npm run version:sync`                    | Regenerate the SW cache version/update marker |
 | `npm run headers:sync`                    | Regenerate `public/_headers` from config      |
 | `npm run wrangler:sync`                   | Regenerate the Wrangler environment configs   |
 | `npm run paths:sync`                      | Regenerate the SW public-path allowlist       |
@@ -177,11 +178,14 @@ test/            Vitest and Playwright tests
 ## Current status
 
 Implemented: read-only list and item routes, list snapshots, HN adapters with retries/timeouts,
-sanitiser, cache with stale-on-error and ETag/304, PWA shell, waitlist capture, D1 schema, Ticker
-heartbeat, per-IP code buckets, local CI, provisioning and restore scripts. The sanitizer benchmark
-measures roughly 90 ms for 2,000 comments in Miniflare; the deployed CPU measurement is still
-pending staging provisioning.
+sanitiser, cache/ETag, PWA shell, waitlist, D1 schema, staging deployment, Ticker heartbeat, and
+deployed CPU/load verification. M1 adds claims, pairing, profile verification, claimed
+comment/story backfill, Ticker notification ingestion, private inbox, read/dismiss/restore,
+preferences/mutes, devices, and account export/purge. See `docs/06. M1-STATUS.md` for the current
+limits.
 
-Still ahead: the full claims/inbox subsystem, notification ingestion, push delivery, and live
-polling. The scaffold uses `@cloudflare/vitest-plugin`, the maintained successor to the deprecated
+Still ahead: push delivery (M2), live polling (M3), QR-code pairing, paging-provider integration,
+and the public-launch legal gates in `docs/05. LEGAL-GATES.md`. M1 includes verified-claim recovery with a
+24-hour cooldown, retention/prune, optional Turnstile, bulk dismiss with undo, and a settings page.
+The scaffold uses `@cloudflare/vitest-plugin`, the maintained successor to the deprecated
 `@cloudflare/vitest-pool-workers`.

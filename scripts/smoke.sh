@@ -33,6 +33,16 @@ curl --max-time 30 -fsS -o /dev/null "${BASE_URL}/news"
 curl --max-time 30 -fsS -o /dev/null "${BASE_URL}/waitlist"
 curl --max-time 30 -fsS -o /dev/null "${BASE_URL}/item?id=${item_id}"
 curl --max-time 30 -fsS -o /dev/null "${BASE_URL}/api/story/${item_id}/meta"
+curl --max-time 30 -fsS -o /dev/null "${BASE_URL}/claim"
+curl --max-time 30 -fsS -o /dev/null "${BASE_URL}/pair"
+curl --max-time 30 -fsS -o /dev/null "${BASE_URL}/recover"
+curl --max-time 30 -fsS -o /dev/null "${BASE_URL}/notifications"
+
+unread_status="$(curl --max-time 30 -sS -o /dev/null -w '%{http_code}' "${BASE_URL}/api/unread")"
+if [[ "$unread_status" != "401" ]]; then
+  echo "expected signed-out /api/unread to return 401, got ${unread_status}" >&2
+  exit 1
+fi
 
 if [[ -n "${WAITLIST_SMOKE_EMAIL:-}" ]]; then
   curl --max-time 30 -fsS -o /dev/null \

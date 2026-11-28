@@ -1,6 +1,6 @@
 import { env, SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { cacheKey } from "../src/worker/cache";
+import { cacheKey, cachedResponse } from "../src/worker/cache";
 
 describe("html cache", () => {
   it("keeps / and /news as separate cache variants", async () => {
@@ -48,6 +48,28 @@ describe("html cache", () => {
     });
 
     expect(second.status).toBe(304);
+  });
+
+  it("serves a stale cached response with no-store when the loader fails", async () => {
+    const key = cacheKey("stale-test");
+    await caches.default.delete(key);
+    await caches.default.put(
+      key,
+      new Response("cached body", {
+        headers: {
+          "cache-control": "public, max-age=86400",
+          "x-cached-at": String(Date.now() - 120_000)
+        }
+      })
+    );
+
+    const response = await cachedResponse(key, 60, () =>
+      Promise.reject(new Error("upstream down"))
+    );
+
+    expect(await response.text()).toBe("cached body");
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(response.headers.get("x-cached-at")).toBeNull();
   });
 
   it("returns 304 for a matching list ETag", async () => {
