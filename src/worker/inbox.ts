@@ -129,11 +129,16 @@ function notificationRow(row: NotificationRow): string {
     <div class="notification-actions">
       ${
         row.parent_id
-          ? html`<a href="${HN_ORIGIN}/item?id=${row.parent_id}" rel="noreferrer">View parent ↗</a>`
+          ? html`<a href="${HN_ORIGIN}/item?id=${row.parent_id}" rel="noreferrer"
+              >View parent<span class="external-mark" aria-hidden="true">&nbsp;↗</span
+              ><span class="sr-only"> (opens Hacker News)</span></a
+            >`
           : ""
       }
-      <a href="${HN_ORIGIN}/item?id=${row.comment_id}" rel="noreferrer">Open reply on HN ↗</a>
-      <a href="/reply?id=${row.comment_id}">Reply</a>
+      <a href="/reply?id=${row.comment_id}" rel="noreferrer"
+        >Reply on HN<span class="external-mark" aria-hidden="true">&nbsp;↗</span
+        ><span class="sr-only"> (opens Hacker News)</span></a
+      >
       <button
         type="button"
         class="text-button"
@@ -181,7 +186,7 @@ export function renderInboxPage(options: InboxPageOptions): string {
       <p class="muted">
         <span id="unread-count">${options.unread}</span> unread
         ${options.unread === 1 ? "reply" : "replies"}.
-        ${options.verified ? "Verified account." : html`<a href="/claim">Verify your account</a> for push access.`}
+        ${options.verified ? "Profile verified." : html`<a href="/claim">Verify your profile</a> for push access.`}
       </p>
     </section>
     <nav class="inbox-filters" aria-label="Inbox filters">
@@ -199,7 +204,7 @@ export function renderInboxPage(options: InboxPageOptions): string {
       <a class="text-button" href="/settings">Settings</a>
       <form method="post" action="/logout" class="inbox-bulk">
         <input type="hidden" name="csrf" value="${options.csrfToken}" />
-        <button type="submit" class="text-button">Log out</button>
+        <button type="submit" class="text-button">Sign out</button>
       </form>
     </div>
     ${
@@ -213,7 +218,7 @@ export function renderInboxPage(options: InboxPageOptions): string {
                 ? "No dismissed notifications."
                 : options.filter === "unread"
                   ? "No unread replies."
-                  : "No replies yet. Comments that reply to your claimed comments will appear here."
+                  : "No replies yet. Comments that reply to your comments will appear here."
             }
           </p>`
     }
@@ -249,13 +254,14 @@ export function renderInboxSignedOut(): string {
   const body = html`<section class="page-heading">
       <h1>Inbox</h1>
       <p class="muted">
-        Claim your Hacker News username to see replies to your comments in one place.
+        Link your Hacker News username to see replies to your comments in one place.
       </p>
     </section>
     <p class="notice">
-      <a class="button-link" href="/claim">Claim a username</a>
-      <a class="button-link secondary" href="/pair">Pair an existing device</a>
+      <a class="button-link" href="/claim">Link a username</a>
+      <a class="button-link secondary" href="/pair">Add an existing device</a>
     </p>
+    <p class="muted"><a href="/recover">Lost access to an existing link? Recover access</a>.</p>
     <p class="muted">
       We do not ask for your Hacker News password. Verification is optional for the inbox and uses
       your public profile.
@@ -278,47 +284,57 @@ export function renderClaimPage(
     turnstileSiteKey?: string;
   } = {}
 ): string {
+  const signedIn = Boolean(options.username);
   const body = html`<section class="page-heading">
-      <p class="eyebrow">No password required</p>
-      <h1>Claim your username</h1>
+      <p class="eyebrow">${signedIn ? "Account" : "No password required"}</p>
+      <h1>${signedIn ? "Your linked username" : "Link your Hacker News username"}</h1>
       <p class="muted">
-        Enter your Hacker News username. We validate it against the public HN profile and create a
-        private inbox for replies to your comments.
+        ${
+          signedIn
+            ? html`Signed in as <strong>${options.username}</strong>.
+                ${options.verified ? "Profile verified." : "Profile not verified yet."}`
+            : html`Link your public Hacker News username to create a private inbox for replies to
+              your comments. We never ask for your password.`
+        }
       </p>
     </section>
     <noscript>
-      <p class="notice">JavaScript is required to claim and verify a username.</p>
+      <p class="notice">JavaScript is required to link and verify a username.</p>
     </noscript>
     ${
-      options.turnstileSiteKey
-        ? html`<div class="cf-turnstile" data-sitekey="${options.turnstileSiteKey}"></div>
-            <script
-              src="https://challenges.cloudflare.com/turnstile/v0/api.js"
-              async
-              defer
-            ></script>`
-        : ""
+      signedIn
+        ? ""
+        : html`${
+              options.turnstileSiteKey
+                ? html`<div class="cf-turnstile" data-sitekey="${options.turnstileSiteKey}"></div>
+                    <script
+                      src="https://challenges.cloudflare.com/turnstile/v0/api.js"
+                      async
+                      defer
+                    ></script>`
+                : ""
+            }
+            <form id="claim-form" class="stack-form" method="post" action="/claim">
+              <label for="claim-username">Hacker News username</label>
+              <input
+                id="claim-username"
+                name="username"
+                autocomplete="username"
+                maxlength="32"
+                required
+              />
+              <button type="submit">Link username</button>
+            </form>`
     }
-    <form id="claim-form" class="stack-form" method="post" action="/claim">
-      <label for="claim-username">Hacker News username</label>
-      <input id="claim-username" name="username" autocomplete="username" maxlength="32" required />
-      <button type="submit">Claim username</button>
-    </form>
     <p id="backfill-status" class="muted" role="status" aria-live="polite">
-      ${options.username ? "History is loading…" : ""}
+      ${signedIn ? "History is loading…" : ""}
     </p>
     <div id="claim-result" class="claim-result" role="status" aria-live="polite">
       ${
-        options.username
-          ? html`<p>
-              Signed in as <strong>${options.username}</strong>.
-              ${options.verified ? " Verified." : ""}
-            </p>`
-          : ""
-      }
-      ${
         options.username && !options.verified && !options.verificationText
-          ? html`<button type="button" id="start-verify">Start optional verification</button>`
+          ? html`<button type="button" id="start-verify" class="text-button">
+              Start optional verification
+            </button>`
           : ""
       }
       ${
@@ -330,6 +346,7 @@ export function renderClaimPage(
               <button
                 type="button"
                 id="verify-check"
+                class="text-button"
                 data-token="${options.verificationToken ?? ""}"
               >
                 I have added it
@@ -338,12 +355,25 @@ export function renderClaimPage(
       }
     </div>
     <p class="muted">
-      Already claimed on another device? <a href="/pair">Pair this device</a>. Read the
-      <a href="/privacy">privacy policy</a>.
-    </p>`.toString();
+      ${
+        signedIn
+          ? html`Need another device? <a href="/pair">Add a device</a>.`
+          : html`Already linked on another device? <a href="/pair">Add this device</a>. Lost access?
+              <a href="/recover">Recover access</a>.`
+      }
+      Read the <a href="/privacy">privacy policy</a>.
+    </p>
+    ${
+      signedIn
+        ? html`<p class="muted">
+            To use a different username,
+            <a href="/settings#purge-account">delete this account in Settings</a> first.
+          </p>`
+        : ""
+    }`.toString();
 
   return documentShell({
-    title: "Claim username | Hack and Chat",
+    title: `${signedIn ? "Your linked username" : "Link username"} | Hack and Chat`,
     body,
     currentPath: "/claim",
     noindex: true
@@ -354,26 +384,35 @@ export function renderPairPage(
   options: { username?: string; turnstileSiteKey?: string } = {}
 ): string {
   const body = html`<section class="page-heading">
-      <h1>Pair a device</h1>
+      <p class="eyebrow">Account</p>
+      <h1>Add a device</h1>
       <p class="muted">
-        Pairing adds this browser to an existing claim without sharing a password.
+        Adding a device signs this browser in to an existing linked username without sharing a
+        password.
       </p>
     </section>
     ${
       options.username
-        ? html`<p class="muted">Signed in as ${options.username}.</p>
-            <form id="pair-mint" class="stack-form" method="post" action="/pair">
-              <button type="submit">Create a 6-digit pairing code</button>
-            </form>
-            <p id="pair-code" class="pair-code" role="status" aria-live="polite"></p>
-            <button type="button" id="copy-pair" class="text-button" hidden>
-              Copy code + pairing ID
-            </button>
-            <div id="pair-qr" class="pair-qr" hidden></div>`
+        ? html`<p class="muted">Signed in as <strong>${options.username}</strong>.</p>
+            <section class="page-section">
+              <h2>Create a code on this device</h2>
+              <p class="muted">
+                Generate a code, then enter it with the Device ID on the device you want to add.
+                Codes expire after 5 minutes.
+              </p>
+              <form id="pair-mint" class="stack-form" method="post" action="/pair">
+                <button type="submit">Create a 6-digit device code</button>
+              </form>
+              <p id="pair-code" class="pair-code" role="status" aria-live="polite"></p>
+              <button type="button" id="copy-pair" class="text-button" hidden>
+                Copy code + device ID
+              </button>
+              <div id="pair-qr" class="pair-qr" hidden></div>
+            </section>`
         : ""
     }
     <noscript>
-      <p class="notice">JavaScript is required to pair a device.</p>
+      <p class="notice">JavaScript is required to add a device.</p>
     </noscript>
     ${
       options.turnstileSiteKey
@@ -385,26 +424,42 @@ export function renderPairPage(
             ></script>`
         : ""
     }
-    <form id="pair-redeem" class="stack-form" method="post" action="/pair">
-      <label for="pair-username">Hacker News username</label>
-      <input id="pair-username" name="username" autocomplete="username" maxlength="32" required />
-      <label for="pair-code-input">Pairing code</label>
-      <input
-        id="pair-code-input"
-        name="code"
-        inputmode="numeric"
-        pattern="[0-9]{6}"
-        maxlength="6"
-        required
-      />
-      <label for="pair-id-input">Pairing ID</label>
-      <input id="pair-id-input" name="pair_id" maxlength="64" required />
-      <button type="submit">Pair this device</button>
-    </form>
-    <p id="pair-result" class="claim-result" role="status" aria-live="polite"></p>`.toString();
+    <section class="page-section">
+      <h2>Enter a code on the new device</h2>
+      <p class="muted">
+        Open this page on the device you want to add, then enter the code and Device ID shown on
+        your existing device.
+      </p>
+      <form id="pair-redeem" class="stack-form" method="post" action="/pair">
+        <label for="pair-username">Hacker News username</label>
+        <input id="pair-username" name="username" autocomplete="username" maxlength="32" required />
+        <label for="pair-code-input">Device code</label>
+        <input
+          id="pair-code-input"
+          name="code"
+          inputmode="numeric"
+          pattern="[0-9]{6}"
+          maxlength="6"
+          required
+        />
+        <label for="pair-id-input">Device ID</label>
+        <input
+          id="pair-id-input"
+          name="pair_id"
+          aria-describedby="pair-id-help"
+          maxlength="64"
+          required
+        />
+        <p id="pair-id-help" class="field-help">
+          The Device ID is the second value shown with the code.
+        </p>
+        <button type="submit">Add this device</button>
+      </form>
+      <p id="pair-result" class="claim-result" role="status" aria-live="polite"></p>
+    </section>`.toString();
 
   return documentShell({
-    title: "Pair a device | Hack and Chat",
+    title: "Add a device | Hack and Chat",
     body,
     currentPath: "/pair",
     noindex: true
@@ -414,15 +469,15 @@ export function renderPairPage(
 export function renderRecoverPage(options: { turnstileSiteKey?: string } = {}): string {
   const body = html`<section class="page-heading">
       <p class="eyebrow">Profile proof</p>
-      <h1>Recover an unverified claim</h1>
+      <h1>Recover access</h1>
       <p class="muted">
-        If you claimed a username but lost this browser’s cookie, prove ownership through your
-        public Hacker News profile. Unverified claims recover immediately; verified claims require a
-        24-hour cooldown before the new session is issued.
+        If you linked a username but lost this browser’s cookie, prove ownership through your public
+        Hacker News profile. Unverified links recover immediately; verified links require a 24-hour
+        cooldown before the new session is issued.
       </p>
     </section>
     <noscript>
-      <p class="notice">JavaScript is required to recover a claim.</p>
+      <p class="notice">JavaScript is required to recover access.</p>
     </noscript>
     ${
       options.turnstileSiteKey
@@ -462,10 +517,10 @@ export function renderRecoverPage(options: { turnstileSiteKey?: string } = {}): 
         <button type="submit">Resume recovery</button>
       </form>
     </details>
-    <p class="muted"><a href="/claim">Back to claiming</a>.</p>`.toString();
+    <p class="muted"><a href="/claim">Back to linking</a>.</p>`.toString();
 
   return documentShell({
-    title: "Recover a claim | Hack and Chat",
+    title: "Recover access | Hack and Chat",
     body,
     currentPath: "/recover",
     noindex: true

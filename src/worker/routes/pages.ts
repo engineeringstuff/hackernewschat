@@ -343,7 +343,7 @@ pages.post("/claim", privateNoStore, (c) =>
   c.html(
     renderNotImplementedPage(
       "JavaScript required",
-      "Enable JavaScript to claim and verify a username.",
+      "Enable JavaScript to link and verify a username.",
       "/claim"
     ),
     400
@@ -378,7 +378,7 @@ pages.get("/recover", privateNoStore, (c) =>
 
 pages.post("/pair", privateNoStore, (c) =>
   c.html(
-    renderNotImplementedPage("JavaScript required", "Enable JavaScript to pair a device.", "/pair"),
+    renderNotImplementedPage("JavaScript required", "Enable JavaScript to add a device.", "/pair"),
     400
   )
 );

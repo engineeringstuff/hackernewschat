@@ -1,0 +1,215 @@
+import { expect, test } from "@playwright/test";
+
+test("legal pages stay within the mobile viewport", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+
+  for (const path of ["/privacy", "/terms", "/security", "/dmca"]) {
+    await page.goto(path);
+    const overflows = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth
+    );
+    expect(overflows, path).toBe(false);
+  }
+});
+
+test("home explains the inbox and links the waitlist", async ({ page }) => {
+  await page.goto("/");
+
+  const intro = page.locator(".home-intro");
+  await expect(intro).toContainText("Follow your replies.");
+  await expect(intro.getByRole("link", { name: "Open your inbox" })).toHaveAttribute(
+    "href",
+    "/notifications"
+  );
+  await expect(intro.getByRole("link", { name: "Join the waitlist" })).toHaveAttribute(
+    "href",
+    "/waitlist"
+  );
+  await expect(
+    page.locator(".footer-links").getByRole("link", { name: "Join the waitlist" })
+  ).toHaveAttribute("href", "/waitlist");
+  await expect(
+    page.locator(".footer-links").getByRole("link", { name: "Recover access" })
+  ).toHaveAttribute("href", "/recover");
+});
+
+test("footer links wrap in groups", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+
+  const dmcaNeighbours = await page.locator(".footer-links").evaluate((element) => {
+    const links = Array.from(element.querySelectorAll("a"));
+    const dmca = links.find((link) => link.textContent?.trim() === "DMCA");
+    if (!dmca) {
+      return 0;
+    }
+    const top = dmca.getBoundingClientRect().top;
+    return links.filter((link) => Math.abs(link.getBoundingClientRect().top - top) < 2).length;
+  });
+  expect(dmcaNeighbours).toBeGreaterThan(1);
+});
+
+test("320px header stacks actions without wrapping the brand or external mark", async ({
+  page
+}) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto("/");
+
+  const brandBox = await page.locator(".brand").boundingBox();
+  const actionsBox = await page.locator(".header-actions").boundingBox();
+  const domainBox = await page.locator(".domain").first().boundingBox();
+
+  expect(brandBox).not.toBeNull();
+  expect(actionsBox).not.toBeNull();
+  expect(domainBox).not.toBeNull();
+  expect(brandBox!.height).toBeLessThan(40);
+  expect(actionsBox!.y).toBeGreaterThan(brandBox!.y + brandBox!.height - 1);
+  expect(domainBox!.height).toBeLessThan(40);
+});
+
+test("inbox keeps sign out secondary and settings uses accent checkboxes", async ({
+  context,
+  page
+}) => {
+  const username = `uipolish-${crypto.randomUUID().slice(0, 8)}`;
+  const seed = await context.request.post(`/api/dev/seed-session?username=${username}&verified=1`);
+  expect(seed.ok()).toBeTruthy();
+
+  await page.goto("/notifications");
+  const logoutBackground = await page
+    .getByRole("button", { name: "Sign out" })
+    .evaluate((element) => getComputedStyle(element).backgroundColor);
+  const markAllBackground = await page
+    .getByRole("button", { name: "Mark all read" })
+    .evaluate((element) => getComputedStyle(element).backgroundColor);
+
+  expect(logoutBackground).toBe("rgba(0, 0, 0, 0)");
+  expect(markAllBackground).toBe("rgb(45, 212, 191)");
+
+  await page.goto("/settings");
+  const checkboxAccent = await page
+    .getByRole("checkbox", { name: "Notify me about replies to my comments" })
+    .evaluate((element) => getComputedStyle(element).accentColor);
+  expect(checkboxAccent).toBe("rgb(45, 212, 191)");
+  await expect(
+    page.getByText("Push status here is stored on the server for each device.")
+  ).toBeVisible();
+});
+
+test("pair code placeholder is hidden until minting", async ({ context, page }) => {
+  const username = `uipair-${crypto.randomUUID().slice(0, 8)}`;
+  const seed = await context.request.post(`/api/dev/seed-session?username=${username}`);
+  expect(seed.ok()).toBeTruthy();
+
+  await page.goto("/pair");
+  await expect(page.getByRole("heading", { name: "Create a code on this device" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Enter a code on the new device" })).toBeVisible();
+  await expect(page.getByLabel("Device code")).toBeVisible();
+  await expect(page.getByLabel("Device ID")).toBeVisible();
+  await expect(
+    page.getByText("The Device ID is the second value shown with the code.")
+  ).toBeVisible();
+
+  await expect(page.locator("#pair-code")).toBeHidden();
+  await page.getByRole("button", { name: "Create a 6-digit device code" }).click();
+  await expect(page.locator("#pair-code")).toBeVisible();
+  await expect(page.locator("#pair-code")).toContainText("Device ID:");
+});
+
+test("claim verification action is styled", async ({ context, page }) => {
+  const username = `uiverify-${crypto.randomUUID().slice(0, 8)}`;
+  const seed = await context.request.post(`/api/dev/seed-session?username=${username}`);
+  expect(seed.ok()).toBeTruthy();
+
+  await page.goto("/claim");
+  await expect(page.getByRole("heading", { name: "Your linked username" })).toBeVisible();
+  await expect(page.locator("#claim-form")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "delete this account in Settings" })).toHaveAttribute(
+    "href",
+    "/settings#purge-account"
+  );
+  const verify = page.locator("#start-verify");
+  await expect(verify).toBeVisible();
+  await expect(verify).toHaveClass(/text-button/);
+  const background = await verify.evaluate((element) => getComputedStyle(element).backgroundColor);
+  expect(background).toBe("rgba(0, 0, 0, 0)");
+});
+
+test("waitlist removal actions do not use the primary join style", async ({ page }) => {
+  await page.goto("/waitlist");
+  await page.locator(".waitlist-manage summary").click();
+
+  const joinBackground = await page
+    .getByRole("button", { name: "Join the waitlist" })
+    .evaluate((element) => getComputedStyle(element).backgroundColor);
+  const removeBackground = await page
+    .getByRole("button", { name: "Remove my entry" })
+    .evaluate((element) => getComputedStyle(element).backgroundColor);
+
+  expect(joinBackground).toBe("rgb(45, 212, 191)");
+  expect(removeBackground).not.toBe(joinBackground);
+});
+
+test("dark-mode unread badge stands out from the header", async ({ context, page }) => {
+  const username = `uidark-${crypto.randomUUID().slice(0, 8)}`;
+  const seed = await context.request.post(`/api/dev/seed-session?username=${username}`);
+  expect(seed.ok()).toBeTruthy();
+
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.goto("/notifications");
+  const badge = page.locator("#unread-badge");
+  await expect(badge).toHaveText("1");
+
+  const badgeBackground = await badge.evaluate(
+    (element) => getComputedStyle(element).backgroundColor
+  );
+  const headerBackground = await page
+    .locator(".site-header")
+    .evaluate((element) => getComputedStyle(element).backgroundColor);
+  expect(badgeBackground).not.toBe(headerBackground);
+});
+
+test("signed-in readers do not see the public home pitch", async ({ context, page }) => {
+  const username = `uihome-${crypto.randomUUID().slice(0, 8)}`;
+  const seed = await context.request.post(`/api/dev/seed-session?username=${username}`);
+  expect(seed.ok()).toBeTruthy();
+
+  await page.goto("/");
+  await expect(page.locator(".home-intro")).toBeHidden();
+});
+
+test("reading columns stay within a consistent measure", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/");
+
+  const listWidth = await page
+    .locator(".list-page")
+    .evaluate((element) => element.getBoundingClientRect().width);
+  const introWidth = await page
+    .locator(".home-intro")
+    .evaluate((element) => element.getBoundingClientRect().width);
+  expect(listWidth).toBeLessThanOrEqual(970);
+  expect(introWidth).toBeLessThanOrEqual(700);
+
+  await page.goto("/item?id=50689903");
+  const threadWidth = await page
+    .locator(".thread")
+    .evaluate((element) => element.getBoundingClientRect().width);
+  const commentWidth = await page
+    .locator(".comment-text")
+    .first()
+    .evaluate((element) => element.getBoundingClientRect().width);
+  expect(threadWidth).toBeLessThanOrEqual(700);
+  expect(commentWidth).toBeLessThanOrEqual(threadWidth);
+});
+
+test("primary buttons have a hover treatment", async ({ context, page }) => {
+  const seed = await context.request.post("/api/dev/seed-session?username=hoverbuttons");
+  expect(seed.ok()).toBeTruthy();
+
+  await page.goto("/notifications");
+  const markAll = page.getByRole("button", { name: "Mark all read" });
+  await expect(markAll).toHaveCSS("background-color", "rgb(45, 212, 191)");
+  await markAll.hover();
+  await expect(markAll).toHaveCSS("background-color", "rgb(32, 196, 177)");
+});

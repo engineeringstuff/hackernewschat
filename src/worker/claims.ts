@@ -304,7 +304,7 @@ export async function recoverClaim(
         env,
         username,
         "Recovery requested",
-        "A verified-claim recovery was scheduled."
+        "A verified username recovery was scheduled."
       );
       return { status: "scheduled", executeAfter };
     }

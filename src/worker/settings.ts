@@ -42,7 +42,7 @@ export function renderSettingsPage(options: SettingsPageOptions): string {
             <div class="muted">
               Added ${relativeTime(device.createdAt)}
               ${device.lastSeenAt ? ` · last seen ${relativeTime(device.lastSeenAt)}` : ""}
-              ${device.pushEnabled ? " · Push enabled" : ""}
+              ${device.pushEnabled ? " · Push subscription on file" : ""}
             </div>
           </div>
           <div class="device-actions">
@@ -52,9 +52,9 @@ export function renderSettingsPage(options: SettingsPageOptions): string {
                     type="button"
                     class="text-button"
                     data-revoke-push="${device.deviceId}"
-                    aria-label="Revoke push for ${device.label || "unnamed device"}"
+                    aria-label="Remove push for ${device.label || "unnamed device"}"
                   >
-                    Revoke push
+                    Remove push
                   </button>`
                 : ""
             }
@@ -62,9 +62,9 @@ export function renderSettingsPage(options: SettingsPageOptions): string {
               type="button"
               class="text-button"
               data-revoke-device="${device.deviceId}"
-              aria-label="Revoke ${device.label || "unnamed device"}"
+              aria-label="Sign out ${device.label || "unnamed device"}"
             >
-              Revoke
+              Sign out
             </button>
           </div>
         </li>`
@@ -121,7 +121,6 @@ ${options.prefs.mutes.join("\n")}</textarea>
                   class="text-button"
                   data-public-key="${options.pushPublicKey}"
                   data-subscribed="${options.pushSubscribed ? "true" : "false"}"
-                  aria-pressed="${options.pushSubscribed ? "true" : "false"}"
                   aria-describedby="push-status"
                 >
                   ${options.pushSubscribed ? "Disable push" : "Enable push"}
@@ -161,6 +160,10 @@ ${options.prefs.mutes.join("\n")}</textarea>
     }
     <section class="settings-section">
       <h2>Devices</h2>
+      <p class="muted">
+        Push status here is stored on the server for each device. The Push notifications section
+        reflects only this browser.
+      </p>
       ${
         options.devices.length > 0
           ? html`<ul class="device-list">
@@ -168,10 +171,12 @@ ${options.prefs.mutes.join("\n")}</textarea>
             </ul>`
           : html`<p class="muted">No devices.</p>`
       }
-      <button type="button" id="revoke-all-devices" class="text-button">Log out all devices</button>
+      <button type="button" id="revoke-all-devices" class="text-button">
+        Sign out all devices
+      </button>
       <p class="muted">
-        Logging out ends sessions on every device but keeps your verified claim and inbox.
-        Unverified claims with no active device expire after 7 days.
+        Signing out ends sessions on every device but keeps your verified username link and inbox.
+        Unverified links with no active device expire after 7 days.
       </p>
     </section>
     <section class="settings-section">
@@ -182,7 +187,8 @@ ${options.prefs.mutes.join("\n")}</textarea>
       <form id="purge-account" class="stack-form">
         <input type="hidden" name="csrf" value="${options.csrfToken}" />
         <p class="muted">
-          Permanently delete the claim, devices, inbox, preferences, and notification state.
+          Permanently delete the linked username, devices, inbox, preferences, and notification
+          state.
         </p>
         <button type="submit" class="danger-button">Delete my account</button>
       </form>
@@ -195,8 +201,8 @@ ${options.prefs.mutes.join("\n")}</textarea>
         <form id="purge-confirm" class="confirm-dialog-content">
           <h2 id="purge-dialog-title">Delete your account?</h2>
           <p id="purge-dialog-description">
-            This permanently deletes the claim, devices, inbox, preferences, and notification state.
-            This cannot be undone.
+            This permanently deletes the linked username, devices, inbox, preferences, and
+            notification state. This cannot be undone.
           </p>
           <div class="confirm-dialog-actions">
             <button type="button" class="text-button" data-close-dialog>Cancel</button>

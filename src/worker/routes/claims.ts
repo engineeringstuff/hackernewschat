@@ -85,7 +85,7 @@ claims.post(
         {
           error: "claim_exists",
           message:
-            "This username is already claimed. Pair an existing device or recover an unverified claim with the profile proof.",
+            "This username is already linked. Add an existing device or recover access with the profile proof.",
           recovery: "/recover"
         },
         409

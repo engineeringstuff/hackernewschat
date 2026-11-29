@@ -1,12 +1,12 @@
 import { expect, test } from "@playwright/test";
 
-test("pairing UI mints a copyable code and pairing ID", async ({ context, page }) => {
+test("device UI mints a copyable code and device ID", async ({ context, page }) => {
   const seed = await context.request.post("/api/dev/seed-session?username=pairuser");
   expect(seed.ok()).toBeTruthy();
 
   await page.goto("/pair");
-  await page.getByRole("button", { name: "Create a 6-digit pairing code" }).click();
-  await expect(page.locator("#pair-code")).toContainText("Pairing ID:");
+  await page.getByRole("button", { name: "Create a 6-digit device code" }).click();
+  await expect(page.locator("#pair-code")).toContainText("Device ID:");
   await expect(page.locator("#copy-pair")).toBeVisible();
 });
 
@@ -16,7 +16,7 @@ test("no-JS claim submission fails clearly", async ({ browser }) => {
 
   await page.goto("/claim");
   await page.getByLabel("Hacker News username").fill("someone");
-  await page.getByRole("button", { name: "Claim username" }).click();
+  await page.getByRole("button", { name: "Link username" }).click();
 
   await expect(page.getByText("JavaScript required")).toBeVisible();
   await context.close();
@@ -40,7 +40,7 @@ test("settings page shows account, devices, and unread badge", async ({ context,
 
 test("recover page renders the profile-proof flow", async ({ page }) => {
   await page.goto("/recover");
-  await expect(page.getByRole("heading", { name: "Recover an unverified claim" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Recover access" })).toBeVisible();
   await expect(page.getByLabel("Hacker News username").first()).toBeVisible();
 });
 
@@ -66,7 +66,7 @@ test("restores a scheduled recovery after reload", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Check recovery status" })).toBeVisible();
 });
 
-test("saves preferences and logs out all devices", async ({ context, page }) => {
+test("saves preferences and signs out all devices", async ({ context, page }) => {
   const seed = await context.request.post("/api/dev/seed-session?username=settingsactions");
   expect(seed.ok()).toBeTruthy();
 
@@ -81,10 +81,10 @@ test("saves preferences and logs out all devices", async ({ context, page }) => 
   await expect(replies).not.toBeChecked();
   await expect(page.getByLabel("Muted authors, one per line")).toHaveValue("bob\ncarol");
 
-  await page.getByRole("button", { name: "Log out all devices" }).click();
+  await page.getByRole("button", { name: "Sign out all devices" }).click();
   await page.waitForURL("**/");
   await page.goto("/notifications");
-  await expect(page.getByText("Claim your Hacker News username")).toBeVisible();
+  await expect(page.getByText("Link your Hacker News username")).toBeVisible();
 });
 
 test("deletes the account from settings after confirming the dialog", async ({ context, page }) => {
@@ -102,10 +102,10 @@ test("deletes the account from settings after confirming the dialog", async ({ c
   await page.locator("#purge-confirm button[type=submit]").click();
   await page.waitForURL("**/");
   await page.goto("/notifications");
-  await expect(page.getByText("Claim your Hacker News username")).toBeVisible();
+  await expect(page.getByText("Link your Hacker News username")).toBeVisible();
 });
 
-test("settings push controls show and revoke the device subscription", async ({
+test("settings push controls show and remove the device subscription", async ({
   context,
   page
 }) => {
@@ -117,13 +117,13 @@ test("settings push controls show and revoke the device subscription", async ({
 
   await page.goto("/settings");
   await expect(page.locator("#push-toggle")).toBeVisible();
-  await expect(page.getByText("Push enabled")).toBeVisible();
+  await expect(page.getByText("Push subscription on file")).toBeVisible();
 
   await page
-    .getByRole("button", { name: /Revoke push/ })
+    .getByRole("button", { name: /Remove push/ })
     .first()
     .click();
-  await expect(page.getByText("Push enabled")).toHaveCount(0);
+  await expect(page.getByText("Push subscription on file")).toHaveCount(0);
 });
 
 test("resumes a saved recovery code", async ({ page }) => {

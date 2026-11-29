@@ -18,7 +18,6 @@ if (themeToggle) {
   const updateThemeControls = () => {
     const dark = currentTheme() === "dark";
     themeToggle.textContent = dark ? "Light mode" : "Dark mode";
-    themeToggle.setAttribute("aria-pressed", String(dark));
     themeToggle.setAttribute("aria-label", dark ? "Switch to light mode" : "Switch to dark mode");
     if (themeColor) {
       themeColor.setAttribute("content", dark ? "#0b1211" : "#2dd4bf");
@@ -294,6 +293,7 @@ function showVerification(result, verification) {
   const button = document.createElement("button");
   button.type = "button";
   button.id = "verify-check";
+  button.className = "text-button";
   button.dataset.token = verification.token;
   button.textContent = "I have added it";
 
@@ -311,7 +311,7 @@ claimForm?.addEventListener("submit", async (event) => {
     return;
   }
 
-  claimResult.textContent = "Claiming…";
+  claimResult.textContent = "Linking…";
 
   try {
     const response = await postJson("/api/claim", {
@@ -325,13 +325,13 @@ claimForm?.addEventListener("submit", async (event) => {
       const message = document.createElement("p");
       message.className = "status-error";
       message.textContent =
-        "That username is already claimed. Pair this device from an existing session.";
+        "That username is already linked. Add this device from an existing session.";
       const pair = document.createElement("a");
       pair.href = "/pair";
-      pair.textContent = "Pair this device";
+      pair.textContent = "Add this device";
       const recover = document.createElement("a");
       recover.href = "/recover";
-      recover.textContent = "Recover an unverified claim";
+      recover.textContent = "Recover access";
       claimResult.append(message, pair, recover);
       return;
     }
@@ -340,7 +340,7 @@ claimForm?.addEventListener("submit", async (event) => {
       claimResult.replaceChildren();
       const message = document.createElement("p");
       message.className = "status-error";
-      message.textContent = data.message || "Could not claim that username.";
+      message.textContent = data.message || "Could not link that username.";
       claimResult.append(message);
       return;
     }
@@ -358,7 +358,7 @@ claimForm?.addEventListener("submit", async (event) => {
       claimResult.append(message, link);
     }
   } catch {
-    claimResult.textContent = "Could not claim that username. Try again.";
+    claimResult.textContent = "Could not link that username. Try again.";
   }
 });
 
@@ -437,10 +437,10 @@ pairMint?.addEventListener("submit", async (event) => {
     if (!response.ok) {
       throw new Error("pair_mint_failed");
     }
-    pairCode.textContent = `Code: ${data.code} · Pairing ID: ${data.pairId} (expires in 5 minutes)`;
+    pairCode.textContent = `Code: ${data.code} · Device ID: ${data.pairId} (expires in 5 minutes)`;
     if (copyPair) {
       copyPair.hidden = false;
-      copyPair.dataset.copy = `Code: ${data.code} Pairing ID: ${data.pairId}`;
+      copyPair.dataset.copy = `Code: ${data.code} Device ID: ${data.pairId}`;
     }
     const pairQr = document.querySelector("#pair-qr");
     if (pairQr) {
@@ -459,7 +459,7 @@ pairMint?.addEventListener("submit", async (event) => {
         if (qrResponse.ok) {
           const image = document.createElement("img");
           image.src = `data:image/svg+xml;base64,${btoa(await qrResponse.text())}`;
-          image.alt = "Pairing QR code";
+          image.alt = "Device sign-in QR code";
           image.width = 180;
           image.height = 180;
           pairQr.replaceChildren(image);
@@ -474,7 +474,7 @@ pairMint?.addEventListener("submit", async (event) => {
       pairIdInput.value = data.pairId;
     }
   } catch {
-    pairCode.textContent = "Could not create a pairing code.";
+    pairCode.textContent = "Could not create a device code.";
   }
 });
 
@@ -485,9 +485,9 @@ copyPair?.addEventListener("click", async () => {
   }
   try {
     await navigator.clipboard.writeText(value);
-    announce("Pairing details copied.");
+    announce("Device details copied.");
   } catch {
-    announce("Could not copy pairing details.");
+    announce("Could not copy device details.");
   }
 });
 
@@ -518,7 +518,7 @@ pairRedeem?.addEventListener("submit", async (event) => {
     return;
   }
 
-  pairResult.textContent = "Pairing…";
+  pairResult.textContent = "Adding…";
 
   try {
     const response = await postJson("/api/pair", {
@@ -533,7 +533,8 @@ pairRedeem?.addEventListener("submit", async (event) => {
     window.location.assign("/notifications");
   } catch {
     pairResult.className = "claim-result status-error";
-    pairResult.textContent = "That pairing code is invalid or expired.";
+    pairResult.textContent =
+      "That code is invalid or expired. Create a new code on your existing device.";
   }
 });
 
@@ -989,7 +990,7 @@ document.addEventListener("click", async (event) => {
       window.location.reload();
     } catch {
       revokePush.disabled = false;
-      announce("Could not revoke push for that device.");
+      announce("Could not remove push for that device.");
     }
     return;
   }
@@ -1007,7 +1008,7 @@ document.addEventListener("click", async (event) => {
       window.location.reload();
     } catch {
       revoke.disabled = false;
-      announce("Could not revoke that device.");
+      announce("Could not sign out that device.");
     }
     return;
   }
@@ -1023,7 +1024,7 @@ document.addEventListener("click", async (event) => {
       window.location.assign("/");
     } catch {
       revokeAll.disabled = false;
-      announce("Could not log out all devices.");
+      announce("Could not sign out all devices.");
     }
   }
 });
@@ -1091,6 +1092,7 @@ async function refreshUnreadBadge() {
       return;
     }
     const data = await response.json();
+    document.querySelector(".home-intro")?.setAttribute("hidden", "");
     const unread = Number(data.unread) || 0;
     badge.textContent = unread > 99 ? "99+" : String(unread);
     badge.hidden = unread === 0;
@@ -1112,7 +1114,6 @@ if (pushToggle) {
   };
   const setPushLabel = (subscribed) => {
     pushToggle.textContent = subscribed ? "Disable push" : "Enable push";
-    pushToggle.setAttribute("aria-pressed", subscribed ? "true" : "false");
     setTestVisible(subscribed);
   };
   const decodePublicKey = (value) => {
@@ -1164,13 +1165,17 @@ if (pushToggle) {
         return;
       }
       if (current) {
-        setPushStatus(subscribed ? "Push is enabled on this device." : "Push is ready to enable.");
+        setPushStatus(
+          subscribed
+            ? "This browser is subscribed to push."
+            : "This browser is ready to enable push."
+        );
       } else {
         if (subscribed) {
           subscribed = false;
           setPushLabel(false);
         }
-        setPushStatus("Push is off on this device.");
+        setPushStatus("This browser is not subscribed to push.");
       }
     } catch {
       setPushStatus("Could not inspect this browser's push subscription.");
@@ -1226,7 +1231,7 @@ if (pushToggle) {
         await postJson("/api/push/unsubscribe", { endpoint });
         subscribed = false;
         setPushLabel(false);
-        setPushStatus("Push is off on this device.");
+        setPushStatus("This browser is not subscribed to push.");
         return;
       }
 
@@ -1253,7 +1258,7 @@ if (pushToggle) {
 
       subscribed = true;
       setPushLabel(true);
-      setPushStatus("Push is enabled on this device.");
+      setPushStatus("This browser is subscribed to push.");
     } catch (error) {
       setPushStatus(
         error instanceof Error && error.message === "verification_required"

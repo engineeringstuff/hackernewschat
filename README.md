@@ -34,6 +34,9 @@ The reading experience stays simple; the project adds:
 - No third-party analytics, advertising, or tracking. First-party live-polling timings are stored as
   aggregate buckets with no identifiers.
 
+The interface calls an internal claim a “linked username” and pairing “adding a device”. Routes,
+schema, and API names retain the shorter claim/pair terms.
+
 ## How it works
 
 ```text

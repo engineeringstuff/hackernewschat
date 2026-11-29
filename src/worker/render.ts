@@ -82,7 +82,6 @@ export function documentShell(options: DocumentOptions): string {
               id="theme-toggle"
               class="theme-toggle"
               type="button"
-              aria-pressed="false"
               aria-label="Switch to dark mode"
             >
               Dark mode
@@ -109,11 +108,16 @@ export function documentShell(options: DocumentOptions): string {
         <footer class="site-footer">
           <p>Unofficial Hacker News client. Not affiliated with Y Combinator.</p>
           <p><a href="${HN_ORIGIN}" rel="noreferrer">Hacker News</a></p>
-          <p class="footer-links">
-            <a href="/claim">Claim username</a> · <a href="/settings">Settings</a> ·
-            <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a> ·
-            <a href="/security">Security</a> · <a href="/dmca">DMCA</a>
-          </p>
+          <nav class="footer-links" aria-label="Site links">
+            <a href="/claim">Link username</a>
+            <a href="/recover">Recover access</a>
+            <a href="/waitlist">Join the waitlist</a>
+            <a href="/settings">Settings</a>
+            <a href="/privacy">Privacy</a>
+            <a href="/terms">Terms</a>
+            <a href="/security">Security</a>
+            <a href="/dmca">DMCA</a>
+          </nav>
         </footer>
         <script src="/app.js" defer></script>
       </body>
@@ -168,7 +172,7 @@ function storyRow(item: StorySummary, rank: number): string {
       ${
         domain
           ? html` <span class="domain"
-              >(${domain})${external ? html`<span class="external-mark" aria-hidden="true"> ↗</span><span class="sr-only"> (opens external site)</span>` : ""}</span
+              >(${domain})${external ? html`<span class="external-mark" aria-hidden="true">&nbsp;↗</span><span class="sr-only"> (opens external site)</span>` : ""}</span
             >`
           : ""
       }
@@ -223,11 +227,25 @@ export function renderListPage(options: ListPageOptions): string {
     : 1;
 
   const rows = items.map((item, index) => storyRow(item, start + index + 1)).join("");
+  const showIntro = options.currentPath === "/" && options.page === 1;
 
-  const body = html`<section class="page-heading">
+  const body = html`<div class="list-page">
+    <section class="page-heading">
       <h1>${heading}</h1>
       <p class="muted">Headlines open the original article; comments open the discussion.</p>
     </section>
+    ${
+      showIntro
+        ? html`<aside class="home-intro">
+            <p>
+              <strong>Follow your replies.</strong> Link your public Hacker News username for a
+              private inbox when someone replies — no password required.
+              <a href="/notifications">Open your inbox</a> ·
+              <a href="/waitlist">Join the waitlist</a>
+            </p>
+          </aside>`
+        : ""
+    }
     ${
       items.length > 0
         ? html`<ol class="story-list" start="${start + 1}">
@@ -236,7 +254,8 @@ export function renderListPage(options: ListPageOptions): string {
         : html`<p class="notice">The ranked list is temporarily unavailable.</p>
             <p class="muted"><a href="/claim">Set up your inbox</a>.</p>`
     }
-    ${raw(renderPagination(options.page, totalPages, paginationBase))}`.toString();
+    ${raw(renderPagination(options.page, totalPages, paginationBase))}
+  </div>`.toString();
 
   return documentShell({
     title: `${heading} | ${SITE_NAME}`,
@@ -284,7 +303,11 @@ function renderComment(node: CommentNode, storyId: number, depth = 0): string {
           >${relativeTime(node.createdAt)}</time
         ></a
       >
-      ${parent} | <a href="/reply?id=${node.id}" title="Reply on Hacker News">reply</a>
+      ${parent} |
+      <a href="/reply?id=${node.id}" rel="noreferrer"
+        >reply on HN<span class="external-mark" aria-hidden="true">&nbsp;↗</span
+        ><span class="sr-only"> (opens Hacker News)</span></a
+      >
     </div>
     <div class="comment-text">${body}</div>
     ${replies}
@@ -319,11 +342,15 @@ export function renderItemPage(options: ItemPageOptions): string {
   const domain = externalUrl ? new URL(externalUrl).hostname : null;
   const titleLink = externalUrl
     ? html`<a href="${externalUrl}" rel="noreferrer"
-        >${title}<span class="external-mark" aria-hidden="true"> ↗</span
+        >${title}<span class="external-mark" aria-hidden="true">&nbsp;↗</span
         ><span class="sr-only"> (opens external site)</span></a
       >`
     : html`<a href="${hnUrl}" rel="noreferrer">${title}</a>`;
-  const commentsHeading = isStoryPage ? "Comments" : "Comment thread";
+  const commentsHeading = isStoryPage
+    ? notIndexed > 0
+      ? "Comments loaded"
+      : "Comments"
+    : "Comment thread";
 
   const body = html`<article class="thread">
     <p class="breadcrumb"><a href="/">← Top stories</a></p>
@@ -337,7 +364,9 @@ export function renderItemPage(options: ItemPageOptions): string {
             : ""
         }
         <a href="${hnUrl}" rel="noreferrer"
-          >${descendants} comments on HN<span class="external-mark" aria-hidden="true"> ↗</span></a
+          >${descendants} comments on HN<span class="external-mark" aria-hidden="true"
+            >&nbsp;↗</span
+          ></a
         >
       </p>
     </header>
@@ -443,8 +472,10 @@ export function renderWaitlistPage(options: WaitlistPageOptions = {}): string {
     options.status === "ok" ? "status-success" : options.error === "invalid" ? "status-error" : "";
 
   const body = html`<section class="page-heading">
-      <h1>Join the beta</h1>
-      <p class="muted">Get an email when the reply inbox and phone notifications beta opens.</p>
+      <h1>Join the waitlist</h1>
+      <p class="muted">
+        Get an email when Hack and Chat opens publicly. The reply inbox is available now.
+      </p>
     </section>
     <form id="waitlist-form" class="waitlist-form" method="post" action="/waitlist">
       <label for="waitlist-email">Email</label>
@@ -457,7 +488,7 @@ export function renderWaitlistPage(options: WaitlistPageOptions = {}): string {
         maxlength="254"
         required
       />
-      <button type="submit">Join the beta</button>
+      <button type="submit">Join the waitlist</button>
     </form>
     ${
       options.deleteCode
@@ -467,24 +498,22 @@ export function renderWaitlistPage(options: WaitlistPageOptions = {}): string {
           </p>`
         : ""
     }
-    <form id="waitlist-delete" class="waitlist-form" method="post" action="/waitlist/delete">
-      <label for="waitlist-remove-email">Remove an email from this browser</label>
-      <input id="waitlist-remove-email" name="email" type="email" autocomplete="email" required />
-      <button type="submit">Remove my email</button>
-    </form>
-    <form id="waitlist-code-delete" class="waitlist-form" method="post" action="/waitlist/delete">
-      <label for="waitlist-code-email">Email</label>
-      <input id="waitlist-code-email" name="email" type="email" required />
-      <label for="waitlist-delete-code">Deletion code</label>
-      <input id="waitlist-delete-code" name="code" required />
-      <button type="submit">Remove with code</button>
-    </form>
+    <details class="waitlist-manage">
+      <summary>Already joined? Manage your entry</summary>
+      <form id="waitlist-delete" class="waitlist-form" method="post" action="/waitlist/delete">
+        <label for="waitlist-remove-email">Email</label>
+        <input id="waitlist-remove-email" name="email" type="email" autocomplete="email" required />
+        <label for="waitlist-delete-code">Deletion code (optional)</label>
+        <input id="waitlist-delete-code" name="code" />
+        <p class="field-help">Leave the code blank to remove the entry linked to this browser.</p>
+        <button type="submit" class="secondary">Remove my entry</button>
+      </form>
+    </details>
     <p id="waitlist-status" class="muted ${messageClass}" role="status" aria-live="polite">
       ${message}
     </p>
     <p class="muted">
-      We only use this address to contact you about the beta. No third-party analytics or
-      advertising.
+      We only use this address for launch updates. No third-party analytics or advertising.
     </p>`.toString();
 
   return documentShell({

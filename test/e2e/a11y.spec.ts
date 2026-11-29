@@ -67,7 +67,7 @@ test("settings page has no WCAG A/AA violations", async ({ context, page }) => {
   expect(seed.ok()).toBeTruthy();
   await page.goto("/settings");
   await expect(page.locator("#push-toggle")).toBeVisible();
-  await expect(page.locator("#push-toggle")).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator("#push-toggle")).toHaveText("Enable push");
   await expectNoViolations(page);
 
   await page.locator("#purge-account button[type=submit]").click();

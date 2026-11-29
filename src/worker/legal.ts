@@ -43,14 +43,14 @@ export function renderPrivacyPage(path = "/privacy"): string {
       </li>
       <li>
         <strong>Local preferences.</strong> Your light/dark theme choice is stored in your browser's
-        local storage. If you start a verified-claim recovery, the pending recovery proof (username,
-        token, verification text, and recovery secret) is also stored locally for up to 25 hours so
-        a reload can complete it; it is cleared on success or expiry. Use a private browser profile
-        on shared devices.
+        local storage. If you start a verified username recovery, the pending recovery proof
+        (username, token, verification text, and recovery secret) is also stored locally for up to
+        25 hours so a reload can complete it; it is cleared on success or expiry. Use a private
+        browser profile on shared devices.
       </li>
       <li>
         <strong>Cookies.</strong> The prototype does not use analytics or advertising cookies. If
-        you claim a username, we set strictly necessary <code>__Host-claim</code> and
+        you link a username, we set strictly necessary <code>__Host-claim</code> and
         <code>__Host-csrf</code> cookies to keep you signed in and protect writes, plus an HttpOnly
         waitlist deletion cookie when you join the waitlist. Push subscriptions are created only if
         you opt in and include a push endpoint, encryption keys, and a device identifier.
@@ -85,21 +85,22 @@ export function renderPrivacyPage(path = "/privacy"): string {
       <li>Operational logs: up to 30 days, except where needed for security or legal matters.</li>
       <li>
         Push subscription: disabled after 90 days without a click and deleted 365 days after
-        creation or last click, or immediately when you unsubscribe, log out that device, recover
-        the claim, or delete your account. Click attribution tokens expire after 24 hours and are
+        creation or last click, or immediately when you unsubscribe, sign out that device, recover
+        access, or delete your account. Click attribution tokens expire after 24 hours and are
         single-use.
       </li>
       <li>
-        Verified claims: retained until you use “Delete my account”; logging out removes device
-        sessions and that device’s push subscription but does not delete the claim or inbox.
+        Verified username links: retained until you use “Delete my account”; signing out removes
+        device sessions and that device’s push subscription but does not delete the linked username
+        or inbox.
       </li>
       <li>
-        Unverified claims: deleted after 30 days without activity, or 7 days after the last device
-        is removed.
+        Unverified links: deleted after 30 days without activity, or 7 days after the last device is
+        removed.
       </li>
       <li>
         Inbox notifications: 30 days undismissed, 7 days after dismissal; deleted-comment
-        revalidation state: 30 days; claim comment/story mappings: 90 days.
+        revalidation state: 30 days; linked comment/story mappings: 90 days.
       </li>
       <li>Abuse rate counters: 2 days; operational logs: up to 30 days as described above.</li>
     </ul>

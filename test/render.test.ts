@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { renderListPage } from "../src/worker/render";
+import { renderItemPage, renderListPage } from "../src/worker/render";
 
 describe("renderListPage", () => {
   it("renders external links with noreferrer and rejects unsafe URLs", () => {
@@ -55,5 +55,63 @@ describe("renderListPage", () => {
 
     expect(html).not.toContain("<script>alert(1)</script>");
     expect(html).toContain("&lt;script&gt;");
+  });
+
+  it("explains the inbox and links the waitlist on the home page", () => {
+    const html = renderListPage({
+      name: "topstories",
+      page: 1,
+      currentPath: "/",
+      snapshot: { generatedAt: 1, items: [] }
+    });
+
+    expect(html).toContain('class="home-intro"');
+    expect(html).toContain('href="/notifications"');
+    expect(html).toContain('href="/waitlist"');
+    expect(html).toContain('href="/recover"');
+    expect(html).toContain('aria-label="Site links"');
+  });
+
+  it("labels the loaded comment count when HN has more comments", () => {
+    const html = renderItemPage({
+      id: 1,
+      storyId: 1,
+      story: {
+        id: 1,
+        title: "Story",
+        by: "pg",
+        time: 1,
+        score: 1,
+        descendants: 3
+      },
+      tree: {
+        id: 1,
+        created_at_i: 1,
+        type: "story",
+        author: "pg",
+        title: "Story",
+        children: []
+      },
+      comments: {
+        nodes: [
+          {
+            id: 2,
+            parentId: 1,
+            author: "bob",
+            createdAt: 1,
+            text: "<p>Hello</p>",
+            deleted: false,
+            children: []
+          }
+        ],
+        total: 2,
+        truncated: false
+      },
+      currentPath: "/item"
+    });
+
+    expect(html).toContain("3 comments on HN");
+    expect(html).toContain("Comments loaded (2)");
+    expect(html).toContain("1 comment is not loaded here");
   });
 });

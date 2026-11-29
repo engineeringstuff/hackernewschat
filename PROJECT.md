@@ -149,6 +149,8 @@ Important semantics:
 - Push clicks consume a `push_clicks` signature hash, update claim activity, and cannot be replayed.
   Terminal delivery failures go to `push_dlq`.
 - Cursors are operational state (`heartbeat`, list refresh leases, notification cursor, prune time).
+- UI terminology: user-facing copy says “linked username” for a claim and “add a device” for
+  pairing. Table, route, and API names remain `claim`/`pair`.
 
 ## Security and correctness invariants
 
