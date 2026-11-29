@@ -21,6 +21,7 @@ export interface SettingsPageOptions {
   csrfToken: string;
   pushPublicKey?: string;
   pushSubscribed: boolean;
+  securityAlerts?: Array<{ kind: string; createdAt: number }>;
 }
 
 function checkbox(name: string, label: string, checked: boolean): string {
@@ -125,12 +126,39 @@ ${options.prefs.mutes.join("\n")}</textarea>
                 >
                   ${options.pushSubscribed ? "Disable push" : "Enable push"}
                 </button>
-                ${options.pushSubscribed ? html`<button type="button" id="push-test" class="text-button">Send test notification</button>` : ""}`
+                <button
+                  type="button"
+                  id="push-test"
+                  class="text-button"
+                  ${options.pushSubscribed ? "" : raw(" hidden")}
+                >
+                  Send test notification
+                </button>`
             : html`<p class="muted">Push is not configured on this deployment.</p>`
           : html`<p><a href="/claim">Verify your profile</a> to enable push.</p>`
       }
       <p id="push-status" class="muted" role="status" aria-live="polite"></p>
     </section>
+    ${
+      options.securityAlerts && options.securityAlerts.length > 0
+        ? html`<section class="settings-section">
+            <h2>Security alerts</h2>
+            <ul class="security-alerts">
+              ${options.securityAlerts.map(
+                (alert) =>
+                  html`<li>
+                    ${
+                      alert.kind === "recovery_requested"
+                        ? "Verified recovery requested"
+                        : "Verified recovery completed"
+                    }
+                    · ${relativeTime(alert.createdAt)}
+                  </li>`
+              )}
+            </ul>
+          </section>`
+        : ""
+    }
     <section class="settings-section">
       <h2>Devices</h2>
       ${
@@ -158,6 +186,24 @@ ${options.prefs.mutes.join("\n")}</textarea>
         </p>
         <button type="submit" class="danger-button">Delete my account</button>
       </form>
+      <dialog
+        id="purge-dialog"
+        class="confirm-dialog"
+        aria-labelledby="purge-dialog-title"
+        aria-describedby="purge-dialog-description"
+      >
+        <form id="purge-confirm" class="confirm-dialog-content">
+          <h2 id="purge-dialog-title">Delete your account?</h2>
+          <p id="purge-dialog-description">
+            This permanently deletes the claim, devices, inbox, preferences, and notification state.
+            This cannot be undone.
+          </p>
+          <div class="confirm-dialog-actions">
+            <button type="button" class="text-button" data-close-dialog>Cancel</button>
+            <button type="submit" class="danger-button">Delete account</button>
+          </div>
+        </form>
+      </dialog>
       <p id="settings-data-status" class="muted" role="status" aria-live="polite"></p>
     </section>`.toString();
 

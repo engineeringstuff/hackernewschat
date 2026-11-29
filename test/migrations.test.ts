@@ -18,10 +18,12 @@ const expectedTables = [
   "notify_dlq",
   "notify_pending",
   "pair_codes",
+  "purged_claims",
   "push_clicks",
   "push_dlq",
   "push_subs",
-  "rate_events"
+  "rate_events",
+  "security_alerts"
 ].sort();
 
 const expectedIndexes = [
@@ -41,7 +43,16 @@ const expectedIndexes = [
   "idx_push_dlq_created_at",
   "idx_push_subs_device_id",
   "idx_push_subs_username",
-  "idx_notifications_checked_at"
+  "idx_security_alerts_username_created_at",
+  "idx_notifications_checked_at",
+  "idx_notify_dlq_created_at",
+  "idx_rate_events_day",
+  "idx_claimed_comments_created_at_i",
+  "idx_claimed_stories_created_at_i",
+  "idx_claim_proofs_expires_at",
+  "idx_pair_codes_expires_at",
+  "idx_claim_recoveries_execute_after",
+  "idx_notifications_dismissed_at"
 ].sort();
 
 describe("d1 migrations", () => {

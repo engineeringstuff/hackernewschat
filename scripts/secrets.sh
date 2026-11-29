@@ -4,7 +4,21 @@ set -euo pipefail
 source "$(dirname "$0")/account.sh"
 require_cloudflare_account
 
+target="${1:-all}"
+
+case "$target" in
+  staging | production | all) ;;
+  *)
+    echo "usage: $0 staging|production|all" >&2
+    exit 2
+    ;;
+esac
+
 for environment in staging production; do
+  if [[ "$target" != "all" && "$target" != "$environment" ]]; then
+    continue
+  fi
+
   config="wrangler.${environment}.toml"
   echo "Setting secrets in ${config}"
 

@@ -879,3 +879,39 @@ describe("cap serialization", () => {
     expect(cap?.suppressed).toBe(1);
   });
 });
+
+describe("tick capacity", () => {
+  it("queues overflow hits instead of stalling the cursor", async () => {
+    const now = Math.floor(Date.now() / 1000);
+    await env.DB.prepare(
+      "INSERT INTO claims (username, created_at, notify_since) VALUES ('alice', ?, ?)"
+    )
+      .bind(now, now)
+      .run();
+
+    const hits = [9101, 9102, 9103].map((id) => ({
+      objectID: String(id),
+      parent_id: 800,
+      story_id: 700,
+      author: "bob",
+      created_at_i: now,
+      story_title: "A story"
+    }));
+
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      const url = urlOf(input);
+      if (url.includes("search_by_date")) {
+        return searchResponse(hits);
+      }
+      return new Response("not found", { status: 404 });
+    });
+
+    const capped = { ...env, TICK_HIT_CAP: "2" } as unknown as typeof env;
+    await runNotificationTick(capped);
+
+    const pending = await env.DB.prepare(
+      "SELECT comment_id FROM notify_pending WHERE comment_id IN (9101, 9102, 9103) ORDER BY comment_id"
+    ).all<{ comment_id: number }>();
+    expect(pending.results?.map((row) => row.comment_id)).toEqual([9103]);
+  });
+});

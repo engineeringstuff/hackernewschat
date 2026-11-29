@@ -446,6 +446,22 @@ export function renderRecoverPage(options: { turnstileSiteKey?: string } = {}): 
       <button type="submit">Start recovery</button>
     </form>
     <div id="recover-result" class="claim-result" role="status" aria-live="polite"></div>
+    <details class="recover-resume">
+      <summary>Resume with a saved recovery code</summary>
+      <form id="recover-resume-form" class="stack-form">
+        <label for="recover-resume-username">Hacker News username</label>
+        <input
+          id="recover-resume-username"
+          name="username"
+          autocomplete="username"
+          maxlength="32"
+          required
+        />
+        <label for="recover-resume-code">Recovery code</label>
+        <input id="recover-resume-code" name="code" required />
+        <button type="submit">Resume recovery</button>
+      </form>
+    </details>
     <p class="muted"><a href="/claim">Back to claiming</a>.</p>`.toString();
 
   return documentShell({

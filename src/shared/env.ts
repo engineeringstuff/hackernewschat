@@ -19,6 +19,9 @@ export interface Env {
   VAPID_PRIVATE_KEY?: string;
   VAPID_SUBJECT?: string;
   ALERT_WEBHOOK_URL?: string;
+  BUILD_SHA?: string;
+  TICK_HIT_CAP?: string;
+  PUSH_TEST_DELAY_MS?: string;
   ITEM_RATE_LIMITER?: RateLimit;
   COMMENTS_RATE_LIMITER?: RateLimit;
   META_RATE_LIMITER?: RateLimit;
@@ -26,7 +29,6 @@ export interface Env {
 }
 
 export interface Variables {
-  cspNonce: string;
   requestId: string;
 }
 

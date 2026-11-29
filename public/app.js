@@ -40,21 +40,63 @@ if (themeToggle) {
 
 if ("serviceWorker" in navigator) {
   let reloadOnControllerChange = false;
-  let updatePrompting = false;
+  let pendingUpdateWorker = null;
 
-  const promptToUpdate = (worker) => {
-    if (updatePrompting) {
+  const activateUpdate = () => {
+    if (!pendingUpdateWorker) {
       return;
     }
 
-    updatePrompting = true;
-    if (window.confirm("A new version is available. Reload now?")) {
-      reloadOnControllerChange = true;
-      worker.postMessage({ type: "SKIP_WAITING" });
-    } else {
-      updatePrompting = false;
-    }
+    const worker = pendingUpdateWorker;
+    pendingUpdateWorker = null;
+    reloadOnControllerChange = true;
+    worker.postMessage({ type: "SKIP_WAITING" });
   };
+
+  const showUpdateBanner = () => {
+    if (document.querySelector("#update-banner")) {
+      return;
+    }
+
+    const banner = document.createElement("div");
+    banner.id = "update-banner";
+    banner.className = "update-banner";
+    banner.setAttribute("role", "region");
+    banner.setAttribute("aria-label", "App update");
+
+    const message = document.createElement("span");
+    message.textContent = "A new version is available.";
+
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "update-banner-action";
+    button.textContent = "Refresh";
+    button.addEventListener("click", activateUpdate);
+
+    banner.append(message, button);
+    document.body.append(banner);
+    announce("A new version is available. Refresh to update.");
+  };
+
+  const handleUpdate = (worker) => {
+    if (pendingUpdateWorker || reloadOnControllerChange) {
+      return;
+    }
+
+    pendingUpdateWorker = worker;
+    if (document.visibilityState === "hidden") {
+      activateUpdate();
+      return;
+    }
+
+    showUpdateBanner();
+  };
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") {
+      activateUpdate();
+    }
+  });
 
   navigator.serviceWorker.addEventListener("controllerchange", () => {
     if (!reloadOnControllerChange) {
@@ -68,7 +110,7 @@ if ("serviceWorker" in navigator) {
       .register("/sw.js", { type: "module", updateViaCache: "none" })
       .then((registration) => {
         if (registration.waiting && navigator.serviceWorker.controller) {
-          promptToUpdate(registration.waiting);
+          handleUpdate(registration.waiting);
         }
 
         registration.addEventListener("updatefound", () => {
@@ -79,7 +121,7 @@ if ("serviceWorker" in navigator) {
 
           worker.addEventListener("statechange", () => {
             if (worker.state === "installed" && navigator.serviceWorker.controller) {
-              promptToUpdate(worker);
+              handleUpdate(worker);
             }
           });
         });
@@ -680,7 +722,14 @@ function loadRecovery() {
       return null;
     }
     const state = JSON.parse(value);
-    if (!state || !state.username || !state.token) {
+    if (
+      !state ||
+      !state.username ||
+      !state.token ||
+      !state.secret ||
+      (state.expiresAt && state.expiresAt <= Math.floor(Date.now() / 1000))
+    ) {
+      clearRecovery();
       return null;
     }
     return state;
@@ -711,6 +760,7 @@ function recoveryCheckButton(state, label) {
   button.id = "recover-check";
   button.dataset.token = state.token;
   button.dataset.username = state.username;
+  button.dataset.secret = state.secret || "";
   button.textContent = label;
   return button;
 }
@@ -753,8 +803,32 @@ function renderRecovery(state) {
   message.textContent = "Paste this into your Hacker News profile “about”, then check recovery:";
   const code = document.createElement("code");
   code.textContent = state.text || "";
-  recoverResult.append(message, code, recoveryCheckButton(state, "I have added it"));
+  const savedCode = document.createElement("code");
+  savedCode.textContent = `Recovery code: ${state.token}:${state.secret}`;
+  recoverResult.append(message, code, savedCode, recoveryCheckButton(state, "I have added it"));
 }
+
+const recoverResumeForm = document.querySelector("#recover-resume-form");
+recoverResumeForm?.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const username = form.querySelector("input[name=username]")?.value.trim();
+  const raw = form.querySelector("input[name=code]")?.value.trim() ?? "";
+  const [token, secret] = raw.split(":");
+  if (!username || !token || !secret || !recoverResult) {
+    return;
+  }
+  const state = {
+    username,
+    token,
+    secret,
+    text: "",
+    expiresAt: null,
+    executeAfter: null
+  };
+  saveRecovery(state);
+  renderRecovery(state);
+});
 
 const savedRecovery = loadRecovery();
 if (savedRecovery) {
@@ -792,6 +866,7 @@ recoverForm?.addEventListener("submit", async (event) => {
       username: input.value.trim(),
       token: data.verification.token,
       text: data.verification.text,
+      secret: data.verification.secret,
       expiresAt: data.verification.expiresAt ?? null,
       executeAfter: null
     };
@@ -810,7 +885,8 @@ document.addEventListener("click", async (event) => {
 
   const token = button.dataset.token;
   const username = button.dataset.username;
-  if (!token || !username || !recoverResult) {
+  const secret = button.dataset.secret;
+  if (!token || !username || !secret || !recoverResult) {
     return;
   }
 
@@ -821,20 +897,30 @@ document.addEventListener("click", async (event) => {
     const response = await postJson("/api/recover/check", {
       username,
       token,
+      secret,
       turnstileToken: turnstileToken()
     });
     const data = await response.json().catch(() => ({}));
     if (response.status === 202) {
-      const state = loadRecovery() ?? { username, token, text: "", expiresAt: null };
+      const state = loadRecovery() ?? {
+        username,
+        token,
+        secret,
+        text: "",
+        expiresAt: null
+      };
       state.username = username;
       state.token = token;
+      state.secret = secret;
       state.executeAfter = data.executeAfter ?? null;
       saveRecovery(state);
       renderRecovery(state);
       return;
     }
     if (!response.ok) {
-      clearRecovery();
+      if (response.status === 400 || response.status === 401) {
+        clearRecovery();
+      }
       throw new Error("recovery_failed");
     }
     clearRecovery();
@@ -943,18 +1029,42 @@ document.addEventListener("click", async (event) => {
 });
 
 const purgeForm = document.querySelector("#purge-account");
+const purgeDialog = document.querySelector("#purge-dialog");
+const purgeConfirm = document.querySelector("#purge-confirm");
 const settingsDataStatus = document.querySelector("#settings-data-status");
 
-purgeForm?.addEventListener("submit", async (event) => {
+const closePurgeDialog = () => {
+  if (purgeDialog?.open) {
+    purgeDialog.close();
+  }
+};
+
+purgeDialog?.querySelector("[data-close-dialog]")?.addEventListener("click", closePurgeDialog);
+
+purgeDialog?.addEventListener("click", (event) => {
+  if (event.target === purgeDialog) {
+    closePurgeDialog();
+  }
+});
+
+purgeForm?.addEventListener("submit", (event) => {
+  event.preventDefault();
+  if (!settingsDataStatus || !purgeDialog) {
+    return;
+  }
+
+  if (!purgeDialog.open) {
+    purgeDialog.showModal();
+  }
+});
+
+purgeConfirm?.addEventListener("submit", async (event) => {
   event.preventDefault();
   if (!settingsDataStatus) {
     return;
   }
 
-  if (!window.confirm("Delete the account and all inbox data permanently?")) {
-    return;
-  }
-
+  closePurgeDialog();
   settingsDataStatus.textContent = "Deleting…";
 
   try {
@@ -1003,6 +1113,7 @@ if (pushToggle) {
   const setPushLabel = (subscribed) => {
     pushToggle.textContent = subscribed ? "Disable push" : "Enable push";
     pushToggle.setAttribute("aria-pressed", subscribed ? "true" : "false");
+    setTestVisible(subscribed);
   };
   const decodePublicKey = (value) => {
     const padded = value.replace(/-/g, "+").replace(/_/g, "/");
@@ -1052,19 +1163,6 @@ if (pushToggle) {
         setPushStatus("Push was reset after a key change. Enable push again.");
         return;
       }
-      if (current && !subscribed) {
-        const json = current.toJSON();
-        const response = await postJson("/api/push/subscribe", {
-          endpoint: json.endpoint,
-          keys: json.keys
-        });
-        if (response.ok) {
-          subscribed = true;
-          setPushLabel(true);
-          setPushStatus("Push is enabled on this device.");
-          return;
-        }
-      }
       if (current) {
         setPushStatus(subscribed ? "Push is enabled on this device." : "Push is ready to enable.");
       } else {
@@ -1080,6 +1178,11 @@ if (pushToggle) {
   };
 
   const pushTest = document.querySelector("#push-test");
+  const setTestVisible = (visible) => {
+    if (pushTest) {
+      pushTest.hidden = !visible;
+    }
+  };
   pushTest?.addEventListener("click", async () => {
     pushInteracted = true;
     pushTest.disabled = true;
@@ -1178,7 +1281,9 @@ const metricBucket = (milliseconds) => {
   if (milliseconds < 3000) return "lt3000";
   if (milliseconds < 10000) return "lt10000";
   if (milliseconds < 60000) return "lt60000";
-  return "gte60000";
+  if (milliseconds < 180000) return "lt180000";
+  if (milliseconds < 300000) return "lt300000";
+  return "gte300000";
 };
 
 const queueLiveMetric = (event, milliseconds) => {
@@ -1380,10 +1485,14 @@ if (commentsSection && liveComments && commentsSection.dataset.storyId) {
         }
         const data = await response.json().catch(() => null);
         const nextLast = Number(data?.lastCommentId ?? 0);
-        if (nextLast > lastCommentId) {
-          showLiveMessage("New comments are available.", true, "Load new comments");
-        } else if (nextLast === lastCommentId) {
-          showLiveMessage("Comments were edited or deleted.", true, "Refresh comments");
+        if (nextLast !== lastCommentId) {
+          showLiveMessage(
+            nextLast > lastCommentId
+              ? "New comments are available."
+              : "Comments were edited or deleted.",
+            true,
+            nextLast > lastCommentId ? "Load new comments" : "Refresh comments"
+          );
         }
       }
     } catch {

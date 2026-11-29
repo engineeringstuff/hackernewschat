@@ -41,13 +41,15 @@ describe("worker", () => {
       environment: string;
       renderVersion: string;
       push: { configured: boolean; keyPairValid: boolean };
+      buildSha: string | null;
     };
 
     expect(body.ok).toBe(true);
     expect(body.environment).toBe("development");
-    expect(body.renderVersion).toBe("v26");
+    expect(body.renderVersion).toBe("v40");
     expect(body.push.configured).toBe(true);
     expect(body.push.keyPairValid).toBe(true);
+    expect(body.buildSha).toBeNull();
   });
 
   it("redirects reply requests to Hacker News", async () => {
@@ -130,7 +132,11 @@ describe("worker", () => {
   it("accepts bucketed live metrics and rejects invalid payloads", async () => {
     const accepted = await SELF.fetch("https://example.com/api/live/metrics", {
       method: "POST",
-      headers: { origin: "https://example.com", "content-type": "application/json" },
+      headers: {
+        origin: "https://example.com",
+        "content-type": "application/json",
+        "x-live-metrics": "1"
+      },
       body: JSON.stringify({
         events: [
           { event: "meta_poll", bucket: "lt100", count: 1 },
@@ -149,9 +155,20 @@ describe("worker", () => {
       { event: "new_comment_age", bucket: "lt3000", count: 2 }
     ]);
 
+    const missingOrigin = await SELF.fetch("https://example.com/api/live/metrics", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ events: [] })
+    });
+    expect(missingOrigin.status).toBe(403);
+
     const invalid = await SELF.fetch("https://example.com/api/live/metrics", {
       method: "POST",
-      headers: { origin: "https://example.com", "content-type": "application/json" },
+      headers: {
+        origin: "https://example.com",
+        "content-type": "application/json",
+        "x-live-metrics": "1"
+      },
       body: JSON.stringify({ events: "nope" })
     });
     expect(invalid.status).toBe(400);
@@ -178,7 +195,7 @@ describe("worker", () => {
     const expected = {
       "/privacy": "Privacy policy",
       "/terms": "Terms of use",
-      "/security": "security@hackandchat.com",
+      "/security": "github.com/engineeringstuff/hackernewschat/security/advisories/new",
       "/dmca": "DMCA Designated Agent"
     };
 

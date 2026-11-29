@@ -25,8 +25,8 @@ Start with `PROJECT.md` for the project overview, architecture, invariants, and 
 
 ## Conventions
 
-- GitHub Actions runs validation only via `npm run ci` on pushes and pull requests; deploys are
-  manual. Do not add hosted deploy jobs.
+- GitHub Actions is currently manual-only (`workflow_dispatch`) until hosted billing is resolved;
+  `npm run ci` is the required local gate. Deploys are manual. Do not add hosted deploy jobs.
 - Keep security headers, TTLs, and cache policy centralised where possible.
 - Use `src/shared/log.ts` for structured logs rather than raw `console.log`.
 - Add unit tests under `test/`; Playwright specs live under `test/e2e/`.

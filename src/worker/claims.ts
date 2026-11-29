@@ -2,6 +2,7 @@ import { fetchItem, fetchUser } from "../shared/hn";
 import type { HnUser } from "../shared/hn";
 import type { Env } from "../shared/env";
 import { log } from "../shared/log";
+import { enqueueSecurityPush } from "../ticker/push";
 import { constantTimeEqual, hashClaimToken, hashPairingCode, randomHex } from "./identity";
 
 const BACKFILL_LIMIT = 200;
@@ -77,17 +78,17 @@ export async function backfillClaim(env: Env, username: string, user: HnUser): P
         statements.push(
           env.DB.prepare(
             `INSERT INTO claimed_comments (comment_id, username, created_at_i)
-             VALUES (?, ?, ?)
+             SELECT ?, ?, ? WHERE EXISTS (SELECT 1 FROM claims WHERE username = ?)
              ON CONFLICT(comment_id) DO NOTHING`
-          ).bind(item.id, username, item.time ?? 0)
+          ).bind(item.id, username, item.time ?? 0, username)
         );
       } else if (item.type === "story" || item.type === "poll") {
         statements.push(
           env.DB.prepare(
             `INSERT INTO claimed_stories (story_id, username, created_at_i)
-             VALUES (?, ?, ?)
+             SELECT ?, ?, ? WHERE EXISTS (SELECT 1 FROM claims WHERE username = ?)
              ON CONFLICT(story_id) DO NOTHING`
-          ).bind(item.id, username, item.time ?? 0)
+          ).bind(item.id, username, item.time ?? 0, username)
         );
       }
     }
@@ -111,10 +112,13 @@ async function startProof(
   username: string,
   purpose: "verify" | "recover",
   ttlSeconds: number,
-  deviceId: string | null
-): Promise<{ token: string; text: string; expiresAt: number }> {
+  deviceId: string | null,
+  withClientSecret = false
+): Promise<{ token: string; text: string; expiresAt: number; secret?: string }> {
   const token = randomHex(24);
   const tokenHash = await hashClaimToken(env, token);
+  const secret = withClientSecret ? randomHex(24) : undefined;
+  const secretHash = secret ? await hashClaimToken(env, secret) : null;
   const now = Math.floor(Date.now() / 1000);
   const expiresAt = now + ttlSeconds;
 
@@ -124,15 +128,17 @@ async function startProof(
       purpose
     ),
     env.DB.prepare(
-      `INSERT INTO claim_proofs (token_hash, username, purpose, device_id, expires_at, created_at)
-       VALUES (?, ?, ?, ?, ?, ?)`
-    ).bind(tokenHash, username, purpose, deviceId, expiresAt, now)
+      `INSERT INTO claim_proofs
+         (token_hash, username, purpose, device_id, expires_at, created_at, client_secret_hash)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`
+    ).bind(tokenHash, username, purpose, deviceId, expiresAt, now, secretHash)
   ]);
 
   return {
     token,
     text: `hackandchat-verify-${token}`,
-    expiresAt
+    expiresAt,
+    ...(secret ? { secret } : {})
   };
 }
 
@@ -153,7 +159,7 @@ export async function checkVerification(
   const tokenHash = await hashClaimToken(env, token);
   const now = Math.floor(Date.now() / 1000);
   const proof = await env.DB.prepare(
-    `SELECT username, purpose, device_id, expires_at, used_at
+    `SELECT username, purpose, device_id, expires_at, used_at, client_secret_hash
        FROM claim_proofs
       WHERE token_hash = ?`
   )
@@ -164,6 +170,7 @@ export async function checkVerification(
       device_id: string | null;
       expires_at: number;
       used_at: number | null;
+      client_secret_hash: string | null;
     }>();
 
   if (
@@ -190,11 +197,27 @@ export async function checkVerification(
   return true;
 }
 
+export class RecoveryPendingError extends Error {}
+
 export async function startRecovery(
   env: Env,
   username: string
-): Promise<{ token: string; text: string; expiresAt: number }> {
-  return startProof(env, username, "recover", RECOVERY_PROOF_TTL_SECONDS, null);
+): Promise<{ token: string; text: string; expiresAt: number; secret: string }> {
+  const now = Math.floor(Date.now() / 1000);
+  const pending = await env.DB.prepare(
+    "SELECT username FROM claim_recoveries WHERE username = ? AND execute_after > ?"
+  )
+    .bind(username, now)
+    .first<{ username: string }>();
+  if (pending) {
+    throw new RecoveryPendingError();
+  }
+  return startProof(env, username, "recover", RECOVERY_PROOF_TTL_SECONDS, null, true) as Promise<{
+    token: string;
+    text: string;
+    expiresAt: number;
+    secret: string;
+  }>;
 }
 
 export interface RecoveryResult {
@@ -205,12 +228,13 @@ export interface RecoveryResult {
 export async function recoverClaim(
   env: Env,
   username: string,
-  token: string
+  token: string,
+  clientSecret?: string
 ): Promise<RecoveryResult> {
   const tokenHash = await hashClaimToken(env, token);
   const now = Math.floor(Date.now() / 1000);
   const proof = await env.DB.prepare(
-    `SELECT username, purpose, device_id, expires_at, used_at
+    `SELECT username, purpose, device_id, expires_at, used_at, client_secret_hash
        FROM claim_proofs
       WHERE token_hash = ?`
   )
@@ -221,6 +245,7 @@ export async function recoverClaim(
       device_id: string | null;
       expires_at: number;
       used_at: number | null;
+      client_secret_hash: string | null;
     }>();
 
   if (
@@ -229,7 +254,10 @@ export async function recoverClaim(
     proof.purpose !== "recover" ||
     proof.device_id !== null ||
     proof.used_at ||
-    proof.expires_at <= now
+    proof.expires_at <= now ||
+    !proof.client_secret_hash ||
+    !clientSecret ||
+    (await hashClaimToken(env, clientSecret)) !== proof.client_secret_hash
   ) {
     return { status: "invalid" };
   }
@@ -267,6 +295,17 @@ export async function recoverClaim(
         .bind(username, now, executeAfter, tokenHash)
         .run();
       log("warn", "verified_claim_recovery_scheduled", { username, executeAfter });
+      await env.DB.prepare(
+        "INSERT INTO security_alerts (username, kind, created_at) VALUES (?, 'recovery_requested', ?)"
+      )
+        .bind(username, now)
+        .run();
+      await enqueueSecurityPush(
+        env,
+        username,
+        "Recovery requested",
+        "A verified-claim recovery was scheduled."
+      );
       return { status: "scheduled", executeAfter };
     }
 
@@ -306,6 +345,12 @@ export async function recoverClaim(
         ${recoveryCondition}`
   ).bind(...proofBindings);
 
+  await env.DB.prepare(
+    "INSERT INTO security_alerts (username, kind, created_at) VALUES (?, 'recovery_completed', ?)"
+  )
+    .bind(username, now)
+    .run();
+
   const results = await env.DB.batch([
     proofUpdate,
     env.DB.prepare(`DELETE FROM claim_recoveries WHERE username = ? ${proofCondition}`).bind(
@@ -323,6 +368,9 @@ export async function recoverClaim(
       tokenHash,
       proofMarker
     ),
+    env.DB.prepare(
+      `DELETE FROM push_clicks WHERE subscription_id IN (SELECT id FROM push_subs WHERE username = ?) ${proofCondition}`
+    ).bind(username, tokenHash, proofMarker),
     env.DB.prepare(`DELETE FROM push_subs WHERE username = ? ${proofCondition}`).bind(
       username,
       tokenHash,

@@ -282,3 +282,57 @@ describe("push queue", () => {
     expect(row?.disabled_at).toBeNull();
   });
 });
+
+it("acknowledges a message whose subscription was purged", async () => {
+  const id = await insertSubscription("https://fcm.googleapis.com/wp/purged");
+  await env.DB.prepare("DELETE FROM push_subs WHERE id = ?").bind(id).run();
+  const testEnv = await pushEnv();
+  let calls = 0;
+  vi.stubGlobal("fetch", async () => {
+    calls += 1;
+    return new Response("", { status: 201 });
+  });
+
+  const queued = batch(message(id));
+  await handleQueue(queued, testEnv as typeof env, {} as ExecutionContext);
+
+  expect(calls).toBe(0);
+  expect(queued.messages[0]?.ack).toHaveBeenCalled();
+});
+
+it("rechecks the subscription immediately before sending", async () => {
+  const id = await insertSubscription("https://fcm.googleapis.com/wp/recheck");
+  await env.DB.prepare("DELETE FROM push_subs WHERE id = ?").bind(id).run();
+  const testEnv = await pushEnv();
+  let calls = 0;
+  vi.stubGlobal("fetch", async () => {
+    calls += 1;
+    return new Response("", { status: 201 });
+  });
+
+  const queued = batch(message(id));
+  await handleQueue(queued, testEnv as typeof env, {} as ExecutionContext);
+
+  expect(calls).toBe(0);
+  expect(queued.messages[0]?.ack).toHaveBeenCalled();
+});
+
+it("stops an in-flight send when the subscription is purged", async () => {
+  const id = await insertSubscription("https://fcm.googleapis.com/wp/in-flight");
+  const base = await pushEnv();
+  const testEnv = { ...base, PUSH_TEST_DELAY_MS: "80" } as typeof env;
+  let calls = 0;
+  vi.stubGlobal("fetch", async () => {
+    calls += 1;
+    return new Response("", { status: 201 });
+  });
+
+  const queued = batch(message(id));
+  const processing = handleQueue(queued, testEnv, {} as ExecutionContext);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  await env.DB.prepare("DELETE FROM push_subs WHERE id = ?").bind(id).run();
+  await processing;
+
+  expect(calls).toBe(0);
+  expect(queued.messages[0]?.ack).toHaveBeenCalled();
+});

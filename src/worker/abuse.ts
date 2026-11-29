@@ -33,13 +33,13 @@ export async function consumeDailyLimit(
   const row = await env.DB.prepare(
     `INSERT INTO rate_events (key, day, n)
      VALUES (?, ?, 1)
-     ON CONFLICT(key, day) DO UPDATE SET n = n + 1
+     ON CONFLICT(key, day) DO UPDATE SET n = n + 1 WHERE n < ?
      RETURNING n`
   )
-    .bind(key, day)
+    .bind(key, day, limit)
     .first<{ n: number }>();
 
-  return (row?.n ?? Number.POSITIVE_INFINITY) <= limit;
+  return row !== null;
 }
 
 export async function verifyTurnstile(c: Context<AppEnv>, token: unknown): Promise<boolean> {

@@ -5,6 +5,7 @@ import { clientIp, consumeDailyLimit, dailyLimitAvailable, verifyTurnstile } fro
 import type { AppEnv } from "../../shared/env";
 import { errorMessage, log } from "../../shared/log";
 import {
+  RecoveryPendingError,
   backfillClaim,
   checkVerification,
   createClaimWithSession,
@@ -275,8 +276,17 @@ claims.post(
       return c.json({ error: "rate_limited" }, 429);
     }
 
-    const verification = await startRecovery(c.env, user.id);
+    let verification;
+    try {
+      verification = await startRecovery(c.env, user.id);
+    } catch (error) {
+      if (error instanceof RecoveryPendingError) {
+        return c.json({ error: "recovery_pending" }, 409);
+      }
+      throw error;
+    }
     await consumeDailyLimit(c.env, `recover:user:${user.id}`, DAILY_LIMITS.recoverUsername);
+    c.header("Cache-Control", "no-store");
     return c.json({ ok: true, username: user.id, verification });
   }
 );
@@ -286,10 +296,16 @@ claims.post(
   rateLimit("recover", RATE_LIMITS.recover.limit, RATE_LIMITS.recover.windowMs),
   async (c) => {
     const body = await c.req
-      .json<{ username?: unknown; token?: unknown; turnstileToken?: unknown }>()
+      .json<{
+        username?: unknown;
+        token?: unknown;
+        secret?: unknown;
+        turnstileToken?: unknown;
+      }>()
       .catch(() => null);
     const username = normalizeUsername(body?.username);
     const token = typeof body?.token === "string" ? body.token.trim() : "";
+    const clientSecret = typeof body?.secret === "string" ? body.secret : undefined;
     const ip = clientIp(c);
 
     if (!(await consumeDailyLimit(c.env, `recover:ip:${ip}`, DAILY_LIMITS.recoverIp))) {
@@ -309,7 +325,7 @@ claims.post(
       return c.json({ error: "unknown_username" }, 404);
     }
 
-    const result = await recoverClaim(c.env, user.id, token);
+    const result = await recoverClaim(c.env, user.id, token, clientSecret);
 
     if (result.status === "scheduled") {
       c.header("Cache-Control", "no-store");

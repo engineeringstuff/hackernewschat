@@ -1,7 +1,7 @@
 import securityHeaders from "../../config/security-headers.json";
 
-export function contentSecurityPolicy(nonce: string, claim: boolean): string {
-  const scriptSrc = ["'self'", `'nonce-${nonce}'`];
+export function contentSecurityPolicy(claim: boolean): string {
+  const scriptSrc = ["'self'"];
   const connectSrc = ["'self'"];
   const frameSrc: string[] = [];
 

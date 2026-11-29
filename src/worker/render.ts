@@ -426,6 +426,7 @@ export interface WaitlistPageOptions {
   currentPath?: string;
   status?: string;
   error?: string;
+  deleteCode?: string;
 }
 
 export function renderWaitlistPage(options: WaitlistPageOptions = {}): string {
@@ -458,11 +459,32 @@ export function renderWaitlistPage(options: WaitlistPageOptions = {}): string {
       />
       <button type="submit">Join the beta</button>
     </form>
+    ${
+      options.deleteCode
+        ? html`<p class="notice">
+            Save this deletion code; it removes the email even if this browser is cleared:
+            <code>${options.deleteCode}</code>
+          </p>`
+        : ""
+    }
+    <form id="waitlist-delete" class="waitlist-form" method="post" action="/waitlist/delete">
+      <label for="waitlist-remove-email">Remove an email from this browser</label>
+      <input id="waitlist-remove-email" name="email" type="email" autocomplete="email" required />
+      <button type="submit">Remove my email</button>
+    </form>
+    <form id="waitlist-code-delete" class="waitlist-form" method="post" action="/waitlist/delete">
+      <label for="waitlist-code-email">Email</label>
+      <input id="waitlist-code-email" name="email" type="email" required />
+      <label for="waitlist-delete-code">Deletion code</label>
+      <input id="waitlist-delete-code" name="code" required />
+      <button type="submit">Remove with code</button>
+    </form>
     <p id="waitlist-status" class="muted ${messageClass}" role="status" aria-live="polite">
       ${message}
     </p>
     <p class="muted">
-      We only use this address to contact you about the beta. No analytics.
+      We only use this address to contact you about the beta. No third-party analytics or
+      advertising.
     </p>`.toString();
 
   return documentShell({

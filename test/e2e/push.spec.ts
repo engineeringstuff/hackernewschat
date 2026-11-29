@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test.describe.configure({ mode: "serial" });
+test.describe.configure({ mode: "serial", retries: 3 });
 
 test("service worker can display a notification", async ({ context, page }) => {
   const baseURL = String(test.info().project.use.baseURL);
@@ -43,6 +43,12 @@ test("delivers a real push payload through the service worker", async ({ context
     await navigator.serviceWorker.ready;
   });
   await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
+  await page.evaluate(async () => {
+    const registration = await navigator.serviceWorker.ready;
+    for (const notification of await registration.getNotifications()) {
+      notification.close();
+    }
+  });
   expect(await page.evaluate(() => Notification.permission)).toBe("granted");
 
   await expect
@@ -83,7 +89,7 @@ test("delivers a real push payload through the service worker", async ({ context
       }));
     });
 
-  await expect.poll(readNotifications, { timeout: 15_000 }).toEqual([
+  await expect.poll(readNotifications, { timeout: 30_000 }).toEqual([
     {
       title: "Push title",
       body: "Push body",

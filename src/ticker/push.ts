@@ -6,7 +6,8 @@ import {
   PUSH_MAX_SUBSCRIPTIONS_PER_USER,
   pushClickUrl,
   pushConfigured,
-  vapidFingerprint
+  vapidFingerprint,
+  vapidKeyPairValid
 } from "../shared/push";
 import type { PushMessage } from "../shared/queue";
 
@@ -31,7 +32,7 @@ function hourKey(timestamp: number): string {
 }
 
 export async function enqueuePush(env: Env, options: PushEnqueueOptions): Promise<void> {
-  if (!pushConfigured(env)) {
+  if (!pushConfigured(env) || !(await vapidKeyPairValid(env))) {
     return;
   }
 
@@ -119,7 +120,7 @@ export async function enqueueTestPush(
   username: string,
   deviceId: string
 ): Promise<number> {
-  if (!pushConfigured(env)) {
+  if (!pushConfigured(env) || !(await vapidKeyPairValid(env))) {
     return 0;
   }
 
@@ -168,4 +169,46 @@ export async function enqueueTestPush(
     await env.PUSH_QUEUE.sendBatch(chunk.map((message) => ({ body: message })));
   }
   return messages.length;
+}
+
+export async function enqueueSecurityPush(
+  env: Env,
+  username: string,
+  title: string,
+  body: string
+): Promise<void> {
+  if (!pushConfigured(env) || !(await vapidKeyPairValid(env))) {
+    return;
+  }
+  const fingerprint = await vapidFingerprint(env);
+  if (!fingerprint) {
+    return;
+  }
+  const subscriptions = await env.DB.prepare(
+    "SELECT id FROM push_subs WHERE username = ? AND disabled_at IS NULL AND vapid_fingerprint = ? LIMIT ?"
+  )
+    .bind(username, fingerprint, PUSH_MAX_SUBSCRIPTIONS_PER_USER)
+    .all<{ id: number }>();
+  if (!subscriptions.results?.length) {
+    return;
+  }
+  const now = Math.floor(Date.now() / 1000);
+  const messages: PushMessage[] = subscriptions.results.map((subscription) => ({
+    notificationId: 0,
+    username,
+    subscriptionId: subscription.id,
+    commentId: 0,
+    storyId: 0,
+    storyTitle: "",
+    title,
+    body,
+    url: "/settings",
+    tag: "security",
+    createdAt: now
+  }));
+  for (let index = 0; index < messages.length; index += 100) {
+    await env.PUSH_QUEUE.sendBatch(
+      messages.slice(index, index + 100).map((message) => ({ body: message }))
+    );
+  }
 }

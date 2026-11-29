@@ -188,8 +188,9 @@ export async function insertSessionToken(
     env.DB.prepare(
       `INSERT INTO claim_tokens
          (token_hash, username, device_id, label, created_at, last_seen_at)
-       VALUES (?, ?, ?, ?, ?, ?)`
-    ).bind(session.tokenHash, username, session.deviceId, label.slice(0, 120), now, now),
+       SELECT ?, ?, ?, ?, ?, ?
+        WHERE EXISTS (SELECT 1 FROM claims WHERE username = ?)`
+    ).bind(session.tokenHash, username, session.deviceId, label.slice(0, 120), now, now, username),
     env.DB.prepare("UPDATE claims SET last_seen_at = ? WHERE username = ?").bind(now, username)
   ]);
 }

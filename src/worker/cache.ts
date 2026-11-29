@@ -62,7 +62,39 @@ function notModified(response: Response, request?: Request): Response {
   });
 }
 
+const keyLocks = new Map<string, Promise<void>>();
+
+async function withKeyLock<T>(key: string, work: () => Promise<T>): Promise<T> {
+  const previous = keyLocks.get(key) ?? Promise.resolve();
+  let release!: () => void;
+  const current = previous.then(
+    () =>
+      new Promise<void>((resolve) => {
+        release = resolve;
+      })
+  );
+  keyLocks.set(key, current);
+  await previous;
+  try {
+    return await work();
+  } finally {
+    release();
+    if (keyLocks.get(key) === current) {
+      keyLocks.delete(key);
+    }
+  }
+}
+
 export async function cachedResponse(
+  key: Request,
+  ttlSeconds: number,
+  load: () => Promise<Response>,
+  clientRequest?: Request
+): Promise<Response> {
+  return withKeyLock(key.url, () => cachedResponseUnlocked(key, ttlSeconds, load, clientRequest));
+}
+
+async function cachedResponseUnlocked(
   key: Request,
   ttlSeconds: number,
   load: () => Promise<Response>,
@@ -85,7 +117,11 @@ export async function cachedResponse(
     response = await load();
   } catch (error) {
     if (cached) {
-      return notModified(copyForClient(cached, "no-store"), clientRequest);
+      const cachedAt = Number(cached.headers.get(CACHED_AT_HEADER));
+      const age = Number.isFinite(cachedAt) ? Date.now() - cachedAt : Number.POSITIVE_INFINITY;
+      if (age <= (TTL.stale + ttlSeconds) * 1000) {
+        return notModified(copyForClient(cached, "no-store"), clientRequest);
+      }
     }
     throw error;
   }

@@ -84,7 +84,10 @@ export async function prune(env: Env, now = Math.floor(Date.now() / 1000)): Prom
               OR (c.verified_at IS NULL
                   AND COALESCE(t.last_seen_at, t.created_at) < ?)
         )`
-    ).bind(now - 180 * DAY, now - 30 * DAY)
+    ).bind(now - 180 * DAY, now - 30 * DAY),
+    env.DB.prepare(
+      "DELETE FROM claim_tokens WHERE NOT EXISTS (SELECT 1 FROM claims c WHERE c.username = claim_tokens.username)"
+    )
   ]);
 
   const unused = await env.DB.prepare(

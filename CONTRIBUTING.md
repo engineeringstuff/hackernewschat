@@ -21,8 +21,8 @@ npm run ci
 ```
 
 This runs typechecking, linting, formatting, generated-file checks, Vitest with coverage thresholds,
-and Playwright. GitHub Actions also runs the gate on pushes and pull requests; run it locally
-before opening a pull request. If you change HTML/cache output, bump `RENDER_VERSION`; if you change the service
+and Playwright. GitHub Actions is manual-only while hosted billing is unresolved; run the local
+gate before opening a pull request. If you change HTML/cache output, bump `RENDER_VERSION`; if you change the service
 worker policy/paths, run `npm run paths:sync && npm run version:sync`.
 
 Guidelines:
@@ -37,5 +37,5 @@ Guidelines:
 
 ## Security
 
-Do not open a public issue for a vulnerability. Email `security@hackandchat.com`; see
+Do not open a public issue for a vulnerability. Use GitHub Security Advisories; see
 [`SECURITY.md`](SECURITY.md).

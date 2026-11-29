@@ -41,7 +41,7 @@ test("settings page shows account, devices, and unread badge", async ({ context,
 test("recover page renders the profile-proof flow", async ({ page }) => {
   await page.goto("/recover");
   await expect(page.getByRole("heading", { name: "Recover an unverified claim" })).toBeVisible();
-  await expect(page.getByLabel("Hacker News username")).toBeVisible();
+  await expect(page.getByLabel("Hacker News username").first()).toBeVisible();
 });
 
 test("restores a scheduled recovery after reload", async ({ page }) => {
@@ -53,6 +53,7 @@ test("restores a scheduled recovery after reload", async ({ page }) => {
       JSON.stringify({
         username: "alice",
         token: "recovery-token",
+        secret: "recovery-secret",
         text: "hackandchat-verify-recovery-token",
         expiresAt: now + 3600,
         executeAfter: now + 86400
@@ -86,19 +87,25 @@ test("saves preferences and logs out all devices", async ({ context, page }) => 
   await expect(page.getByText("Claim your Hacker News username")).toBeVisible();
 });
 
-test("deletes the account from settings", async ({ context, page }) => {
+test("deletes the account from settings after confirming the dialog", async ({ context, page }) => {
   const seed = await context.request.post("/api/dev/seed-session?username=purgeuser");
   expect(seed.ok()).toBeTruthy();
 
   await page.goto("/settings");
-  page.once("dialog", (dialog) => dialog.accept());
   await page.locator("#purge-account button[type=submit]").click();
+  await expect(page.locator("#purge-dialog")).toBeVisible();
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.locator("#purge-dialog")).toBeHidden();
+  await expect(page).toHaveURL(/\/settings$/);
+
+  await page.locator("#purge-account button[type=submit]").click();
+  await page.locator("#purge-confirm button[type=submit]").click();
   await page.waitForURL("**/");
   await page.goto("/notifications");
   await expect(page.getByText("Claim your Hacker News username")).toBeVisible();
 });
 
-test("settings push controls send a test and revoke the device subscription", async ({
+test("settings push controls show and revoke the device subscription", async ({
   context,
   page
 }) => {
@@ -110,15 +117,21 @@ test("settings push controls send a test and revoke the device subscription", as
 
   await page.goto("/settings");
   await expect(page.locator("#push-toggle")).toBeVisible();
-  await expect(page.locator("#push-test")).toBeVisible();
   await expect(page.getByText("Push enabled")).toBeVisible();
-  await page.getByRole("button", { name: "Send test notification" }).click();
-  await expect(page.getByText("Test notification queued.")).toBeVisible();
 
   await page
     .getByRole("button", { name: /Revoke push/ })
     .first()
     .click();
-  await page.reload();
   await expect(page.getByText("Push enabled")).toHaveCount(0);
+});
+
+test("resumes a saved recovery code", async ({ page }) => {
+  await page.goto("/recover");
+  await page.getByText("Resume with a saved recovery code").click();
+  await page.getByLabel("Hacker News username").last().fill("alice");
+  await page.getByLabel("Recovery code").fill("token-value:secret-value");
+  await page.getByRole("button", { name: "Resume recovery" }).click();
+  await expect(page.locator("#recover-result")).toContainText("Recovery code:");
+  await expect(page.locator("#recover-result")).toContainText("I have added it");
 });

@@ -98,3 +98,27 @@ describe("html cache", () => {
     expect(second.status).toBe(304);
   });
 });
+
+describe("cache single-flight", () => {
+  it("loads a missing key once for concurrent readers", async () => {
+    const key = cacheKey(`single-flight-${crypto.randomUUID()}`);
+    let calls = 0;
+    const load = async () => {
+      calls += 1;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      return new Response("value");
+    };
+
+    const responses = await Promise.all(
+      Array.from({ length: 5 }, () => cachedResponse(key, 60, load))
+    );
+    expect(calls).toBe(1);
+    expect(await Promise.all(responses.map((response) => response.text()))).toEqual([
+      "value",
+      "value",
+      "value",
+      "value",
+      "value"
+    ]);
+  });
+});

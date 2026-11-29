@@ -27,8 +27,13 @@ if [[ ! "$answer" =~ ^[Yy]$ ]]; then
   exit 1
 fi
 
+build_sha="$(git rev-parse HEAD)"
+if [[ -n "$(git status --porcelain --untracked-files=all)" ]]; then
+  build_sha="${build_sha}-dirty"
+  echo "Warning: deploying a dirty worktree as ${build_sha}" >&2
+fi
 npx wrangler d1 migrations apply "$database" --remote --config "$config"
-npx wrangler deploy --config "$config"
+npx wrangler deploy --config "$config" --var BUILD_SHA:"$build_sha"
 
 if [[ -n "${BASE_URL:-}" ]]; then
   EXPECTED_ENVIRONMENT="$environment" BASE_URL="$BASE_URL" bash scripts/smoke.sh

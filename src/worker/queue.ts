@@ -92,6 +92,20 @@ async function processMessage(
       return;
     }
 
+    const testDelay = Number(env.PUSH_TEST_DELAY_MS);
+    if (Number.isFinite(testDelay) && testDelay > 0) {
+      await new Promise((resolve) => setTimeout(resolve, testDelay));
+    }
+
+    // Re-check immediately before any provider request so purge/revoke wins.
+    const live = await env.DB.prepare("SELECT id FROM push_subs WHERE id = ? AND username = ?")
+      .bind(subscription.id, body.username)
+      .first<{ id: number }>();
+    if (!live) {
+      message.ack();
+      return;
+    }
+
     if (subscription.vapid_fingerprint !== vapidFingerprintValue) {
       await disableSubscription(env, subscription.id);
       await alert(env, "push_vapid_rotated", { subscriptionId: subscription.id });

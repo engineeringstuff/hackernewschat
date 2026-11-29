@@ -11,10 +11,12 @@ import { cacheKey, cachedJson, cachedResponse } from "../cache";
 import { DEV_ITEM_ID, devStory, devTree } from "../dev-fixtures";
 import { buildCommentTree, commentsEtag, flattenComments, serializeComment } from "../comments";
 import { refreshListSnapshots } from "../lists";
-import { saveWaitlistEmail } from "../waitlist";
+import { setCookie } from "hono/cookie";
+import { saveWaitlistEmail, waitlistCookieName } from "../waitlist";
 import { csrfGuard } from "../middleware";
 import { applyPushClick } from "../push";
 import { rateLimit } from "../rate-limit";
+import { clientIp, consumeDailyLimit } from "../abuse";
 import { recordLiveMetrics } from "../live-metrics";
 import { issueSession } from "../identity";
 
@@ -39,6 +41,7 @@ api.get("/health", rateLimit("health", 120, 60_000), async (c) => {
       configured: pushConfig,
       keyPairValid: pushConfig ? await vapidKeyPairValid(c.env) : false
     },
+    buildSha: c.env.BUILD_SHA ?? null,
     now: Date.now()
   });
 });
@@ -225,6 +228,12 @@ api.get(
     };
 
     if (cached.status === 304) {
+      if (c.req.query("summary") === "1") {
+        return new Response(null, {
+          status: 304,
+          headers: { "cache-control": "no-store", "x-robots-tag": "noindex, nofollow" }
+        });
+      }
       return withRobots(cached);
     }
     if (!cached.ok) {
@@ -253,7 +262,7 @@ api.get(
           status: 200,
           headers: {
             "content-type": "application/json; charset=utf-8",
-            "cache-control": cached.headers.get("Cache-Control") ?? `public, max-age=${TTL.tree}`,
+            "cache-control": "no-store",
             "x-robots-tag": "noindex, nofollow",
             ETag: cached.headers.get("ETag") ?? ""
           }
@@ -311,7 +320,16 @@ api.post(
       return c.json({ error: "invalid_email" }, 400);
     }
 
-    await saveWaitlistEmail(c.env, email);
+    const deleteToken = await saveWaitlistEmail(c.env, email);
+    if (deleteToken) {
+      setCookie(c, await waitlistCookieName(email), deleteToken, {
+        path: "/",
+        maxAge: 365 * 24 * 60 * 60,
+        httpOnly: true,
+        secure: new URL(c.req.url).protocol === "https:",
+        sameSite: "Lax"
+      });
+    }
     return c.json({ ok: true });
   }
 );
@@ -359,8 +377,8 @@ api.post("/dev/seed-session", async (c) => {
   const requested = c.req.query("username") ?? "devuser";
   const username = /^[a-z0-9-]{3,32}$/.test(requested) ? requested : "devuser";
   const demo = c.req.query("demo") === "1";
-  const author = demo ? "pg" : "dev-author";
-  const storyTitle = demo ? "Ask HN: What are you working on?" : "Dev story";
+  const author = demo ? "demo_alice" : "dev-author";
+  const storyTitle = demo ? "Ask Hack and Chat: what are you building?" : "Dev story";
   const snippet = demo ? "We use a small Postgres cluster and a lot of boring code." : "Dev reply";
   const now = Math.floor(Date.now() / 1000);
 
@@ -423,8 +441,11 @@ api.post("/dev/seed-session", async (c) => {
 
 api.post("/live/metrics", rateLimit("live-metrics", 120, 60_000), async (c) => {
   const origin = c.req.header("origin");
-  if (origin && origin !== new URL(c.req.url).origin) {
+  if (origin !== new URL(c.req.url).origin) {
     return c.json({ error: "origin_mismatch" }, 403);
+  }
+  if (!(await consumeDailyLimit(c.env, `live:metrics:ip:${clientIp(c)}`, 500))) {
+    return c.json({ error: "rate_limited" }, 429);
   }
   const body = await c.req.json<{ events?: unknown }>().catch(() => null);
   if (!Array.isArray(body?.events)) {

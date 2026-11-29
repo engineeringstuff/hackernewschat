@@ -167,9 +167,9 @@ async function refreshClaimedStories(env: Env): Promise<void> {
         .map((hit) =>
           env.DB.prepare(
             `INSERT INTO claimed_stories (story_id, username, created_at_i)
-             VALUES (?, ?, ?)
+             SELECT ?, ?, ? WHERE EXISTS (SELECT 1 FROM claims WHERE username = ?)
              ON CONFLICT(story_id) DO NOTHING`
-          ).bind(Number(hit.objectID), claim.username, hit.created_at_i)
+          ).bind(Number(hit.objectID), claim.username, hit.created_at_i, claim.username)
         );
 
       for (let index = 0; index < statements.length; index += 100) {

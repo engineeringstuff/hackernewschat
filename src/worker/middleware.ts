@@ -20,14 +20,12 @@ function isClaimPath(path: string): boolean {
 }
 
 export const securityHeaders: MiddlewareHandler<AppEnv> = async (c, next) => {
-  const nonce = crypto.randomUUID().replace(/-/g, "");
   const requestId = crypto.randomUUID();
 
-  c.set("cspNonce", nonce);
   c.set("requestId", requestId);
 
   c.header("X-Request-Id", requestId);
-  c.header("Content-Security-Policy", contentSecurityPolicy(nonce, isClaimPath(c.req.path)));
+  c.header("Content-Security-Policy", contentSecurityPolicy(isClaimPath(c.req.path)));
 
   if (c.env.ENVIRONMENT === "staging") {
     c.header("X-Robots-Tag", "noindex, nofollow");
@@ -49,7 +47,8 @@ export const csrfGuard: MiddlewareHandler<AppEnv> = async (c, next) => {
   if (c.req.method !== "GET" && c.req.method !== "HEAD") {
     const origin = c.req.header("origin");
     const expected = new URL(c.req.url).origin;
-    if (origin !== expected) {
+    const sameSiteFetch = !origin && c.req.header("sec-fetch-site") === "same-origin";
+    if (origin !== expected && !sameSiteFetch) {
       return c.json({ error: "csrf_origin_mismatch" }, 403);
     }
   }

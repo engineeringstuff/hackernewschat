@@ -9,7 +9,9 @@ const BUCKETS = new Set([
   "lt3000",
   "lt10000",
   "lt60000",
-  "gte60000"
+  "lt180000",
+  "lt300000",
+  "gte300000"
 ]);
 
 export interface LiveMetricEvent {

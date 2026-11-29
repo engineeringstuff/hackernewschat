@@ -3,8 +3,7 @@
 An unofficial, read-only Hacker News client with a no-login reply inbox and optional Web Push.
 Posting stays on Hacker News; reply actions deep-link there.
 
-**Staging demo:** [hnchat.mirrexa.ai](https://hnchat.mirrexa.ai)  
-**Planned production domain:** `hackandchat.com` (not yet attached to Cloudflare)
+**Live staging demo:** [hnchat.mirrexa.ai](https://hnchat.mirrexa.ai)
 
 ![Hack and Chat home](docs/screenshots/home-light.png)
 
@@ -21,11 +20,9 @@ Use Hacker News if you only want to read and post there. Hack and Chat is for th
 provide: a no-login reply inbox, optional push notifications, and live comment updates on open
 threads. It never posts, votes, or submits on your behalf, and it is not affiliated with YC.
 
-## Why
+## What it adds
 
-Hacker News is excellent at reading and terrible at notifying you when someone replies to you. This
-project keeps the reading experience simple and adds an inbox without asking for an HN password or
-posting on your behalf.
+The reading experience stays simple; the project adds:
 
 - Server-rendered lists and comment trees with explicit cache/ETag handling.
 - A no-login claim flow: prove control of an HN profile by adding a short verification token to your
@@ -34,7 +31,8 @@ posting on your behalf.
 - Optional Web Push with title-only defaults, opt-in snippets, per-device revoke, and signed
   one-time click attribution.
 - Live comment updates by polling, with a “new comments” affordance instead of forced scrolling.
-- No analytics, advertising, or third-party tracking.
+- No third-party analytics, advertising, or tracking. First-party live-polling timings are stored as
+  aggregate buckets with no identifiers.
 
 ## How it works
 
@@ -59,12 +57,8 @@ opt-in and only for verified claims.
 ## Why this stack?
 
 The read path is deliberately small: one Worker, the Cache API, R2 list snapshots, and Hacker News
-as upstream. Claims, inbox, push, and live polling add D1, KV, Queues, and Durable Objects because
+as upstream. Claims, inbox, push, and live polling add D1, KV, Queues, and a Durable Object because
 they need durable identity, delivery retries, and scheduled work.
-
-If you only want a read-only HN client, ignore those optional layers and deploy the routes, cache,
-and R2 snapshot pieces. The extra infrastructure is isolated to the inbox/push product surface rather
-than required to render stories and comments. The contributor guide documents the boundaries.
 
 ## Local development
 
@@ -72,7 +66,8 @@ Requirements:
 
 - Node.js 22.12+ (`.nvmrc`)
 - npm 11+
-- Cloudflare Workers Paid account only for remote deployment; local development works without it
+- A Cloudflare account with a Workers Paid plan for remote deployment; no account is needed for
+  local development
 - `rsvg-convert` only for regenerating PNG icons
 
 ```sh
@@ -107,36 +102,42 @@ npm run test:e2e
 npm run load-test           # includes list, item, meta, and comment-summary paths
 ```
 
-Run `npm run ci` for the current test and coverage gate. Browser `app.js` and `sw.js` are covered by
-Playwright; `public/sw-policy.js` is also line-instrumented.
+`npm run ci` is the required local gate. Vitest runs in the Workers runtime; Playwright covers the
+main browser and service-worker flows. `npm run coverage:public` and `npm run coverage:sw` report
+page-level `app.js` and `sw.js` coverage; they are diagnostics, not CI thresholds.
 
-CI runs locally with `npm run ci` and on GitHub Actions for pushes and pull requests. The workflow
-never deploys; staging and production deploys remain manual.
+CI is local-only in this repository. Hosted GitHub Actions is not enabled; deploys remain manual.
 
-## Deploying
+## Deploying your own instance
 
-The staging and production configuration is generated from
-[`config/wrangler-resources.json`](config/wrangler-resources.json). Provisioning creates billable
-Cloudflare resources and prompts before doing anything:
+The checked-in [`config/wrangler-resources.json`](config/wrangler-resources.json) contains the
+maintainer's staging D1/KV IDs and Turnstile site key, and
+[`scripts/sync-wrangler.mjs`](scripts/sync-wrangler.mjs) hardcodes the project's custom domains.
+Replace both before deploying your own instance.
+
+You need a Cloudflare account with a Workers Paid plan, an authenticated `wrangler` session, and a
+domain you can attach as a Workers custom domain. Provisioning creates billable resources and
+prompts before doing anything:
 
 ```sh
-CLOUDFLARE_ACCOUNT_ID=... npm run provision
-# paste the returned D1/KV IDs into config/wrangler-resources.json
+CLOUDFLARE_ACCOUNT_ID=... npm run provision -- staging
+# copy the returned D1/KV IDs into config/wrangler-resources.json
+# edit the customDomain values in scripts/sync-wrangler.mjs
 npm run wrangler:sync
-npm run check:resources
-npm run secrets
+node scripts/check-resources.mjs staging
+npm run secrets -- staging
 ```
 
 Then:
 
 ```sh
-BASE_URL=https://hnchat.mirrexa.ai npm run deploy:staging
-BASE_URL=https://hnchat.mirrexa.ai npm run verify:staging
+BASE_URL=https://your-domain.example npm run deploy:staging
+BASE_URL=https://your-domain.example npm run verify:staging
 ```
 
-Production is planned at `https://hackandchat.com`; the domain still needs to be attached to the
-Cloudflare zone and provisioned. Existing staging/development resource names retain the legacy
-`hackernewschat` prefix.
+Repeat with `production` when that environment is configured. The maintainer's staging deployment
+is `https://hnchat.mirrexa.ai`; production is not provisioned. Existing resource names retain the
+legacy `hackernewschat` prefix.
 
 `npm run rollback:staging` and the D1 Time Travel drill are documented in
 [`docs/07. OPERATIONS.md`](docs/07.%20OPERATIONS.md). Do not point the restore drill at production.
@@ -149,11 +150,12 @@ Cloudflare zone and provisioned. Existing staging/development resource names ret
   notification-driven.
 - Push delivery and Turnstile still need validation across real browsers/providers and iOS/iPadOS
   installed PWAs before a public launch.
-- The project re-displays public HN stories and comments. No written HN/YC permission has been
-  obtained; this is an accepted product risk, not legal clearance. Counsel review, takedown/DMCA
-  setup, and the planned production domain are still pending. See
-  [`docs/05. LEGAL-GATES.md`](docs/05.%20LEGAL-GATES.md).
+- The project re-displays public HN stories and comments. See
+  [`docs/05. LEGAL-GATES.md`](docs/05.%20LEGAL-GATES.md) for the content, trademark, privacy, and
+  takedown posture.
 - There is no public push admin dashboard or provider-specific paging integration.
+- Public launch is not cleared. See [`RELEASE.md`](RELEASE.md) for domain, mail, provider, and legal
+  gates.
 
 ## Design and operations notes
 
@@ -169,7 +171,8 @@ validation, and legal sign-off.
 ## Contributing and security
 
 See [`CONTRIBUTING.md`](CONTRIBUTING.md), [`SECURITY.md`](SECURITY.md), and
-[`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md). Please keep deployment manual; CI only validates changes.
+[`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md). Run `npm run ci` before opening a pull request; deploys
+are manual.
 
 ## License
 

@@ -25,7 +25,7 @@ import { parsePreferences } from "../../shared/prefs";
 import { renderSettingsPage } from "../settings";
 import { cacheKey, cachedJson, cachedResponse } from "../cache";
 import { buildCommentTree, commentsEtag, lastCommentCreatedAt, lastCommentId } from "../comments";
-import { getCookie } from "hono/cookie";
+import { getCookie, setCookie } from "hono/cookie";
 import { csrfGuard, noindex, privateNoStore } from "../middleware";
 import { rateLimit } from "../rate-limit";
 import {
@@ -37,9 +37,14 @@ import {
   renderNotImplementedPage,
   renderWaitlistPage
 } from "../render";
-import { pushConfigured } from "../../shared/push";
+import { pushConfigured, vapidKeyPairValid } from "../../shared/push";
 import { recordPushClick } from "../push";
-import { deleteWaitlistEmail, saveWaitlistEmail } from "../waitlist";
+import {
+  deleteWaitlistEmail,
+  saveWaitlistEmail,
+  verifyWaitlistDelete,
+  waitlistCookieName
+} from "../waitlist";
 import { renderDmcaPage, renderPrivacyPage, renderSecurityPage, renderTermsPage } from "../legal";
 
 export const pages = new Hono<AppEnv>();
@@ -242,27 +247,49 @@ pages.get("/terms", (c) => c.html(renderTermsPage(c.req.path)));
 pages.get("/security", (c) => c.html(renderSecurityPage(c.req.path)));
 pages.get("/dmca", (c) => c.html(renderDmcaPage(c.req.path)));
 
-pages.get("/waitlist", (c) =>
-  c.html(
+pages.get("/waitlist", (c) => {
+  const deleteCode = getCookie(c, "waitlist_code");
+  if (deleteCode) {
+    setCookie(c, "waitlist_code", "", {
+      path: "/",
+      maxAge: 0,
+      httpOnly: true,
+      secure: new URL(c.req.url).protocol === "https:",
+      sameSite: "Lax"
+    });
+  }
+  return c.html(
     renderWaitlistPage({
       currentPath: c.req.path,
       status: c.req.query("status"),
-      error: c.req.query("error")
+      error: c.req.query("error"),
+      deleteCode
     })
-  )
-);
+  );
+});
 
 pages.post(
   "/waitlist/delete",
   rateLimit("waitlist", RATE_LIMITS.waitlist.limit, RATE_LIMITS.waitlist.windowMs),
-  csrfGuard,
   async (c) => {
     const form = await c.req.parseBody().catch(() => null);
     const email = normalizeEmail(typeof form?.email === "string" ? form.email : undefined);
-    if (!email) {
-      return c.redirect("/waitlist?error=invalid", 303);
+    const cookieToken = email ? (getCookie(c, await waitlistCookieName(email)) ?? "") : "";
+    const submittedCode = typeof form?.code === "string" ? form.code.trim() : "";
+    const token = submittedCode || cookieToken;
+    if (!email || !token || !(await verifyWaitlistDelete(c.env, email, token))) {
+      return c.redirect("/waitlist?error=not_removable", 303);
     }
     await deleteWaitlistEmail(c.env, email);
+    if (email) {
+      setCookie(c, await waitlistCookieName(email), "", {
+        path: "/",
+        maxAge: 0,
+        httpOnly: true,
+        secure: new URL(c.req.url).protocol === "https:",
+        sameSite: "Lax"
+      });
+    }
     return c.redirect("/waitlist?status=removed", 303);
   }
 );
@@ -285,8 +312,30 @@ pages.post(
       return c.redirect("/waitlist?error=invalid", 303);
     }
 
-    await saveWaitlistEmail(c.env, email);
-    return c.redirect("/waitlist?status=ok", 303);
+    const deleteToken = await saveWaitlistEmail(c.env, email);
+    if (deleteToken) {
+      setCookie(c, await waitlistCookieName(email), deleteToken, {
+        path: "/",
+        maxAge: 365 * 24 * 60 * 60,
+        httpOnly: true,
+        secure: new URL(c.req.url).protocol === "https:",
+        sameSite: "Lax"
+      });
+      setCookie(c, "waitlist_code", deleteToken, {
+        path: "/",
+        maxAge: 60,
+        httpOnly: true,
+        secure: new URL(c.req.url).protocol === "https:",
+        sameSite: "Lax"
+      });
+    }
+    return c.html(
+      renderWaitlistPage({
+        currentPath: "/waitlist",
+        status: "ok",
+        deleteCode: deleteToken ?? undefined
+      })
+    );
   }
 );
 
@@ -350,32 +399,39 @@ pages.get("/settings", noindex, privateNoStore, async (c) => {
     return c.redirect("/claim", 303);
   }
 
-  const [claim, devices, pushDevices, unread, pushSubscription] = await Promise.all([
-    c.env.DB.prepare("SELECT prefs_json FROM claims WHERE username = ?")
-      .bind(session.username)
-      .first<{ prefs_json: string }>(),
-    c.env.DB.prepare(
-      "SELECT device_id, label, created_at, last_seen_at FROM claim_tokens WHERE username = ? ORDER BY created_at DESC"
-    )
-      .bind(session.username)
-      .all<{
-        device_id: string;
-        label: string | null;
-        created_at: number;
-        last_seen_at: number | null;
-      }>(),
-    c.env.DB.prepare(
-      "SELECT DISTINCT device_id FROM push_subs WHERE username = ? AND disabled_at IS NULL"
-    )
-      .bind(session.username)
-      .all<{ device_id: string }>(),
-    getUnreadCount(c.env, session.username),
-    c.env.DB.prepare(
-      "SELECT id FROM push_subs WHERE username = ? AND device_id = ? AND disabled_at IS NULL LIMIT 1"
-    )
-      .bind(session.username, session.deviceId)
-      .first<{ id: number }>()
-  ]);
+  const [claim, devices, pushDevices, unread, pushSubscription, securityAlerts] = await Promise.all(
+    [
+      c.env.DB.prepare("SELECT prefs_json FROM claims WHERE username = ?")
+        .bind(session.username)
+        .first<{ prefs_json: string }>(),
+      c.env.DB.prepare(
+        "SELECT device_id, label, created_at, last_seen_at FROM claim_tokens WHERE username = ? ORDER BY created_at DESC"
+      )
+        .bind(session.username)
+        .all<{
+          device_id: string;
+          label: string | null;
+          created_at: number;
+          last_seen_at: number | null;
+        }>(),
+      c.env.DB.prepare(
+        "SELECT DISTINCT device_id FROM push_subs WHERE username = ? AND disabled_at IS NULL"
+      )
+        .bind(session.username)
+        .all<{ device_id: string }>(),
+      getUnreadCount(c.env, session.username),
+      c.env.DB.prepare(
+        "SELECT id FROM push_subs WHERE username = ? AND device_id = ? AND disabled_at IS NULL LIMIT 1"
+      )
+        .bind(session.username, session.deviceId)
+        .first<{ id: number }>(),
+      c.env.DB.prepare(
+        "SELECT kind, created_at FROM security_alerts WHERE username = ? ORDER BY created_at DESC LIMIT 5"
+      )
+        .bind(session.username)
+        .all<{ kind: string; created_at: number }>()
+    ]
+  );
   return c.html(
     renderSettingsPage({
       username: session.username,
@@ -393,8 +449,15 @@ pages.get("/settings", noindex, privateNoStore, async (c) => {
       })),
       unread,
       csrfToken: session.csrf,
-      pushPublicKey: pushConfigured(c.env) ? c.env.VAPID_PUBLIC_KEY : undefined,
-      pushSubscribed: Boolean(pushSubscription)
+      pushPublicKey:
+        pushConfigured(c.env) && (await vapidKeyPairValid(c.env))
+          ? c.env.VAPID_PUBLIC_KEY
+          : undefined,
+      pushSubscribed: Boolean(pushSubscription),
+      securityAlerts: (securityAlerts.results ?? []).map((alert) => ({
+        kind: alert.kind,
+        createdAt: alert.created_at
+      }))
     })
   );
 });
@@ -493,6 +556,9 @@ pages.post("/logout", privateNoStore, csrfGuard, async (c) => {
 
   await c.env.DB.batch([
     c.env.DB.prepare("DELETE FROM claim_tokens WHERE token_hash = ?").bind(session.tokenHash),
+    c.env.DB.prepare(
+      "DELETE FROM push_clicks WHERE subscription_id IN (SELECT id FROM push_subs WHERE username = ? AND device_id = ?)"
+    ).bind(session.username, session.deviceId),
     c.env.DB.prepare("DELETE FROM push_subs WHERE username = ? AND device_id = ?").bind(
       session.username,
       session.deviceId

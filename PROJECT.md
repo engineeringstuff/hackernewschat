@@ -12,12 +12,12 @@ service never posts on a user's behalf; reply actions open Hacker News.
   Wrangler, Vitest, Playwright.
 - Runtime: Node.js >= 22.12, npm 11.
 - Staging: `https://hnchat.mirrexa.ai` (existing Worker retains the legacy `hackernewschat-staging` resource name).
-- Current release: `v0.3.4` (`8e5a1b7`), deployed to staging as `a3b19b71`; the worktree may be ahead with unreleased checks.
+- Current release tag: `v0.3.4` (`8e5a1b7`). Deployed builds report their `buildSha` at `/api/health`.
 - Planned production domain: `hackandchat.com` (not yet attached to Cloudflare; no DNS or MX records).
 - Production is not provisioned. Creating Cloudflare resources is billable and requires explicit
   maintainer action. Existing staging resources retain the legacy `hackernewschat` prefix.
-- CI runs locally (`npm run ci`) and on GitHub Actions; deploys remain manual. Hosted CI currently
-  depends on resolving the GitHub Actions billing/spending-limit failure.
+- CI runs locally (`npm run ci`); GitHub Actions is manual-only while hosted billing is unresolved.
+  Deploys remain manual. `/api/health` exposes `buildSha` so deployed builds can be identified.
 
 Read next:
 
@@ -140,8 +140,9 @@ Important semantics:
   idle unverified claims expire (30 days inactivity, or 7 days with no device).
 - `claim_proofs.purpose` is `verify` or `recover`. Verification proofs are device-bound; recovery
   proofs are not. Do not weaken this separation.
-- Verified recovery has a 24-hour cooldown with a 25-hour proof; the client persists the pending
-  proof in `localStorage`.
+- Verified recovery has a 24-hour cooldown with a 25-hour proof. The client persists the pending
+  proof and a client-held recovery secret in `localStorage`; the public profile proof alone cannot
+  complete recovery.
 - Notifications are soft-deleted (`deleted_at`) for revalidation/retention.
 - Pending rows have bounded attempts and go to `notify_dlq` when exhausted; deferred retries do not
   consume attempts.
@@ -215,6 +216,8 @@ apply remote migrations before deployment.
   admin dashboard or provider-specific paging.
 - `public/app.js` and `public/sw.js` are E2E-covered; only `public/sw-policy.js` is line-instrumented.
 - Content permission, trademark, DMCA/mailboxes, counsel review, and production provisioning remain
-  external. The waitlist currently has no TTL/deletion path.
-- M3 browser coverage remains limited: no real notificationclick/subscription-change event test,
-  and no line coverage for `public/app.js`/`public/sw.js`.
+  external. New waitlist entries have a 12-month TTL, a displayed deletion code, and browser-token
+  deletion; legacy entries can be removed by the operator with `waitlist:delete`.
+- M3 browser coverage is improved: notificationclick/subscription-change handlers and server-backed
+  polling are tested, and `coverage:public` reports app.js coverage. Service-worker line coverage
+  remains unavailable; the app.js sample is not a CI threshold.

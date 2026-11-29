@@ -15,6 +15,7 @@ const TAIL_WINDOW_SECONDS = 15 * 60;
 const TAIL_INTERVAL_SECONDS = 10 * 60;
 const MAX_WINDOWS_PER_TICK = 10;
 const MAX_WINDOW_PAGES = 10;
+const MAX_TICK_HITS = 5_000;
 const FETCH_BUDGET = 300;
 const FETCH_WAVE = 1;
 const PENDING_LIMIT = 100;
@@ -171,6 +172,14 @@ async function loadCommentAuthors(env: Env, ids: number[]): Promise<Map<number, 
 }
 
 async function cacheAuthor(env: Env, commentId: number, author: string): Promise<void> {
+  if (author) {
+    const purged = await env.DB.prepare("SELECT username FROM purged_claims WHERE username = ?")
+      .bind(author)
+      .first<{ username: string }>();
+    if (purged) {
+      return;
+    }
+  }
   await env.DB.prepare(
     `INSERT INTO comment_authors (comment_id, author, checked_at)
      VALUES (?, ?, ?)
@@ -223,9 +232,11 @@ async function resolveTarget(
     }
 
     await env.DB.prepare(
-      "INSERT INTO claimed_stories (story_id, username, created_at_i) VALUES (?, ?, ?) ON CONFLICT(story_id) DO NOTHING"
+      `INSERT INTO claimed_stories (story_id, username, created_at_i)
+       SELECT ?, ?, ? WHERE EXISTS (SELECT 1 FROM claims WHERE username = ?)
+       ON CONFLICT(story_id) DO NOTHING`
     )
-      .bind(hit.story_id, claim.username, story.time ?? hit.created_at_i)
+      .bind(hit.story_id, claim.username, story.time ?? hit.created_at_i, claim.username)
       .run();
     claimedStories.set(hit.story_id, claim.username);
 
@@ -251,9 +262,11 @@ async function resolveTarget(
       return null;
     }
     await env.DB.prepare(
-      "INSERT INTO claimed_comments (comment_id, username, created_at_i) VALUES (?, ?, ?) ON CONFLICT(comment_id) DO NOTHING"
+      `INSERT INTO claimed_comments (comment_id, username, created_at_i)
+       SELECT ?, ?, ? WHERE EXISTS (SELECT 1 FROM claims WHERE username = ?)
+       ON CONFLICT(comment_id) DO NOTHING`
     )
-      .bind(hit.parent_id, claim.username, hit.created_at_i)
+      .bind(hit.parent_id, claim.username, hit.created_at_i, claim.username)
       .run();
     return { username: claim.username, claim, kind: "reply", parentItem: null };
   }
@@ -288,9 +301,11 @@ async function resolveTarget(
   }
 
   await env.DB.prepare(
-    "INSERT INTO claimed_comments (comment_id, username, created_at_i) VALUES (?, ?, ?) ON CONFLICT(comment_id) DO NOTHING"
+    `INSERT INTO claimed_comments (comment_id, username, created_at_i)
+     SELECT ?, ?, ? WHERE EXISTS (SELECT 1 FROM claims WHERE username = ?)
+     ON CONFLICT(comment_id) DO NOTHING`
   )
-    .bind(hit.parent_id, claim.username, parent.time ?? hit.created_at_i)
+    .bind(hit.parent_id, claim.username, parent.time ?? hit.created_at_i, claim.username)
     .run();
 
   return {
@@ -363,18 +378,22 @@ async function commitCap(
   const day = dayKey(now);
   await env.DB.batch([
     env.DB.prepare(
-      "INSERT INTO cap_seen (username, comment_id, day) VALUES (?, ?, ?) ON CONFLICT(username, comment_id) DO NOTHING"
-    ).bind(username, commentId, day),
+      `INSERT INTO cap_seen (username, comment_id, day)
+       SELECT ?, ?, ? WHERE EXISTS (SELECT 1 FROM claims WHERE username = ?)
+       ON CONFLICT(username, comment_id) DO NOTHING`
+    ).bind(username, commentId, day, username),
     env.DB.prepare(
       `INSERT INTO cap_counters (username, kind, scope_id, day, n, suppressed)
-       VALUES (?, 'inbox_story', ?, ?, 1, 0)
+       SELECT ?, 'inbox_story', ?, ?, 1, 0
+        WHERE EXISTS (SELECT 1 FROM claims WHERE username = ?)
        ON CONFLICT(username, kind, scope_id, day) DO UPDATE SET n = n + 1`
-    ).bind(username, String(storyId), day),
+    ).bind(username, String(storyId), day, username),
     env.DB.prepare(
       `INSERT INTO cap_counters (username, kind, scope_id, day, n, suppressed)
-       VALUES (?, 'inbox_author', ?, ?, 1, 0)
+       SELECT ?, 'inbox_author', ?, ?, 1, 0
+        WHERE EXISTS (SELECT 1 FROM claims WHERE username = ?)
        ON CONFLICT(username, kind, scope_id, day) DO UPDATE SET n = n + 1`
-    ).bind(username, author, day)
+    ).bind(username, author, day, username)
   ]);
 }
 
@@ -517,7 +536,8 @@ async function processHit(
     `INSERT INTO notifications
        (username, comment_id, story_id, parent_id, author, story_title, snippet,
         parent_excerpt, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+     SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?
+      WHERE EXISTS (SELECT 1 FROM claims WHERE username = ?)
      ON CONFLICT(username, comment_id) DO NOTHING
      RETURNING id`
   )
@@ -530,7 +550,8 @@ async function processHit(
       hit.story_title,
       snippet,
       parentExcerpt,
-      hit.created_at_i
+      hit.created_at_i,
+      target.username
     )
     .run<{ id: number }>();
 
@@ -808,7 +829,21 @@ export async function runNotificationTick(env: Env): Promise<void> {
     log("error", "notification_pending_failed", { error: errorMessage(error) });
   }
 
-  const hits = [...hitsById.values()];
+  const maxTickHits = Number(env.TICK_HIT_CAP) || MAX_TICK_HITS;
+  let hits = [...hitsById.values()];
+
+  if (hits.length > maxTickHits) {
+    const overflow = hits.slice(maxTickHits);
+    hits = hits.slice(0, maxTickHits);
+    log("warn", "notification_tick_over_capacity", {
+      hits: hits.length + overflow.length,
+      queued: overflow.length
+    });
+    for (const hit of overflow) {
+      const kind = hit.parent_id !== null && hit.parent_id === hit.story_id ? "story" : "reply";
+      await insertPending(env, hit, kind, now);
+    }
+  }
 
   if (!insertFailure) {
     for (const wave of chunks(hits, FETCH_WAVE)) {

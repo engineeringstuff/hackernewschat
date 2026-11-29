@@ -1,8 +1,25 @@
+import { Buffer } from "node:buffer";
+import { generateKeyPairSync } from "node:crypto";
 import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin";
 import { configDefaults, defineConfig } from "vitest/config";
 
+function createVapidTestKeys(): { publicKey: string; privateKey: string } {
+  const { privateKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
+  const jwk = privateKey.export({ format: "jwk" });
+  if (!jwk.x || !jwk.y || !jwk.d) {
+    throw new Error("Failed to generate a VAPID test key pair.");
+  }
+  const publicKey = Buffer.concat([
+    Buffer.from([4]),
+    Buffer.from(jwk.x, "base64url"),
+    Buffer.from(jwk.y, "base64url")
+  ]).toString("base64url");
+  return { publicKey, privateKey: jwk.d };
+}
+
 export default defineConfig(async () => {
   const migrations = await readD1Migrations("migrations");
+  const vapidTestKeys = createVapidTestKeys();
 
   return {
     plugins: [
@@ -16,9 +33,8 @@ export default defineConfig(async () => {
             TOKEN_HMAC_SECRET: "test-token-secret",
             PAIRING_HMAC_SECRET: "test-pairing-secret",
             CLICK_HMAC_SECRET: "test-click-secret",
-            VAPID_PUBLIC_KEY:
-              "BMcE6dkZJd03mnuFcSC_V8gPx1Xo0I8OHQhlQTz8eYu3H_2nPDF1JO2697GA68K36SWQF5VyesMrBhHgcQwtZyE",
-            VAPID_PRIVATE_KEY: "AcEDbd5NhDFT0oJR8e06fCTNC07eUcx-EguazzXFFP0",
+            VAPID_PUBLIC_KEY: vapidTestKeys.publicKey,
+            VAPID_PRIVATE_KEY: vapidTestKeys.privateKey,
             VAPID_SUBJECT: "mailto:test@example.com"
           }
         }

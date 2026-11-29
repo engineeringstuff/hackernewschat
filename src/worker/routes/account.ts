@@ -8,6 +8,7 @@ import {
   PUSH_VAPID_VERSION,
   pushConfigured,
   vapidFingerprint,
+  vapidKeyPairValid,
   validatePushEndpoint,
   validatePushKeys
 } from "../../shared/push";
@@ -50,20 +51,8 @@ async function withSession(
   };
 }
 
-async function pushCapacityAvailable(
-  env: AppEnv["Bindings"],
-  username: string,
-  existing: { disabled_at: number | null } | null
-): Promise<boolean> {
-  if (existing?.disabled_at === null) {
-    return true;
-  }
-  const count = await env.DB.prepare(
-    "SELECT COUNT(*) AS n FROM push_subs WHERE username = ? AND disabled_at IS NULL"
-  )
-    .bind(username)
-    .first<{ n: number }>();
-  return (count?.n ?? 0) < PUSH_MAX_SUBSCRIPTIONS_PER_USER;
+async function pushReady(env: AppEnv["Bindings"]): Promise<boolean> {
+  return pushConfigured(env) && vapidKeyPairValid(env);
 }
 
 account.get("/unread", async (c) => {
@@ -243,9 +232,15 @@ account.post("/devices/revoke-push", async (c) => {
     return c.json({ error: "invalid_device" }, 400);
   }
 
-  await c.env.DB.prepare("DELETE FROM push_subs WHERE username = ? AND device_id = ?")
-    .bind(session.username, body.deviceId)
-    .run();
+  await c.env.DB.batch([
+    c.env.DB.prepare(
+      "DELETE FROM push_clicks WHERE subscription_id IN (SELECT id FROM push_subs WHERE username = ? AND device_id = ?)"
+    ).bind(session.username, body.deviceId),
+    c.env.DB.prepare("DELETE FROM push_subs WHERE username = ? AND device_id = ?").bind(
+      session.username,
+      body.deviceId
+    )
+  ]);
   return c.json({ ok: true });
 });
 
@@ -258,6 +253,9 @@ account.post("/devices/revoke-all", async (c) => {
   await c.env.DB.batch([
     c.env.DB.prepare("DELETE FROM claim_tokens WHERE username = ?").bind(session.username),
     c.env.DB.prepare("DELETE FROM pair_codes WHERE username = ?").bind(session.username),
+    c.env.DB.prepare(
+      "DELETE FROM push_clicks WHERE subscription_id IN (SELECT id FROM push_subs WHERE username = ?)"
+    ).bind(session.username),
     c.env.DB.prepare("DELETE FROM push_subs WHERE username = ?").bind(session.username)
   ]);
   clearSessionCookies(c);
@@ -309,6 +307,9 @@ account.post("/devices/revoke", async (c) => {
       session.username,
       deviceId
     ),
+    c.env.DB.prepare(
+      "DELETE FROM push_clicks WHERE subscription_id IN (SELECT id FROM push_subs WHERE username = ? AND device_id = ?)"
+    ).bind(session.username, deviceId),
     c.env.DB.prepare("DELETE FROM push_subs WHERE username = ? AND device_id = ?").bind(
       session.username,
       deviceId
@@ -465,6 +466,7 @@ account.post("/account/purge", async (c) => {
     "claimed_comments",
     "claimed_stories",
     "claim_tokens",
+    "security_alerts",
     "claims"
   ];
 
@@ -481,7 +483,10 @@ account.post("/account/purge", async (c) => {
     ...tables.map((table) =>
       c.env.DB.prepare(`DELETE FROM ${table} WHERE username = ?`).bind(session.username)
     ),
-    c.env.DB.prepare("DELETE FROM rate_events WHERE key IN (?, ?)").bind(...rateKeys)
+    c.env.DB.prepare("DELETE FROM rate_events WHERE key IN (?, ?)").bind(...rateKeys),
+    c.env.DB.prepare(
+      "INSERT INTO purged_claims (username, purged_at) VALUES (?, ?) ON CONFLICT(username) DO UPDATE SET purged_at = excluded.purged_at"
+    ).bind(session.username, Math.floor(Date.now() / 1000))
   ]);
   clearSessionCookies(c);
 
@@ -498,7 +503,7 @@ account.post(
     if (session.verifiedAt === null) {
       return c.json({ error: "verification_required" }, 403);
     }
-    if (!pushConfigured(c.env)) {
+    if (!(await pushReady(c.env))) {
       return c.json({ error: "push_unavailable" }, 503);
     }
 
@@ -516,46 +521,73 @@ account.post(
     const now = Math.floor(Date.now() / 1000);
     const ua = (c.req.header("user-agent") ?? "").slice(0, 200) || null;
     const fingerprint = await vapidFingerprint(c.env);
-    await c.env.DB.prepare("DELETE FROM push_subs WHERE endpoint = ? AND username <> ?")
-      .bind(endpoint, session.username)
-      .run();
     const existing = await c.env.DB.prepare(
       "SELECT id, disabled_at FROM push_subs WHERE username = ? AND endpoint = ?"
     )
       .bind(session.username, endpoint)
       .first<{ id: number; disabled_at: number | null }>();
 
-    if (!(await pushCapacityAvailable(c.env, session.username, existing ?? null))) {
+    const values = [
+      session.username,
+      session.deviceId,
+      endpoint,
+      body?.keys?.p256dh,
+      body?.keys?.auth,
+      PUSH_VAPID_VERSION,
+      fingerprint,
+      ua,
+      now
+    ];
+    const insert =
+      existing?.disabled_at === null
+        ? c.env.DB.prepare(
+            `INSERT INTO push_subs
+             (username, device_id, endpoint, p256dh, auth, vapid_version, vapid_fingerprint, ua, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(username, endpoint) DO UPDATE SET
+             device_id = excluded.device_id,
+             p256dh = excluded.p256dh,
+             auth = excluded.auth,
+             ua = excluded.ua,
+             vapid_version = excluded.vapid_version,
+             vapid_fingerprint = excluded.vapid_fingerprint,
+             created_at = excluded.created_at,
+             last_used_at = NULL,
+             disabled_at = NULL
+           RETURNING id`
+          ).bind(...values)
+        : c.env.DB.prepare(
+            `INSERT INTO push_subs
+             (username, device_id, endpoint, p256dh, auth, vapid_version, vapid_fingerprint, ua, created_at)
+           SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?
+            WHERE (SELECT COUNT(*) FROM push_subs
+                    WHERE username = ? AND disabled_at IS NULL) < ?
+           ON CONFLICT(username, endpoint) DO UPDATE SET
+             device_id = excluded.device_id,
+             p256dh = excluded.p256dh,
+             auth = excluded.auth,
+             ua = excluded.ua,
+             vapid_version = excluded.vapid_version,
+             vapid_fingerprint = excluded.vapid_fingerprint,
+             created_at = excluded.created_at,
+             last_used_at = NULL,
+             disabled_at = NULL
+           RETURNING id`
+          ).bind(...values, session.username, PUSH_MAX_SUBSCRIPTIONS_PER_USER);
+    const inserted = await insert.run<{ id: number }>();
+    if (!inserted.results?.length) {
       return c.json({ error: "subscription_limit" }, 409);
     }
 
-    await c.env.DB.prepare(
-      `INSERT INTO push_subs
-         (username, device_id, endpoint, p256dh, auth, vapid_version, vapid_fingerprint, ua, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT(username, endpoint) DO UPDATE SET
-         device_id = excluded.device_id,
-         p256dh = excluded.p256dh,
-         auth = excluded.auth,
-         ua = excluded.ua,
-         vapid_version = excluded.vapid_version,
-         vapid_fingerprint = excluded.vapid_fingerprint,
-         created_at = excluded.created_at,
-         last_used_at = NULL,
-         disabled_at = NULL`
-    )
-      .bind(
-        session.username,
-        session.deviceId,
+    await c.env.DB.batch([
+      c.env.DB.prepare(
+        "DELETE FROM push_clicks WHERE subscription_id IN (SELECT id FROM push_subs WHERE endpoint = ? AND username <> ?)"
+      ).bind(endpoint, session.username),
+      c.env.DB.prepare("DELETE FROM push_subs WHERE endpoint = ? AND username <> ?").bind(
         endpoint,
-        body?.keys?.p256dh,
-        body?.keys?.auth,
-        PUSH_VAPID_VERSION,
-        fingerprint,
-        ua,
-        now
+        session.username
       )
-      .run();
+    ]);
 
     return c.json({ ok: true });
   }
@@ -575,7 +607,7 @@ account.post(
     if (session.verifiedAt === null) {
       return c.json({ error: "verification_required" }, 403);
     }
-    if (!pushConfigured(c.env)) {
+    if (!(await pushReady(c.env))) {
       return c.json({ error: "push_unavailable" }, 503);
     }
 
@@ -595,39 +627,66 @@ account.post(
     )
       .bind(session.username, endpoint)
       .first<{ id: number; disabled_at: number | null }>();
-    if (!(await pushCapacityAvailable(c.env, session.username, existing ?? null))) {
+    const values = [
+      session.username,
+      session.deviceId,
+      endpoint,
+      body?.keys?.p256dh,
+      body?.keys?.auth,
+      PUSH_VAPID_VERSION,
+      fingerprint,
+      ua,
+      now
+    ];
+    const insert =
+      existing?.disabled_at === null
+        ? c.env.DB.prepare(
+            `INSERT INTO push_subs
+             (username, device_id, endpoint, p256dh, auth, vapid_version, vapid_fingerprint, ua, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(username, endpoint) DO UPDATE SET
+             device_id = excluded.device_id,
+             p256dh = excluded.p256dh,
+             auth = excluded.auth,
+             ua = excluded.ua,
+             vapid_version = excluded.vapid_version,
+             vapid_fingerprint = excluded.vapid_fingerprint,
+             created_at = excluded.created_at,
+             last_used_at = NULL,
+             disabled_at = NULL
+           RETURNING id`
+          ).bind(...values)
+        : c.env.DB.prepare(
+            `INSERT INTO push_subs
+             (username, device_id, endpoint, p256dh, auth, vapid_version, vapid_fingerprint, ua, created_at)
+           SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?
+            WHERE (SELECT COUNT(*) FROM push_subs
+                    WHERE username = ? AND disabled_at IS NULL) < ?
+           ON CONFLICT(username, endpoint) DO UPDATE SET
+             device_id = excluded.device_id,
+             p256dh = excluded.p256dh,
+             auth = excluded.auth,
+             ua = excluded.ua,
+             vapid_version = excluded.vapid_version,
+             vapid_fingerprint = excluded.vapid_fingerprint,
+             created_at = excluded.created_at,
+             last_used_at = NULL,
+             disabled_at = NULL
+           RETURNING id`
+          ).bind(...values, session.username, PUSH_MAX_SUBSCRIPTIONS_PER_USER);
+    const inserted = await insert.run<{ id: number }>();
+    if (!inserted.results?.length) {
       return c.json({ error: "subscription_limit" }, 409);
     }
-    await c.env.DB.prepare("DELETE FROM push_subs WHERE endpoint = ? AND username <> ?")
-      .bind(endpoint, session.username)
-      .run();
-    await c.env.DB.prepare(
-      `INSERT INTO push_subs
-       (username, device_id, endpoint, p256dh, auth, vapid_version, vapid_fingerprint, ua, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-     ON CONFLICT(username, endpoint) DO UPDATE SET
-       device_id = excluded.device_id,
-       p256dh = excluded.p256dh,
-       auth = excluded.auth,
-       ua = excluded.ua,
-       vapid_version = excluded.vapid_version,
-       vapid_fingerprint = excluded.vapid_fingerprint,
-       created_at = excluded.created_at,
-       last_used_at = NULL,
-       disabled_at = NULL`
-    )
-      .bind(
-        session.username,
-        session.deviceId,
+    await c.env.DB.batch([
+      c.env.DB.prepare(
+        "DELETE FROM push_clicks WHERE subscription_id IN (SELECT id FROM push_subs WHERE endpoint = ? AND username <> ?)"
+      ).bind(endpoint, session.username),
+      c.env.DB.prepare("DELETE FROM push_subs WHERE endpoint = ? AND username <> ?").bind(
         endpoint,
-        body?.keys?.p256dh,
-        body?.keys?.auth,
-        PUSH_VAPID_VERSION,
-        fingerprint,
-        ua,
-        now
+        session.username
       )
-      .run();
+    ]);
     return c.json({ ok: true });
   }
 );
@@ -643,7 +702,7 @@ account.post(
     if (session.verifiedAt === null) {
       return c.json({ error: "verification_required" }, 403);
     }
-    if (!pushConfigured(c.env)) {
+    if (!(await pushReady(c.env))) {
       return c.json({ error: "push_unavailable" }, 503);
     }
 
@@ -670,9 +729,15 @@ account.post(
       return c.json({ error: "invalid_subscription" }, 400);
     }
 
-    await c.env.DB.prepare("DELETE FROM push_subs WHERE username = ? AND endpoint = ?")
-      .bind(session.username, endpoint)
-      .run();
+    await c.env.DB.batch([
+      c.env.DB.prepare(
+        "DELETE FROM push_clicks WHERE subscription_id IN (SELECT id FROM push_subs WHERE username = ? AND endpoint = ?)"
+      ).bind(session.username, endpoint),
+      c.env.DB.prepare("DELETE FROM push_subs WHERE username = ? AND endpoint = ?").bind(
+        session.username,
+        endpoint
+      )
+    ]);
     return c.json({ ok: true });
   }
 );

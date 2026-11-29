@@ -99,7 +99,7 @@ describe("M1 claims and inbox", () => {
     expect(claim.status).toBe(200);
     const data = (await claim.json()) as {
       username: string;
-      verification: { token: string; text: string };
+      verification: { token: string; text: string; secret: string };
     };
     expect(data.username).toBe("alice");
     expect(data.verification.text).toContain("hackandchat-verify-");
@@ -250,7 +250,7 @@ describe("M1 claims and inbox", () => {
     });
     expect(start.status).toBe(200);
     const startData = (await start.json()) as {
-      verification: { token: string; text: string };
+      verification: { token: string; text: string; secret: string };
     };
     about = startData.verification.text;
 
@@ -259,7 +259,8 @@ describe("M1 claims and inbox", () => {
       headers: { origin, "content-type": "application/json" },
       body: JSON.stringify({
         username: "alice",
-        token: startData.verification.token
+        token: startData.verification.token,
+        secret: startData.verification.secret
       })
     });
     expect(recovered.status).toBe(200);
@@ -287,7 +288,7 @@ describe("M1 claims and inbox", () => {
     });
     const first = cookiesFrom(claimResponse);
     const claimData = (await claimResponse.json()) as {
-      verification: { token: string; text: string };
+      verification: { token: string; text: string; secret: string };
     };
     about = claimData.verification.text;
 
@@ -309,7 +310,7 @@ describe("M1 claims and inbox", () => {
       body: JSON.stringify({ username: "alice" })
     });
     const startData = (await start.json()) as {
-      verification: { token: string; text: string; expiresAt: number };
+      verification: { token: string; text: string; secret: string; expiresAt: number };
     };
     about = startData.verification.text;
 
@@ -318,17 +319,29 @@ describe("M1 claims and inbox", () => {
       headers: { origin, "content-type": "application/json" },
       body: JSON.stringify({
         username: "alice",
-        token: startData.verification.token
+        token: startData.verification.token,
+        secret: startData.verification.secret
       })
     });
     expect(scheduled.status).toBe(202);
     const scheduledData = (await scheduled.json()) as { executeAfter: number };
     expect(startData.verification.expiresAt).toBeGreaterThan(scheduledData.executeAfter);
 
+    const pendingStart = await SELF.fetch(`${origin}/api/recover/start`, {
+      method: "POST",
+      headers: { origin, "content-type": "application/json" },
+      body: JSON.stringify({ username: "alice" })
+    });
+    expect(pendingStart.status).toBe(409);
+
     const recovery = await env.DB.prepare(
       "SELECT proof_hash FROM claim_recoveries WHERE username = 'alice'"
     ).first<{ proof_hash: string }>();
+    const alert = await env.DB.prepare(
+      "SELECT kind FROM security_alerts WHERE username = 'alice' AND kind = 'recovery_requested'"
+    ).first<{ kind: string }>();
     expect(recovery?.proof_hash).toBeTypeOf("string");
+    expect(alert?.kind).toBe("recovery_requested");
 
     await env.DB.prepare("UPDATE claim_recoveries SET execute_after = ? WHERE username = 'alice'")
       .bind(Math.floor(Date.now() / 1000) - 1)
@@ -339,7 +352,8 @@ describe("M1 claims and inbox", () => {
       headers: { origin, "content-type": "application/json" },
       body: JSON.stringify({
         username: "alice",
-        token: startData.verification.token
+        token: startData.verification.token,
+        secret: startData.verification.secret
       })
     });
     expect(executed.status).toBe(200);
@@ -366,7 +380,7 @@ describe("M1 claims and inbox", () => {
     });
     const session = cookiesFrom(claimResponse);
     const claimData = (await claimResponse.json()) as {
-      verification: { token: string; text: string };
+      verification: { token: string; text: string; secret: string };
     };
     about = claimData.verification.text;
 
@@ -418,7 +432,7 @@ describe("M1 claims and inbox", () => {
       body: JSON.stringify({ username: "alice" })
     });
     const startData = (await start.json()) as {
-      verification: { token: string; text: string };
+      verification: { token: string; text: string; secret: string };
     };
     about = startData.verification.text;
 
@@ -427,7 +441,8 @@ describe("M1 claims and inbox", () => {
       headers: { origin, "content-type": "application/json" },
       body: JSON.stringify({
         username: "alice",
-        token: startData.verification.token
+        token: startData.verification.token,
+        secret: startData.verification.secret
       })
     });
     expect(recovered.status).toBe(200);
@@ -458,7 +473,7 @@ describe("M1 claims and inbox", () => {
     });
     const first = cookiesFrom(claimResponse);
     const claimData = (await claimResponse.json()) as {
-      verification: { token: string; text: string };
+      verification: { token: string; text: string; secret: string };
     };
     about = claimData.verification.text;
     await SELF.fetch(`${origin}/api/verify/check`, {
@@ -478,7 +493,7 @@ describe("M1 claims and inbox", () => {
       body: JSON.stringify({ username: "alice" })
     });
     const startData = (await start.json()) as {
-      verification: { token: string; text: string };
+      verification: { token: string; text: string; secret: string };
     };
     about = startData.verification.text;
     await env.DB.prepare(
@@ -492,10 +507,59 @@ describe("M1 claims and inbox", () => {
       headers: { origin, "content-type": "application/json" },
       body: JSON.stringify({
         username: "alice",
-        token: startData.verification.token
+        token: startData.verification.token,
+        secret: startData.verification.secret
       })
     });
     expect(expired.status).toBe(401);
+  });
+
+  it("requires the correct recovery client secret", async () => {
+    about = "";
+    installHnMock();
+    await SELF.fetch(`${origin}/api/claim`, {
+      method: "POST",
+      headers: { origin, "content-type": "application/json" },
+      body: JSON.stringify({ username: "alice" })
+    });
+    const start = await SELF.fetch(`${origin}/api/recover/start`, {
+      method: "POST",
+      headers: { origin, "content-type": "application/json" },
+      body: JSON.stringify({ username: "alice" })
+    });
+    const startData = (await start.json()) as {
+      verification: { token: string; text: string; secret: string };
+    };
+    about = startData.verification.text;
+
+    const missing = await SELF.fetch(`${origin}/api/recover/check`, {
+      method: "POST",
+      headers: { origin, "content-type": "application/json" },
+      body: JSON.stringify({ username: "alice", token: startData.verification.token })
+    });
+    expect(missing.status).toBe(401);
+
+    const wrong = await SELF.fetch(`${origin}/api/recover/check`, {
+      method: "POST",
+      headers: { origin, "content-type": "application/json" },
+      body: JSON.stringify({
+        username: "alice",
+        token: startData.verification.token,
+        secret: "wrong-secret"
+      })
+    });
+    expect(wrong.status).toBe(401);
+
+    const correct = await SELF.fetch(`${origin}/api/recover/check`, {
+      method: "POST",
+      headers: { origin, "content-type": "application/json" },
+      body: JSON.stringify({
+        username: "alice",
+        token: startData.verification.token,
+        secret: startData.verification.secret
+      })
+    });
+    expect(correct.status).toBe(200);
   });
 
   it("binds verification proofs to the issuing device", async () => {
@@ -508,7 +572,7 @@ describe("M1 claims and inbox", () => {
     });
     const first = cookiesFrom(claimResponse);
     const claimData = (await claimResponse.json()) as {
-      verification: { token: string; text: string };
+      verification: { token: string; text: string; secret: string };
     };
 
     const mint = await SELF.fetch(`${origin}/api/pair`, {
@@ -932,6 +996,28 @@ describe("M1 claims and inbox", () => {
     expect(afterAttempts.status).toBe(401);
   });
 
+  it("accepts same-site form/pref writes without an Origin header", async () => {
+    about = "";
+    installHnMock();
+    const claim = await SELF.fetch(`${origin}/api/claim`, {
+      method: "POST",
+      headers: { origin, "content-type": "application/json" },
+      body: JSON.stringify({ username: "alice" })
+    });
+    const session = cookiesFrom(claim);
+    const response = await SELF.fetch(`${origin}/api/prefs`, {
+      method: "POST",
+      headers: {
+        cookie: session.cookie,
+        "content-type": "application/json",
+        "x-csrf-token": session.csrf,
+        "sec-fetch-site": "same-origin"
+      },
+      body: JSON.stringify({ replies: true, storyReplies: true, pushSnippets: false, mutes: [] })
+    });
+    expect(response.status).toBe(200);
+  });
+
   it("rejects expired and replayed verification proofs", async () => {
     about = "";
     installHnMock();
@@ -942,7 +1028,7 @@ describe("M1 claims and inbox", () => {
     });
     const session = cookiesFrom(claimResponse);
     const firstData = (await claimResponse.json()) as {
-      verification: { token: string; text: string };
+      verification: { token: string; text: string; secret: string };
     };
     about = firstData.verification.text;
     await env.DB.prepare(
@@ -974,7 +1060,7 @@ describe("M1 claims and inbox", () => {
       body: "{}"
     });
     const secondData = (await start.json()) as {
-      verification: { token: string; text: string };
+      verification: { token: string; text: string; secret: string };
     };
     about = secondData.verification.text;
 
@@ -1013,7 +1099,7 @@ describe("M1 claims and inbox", () => {
     });
     const session = cookiesFrom(claimResponse);
     const claimData = (await claimResponse.json()) as {
-      verification: { token: string; text: string };
+      verification: { token: string; text: string; secret: string };
     };
     about = claimData.verification.text;
     const verify = await SELF.fetch(`${origin}/api/verify/check`, {
@@ -1088,7 +1174,7 @@ describe("M1 claims and inbox", () => {
     });
     const alice = cookiesFrom(aliceResponse);
     const claimData = (await aliceResponse.json()) as {
-      verification: { token: string; text: string };
+      verification: { token: string; text: string; secret: string };
     };
     about = claimData.verification.text;
     await SELF.fetch(`${origin}/api/verify/check`, {
@@ -1248,7 +1334,7 @@ describe("M1 claims and inbox", () => {
     });
     const alice = cookiesFrom(aliceResponse);
     const aliceClaim = (await aliceResponse.json()) as {
-      verification: { token: string; text: string };
+      verification: { token: string; text: string; secret: string };
     };
     about = aliceClaim.verification.text;
     await SELF.fetch(`${origin}/api/verify/check`, {
@@ -1277,7 +1363,7 @@ describe("M1 claims and inbox", () => {
     });
     const bob = cookiesFrom(bobResponse);
     const bobClaim = (await bobResponse.json()) as {
-      verification: { token: string; text: string };
+      verification: { token: string; text: string; secret: string };
     };
     about = bobClaim.verification.text;
     await SELF.fetch(`${origin}/api/verify/check`, {
@@ -1323,7 +1409,7 @@ describe("M1 claims and inbox", () => {
     });
     const session = cookiesFrom(claimResponse);
     const claimData = (await claimResponse.json()) as {
-      verification: { token: string; text: string };
+      verification: { token: string; text: string; secret: string };
     };
     about = claimData.verification.text;
     await SELF.fetch(`${origin}/api/verify/check`, {
@@ -1409,7 +1495,7 @@ describe("M1 claims and inbox", () => {
     });
     const session = cookiesFrom(claimResponse);
     const claimData = (await claimResponse.json()) as {
-      verification: { token: string; text: string };
+      verification: { token: string; text: string; secret: string };
     };
     about = claimData.verification.text;
     await SELF.fetch(`${origin}/api/verify/check`, {
@@ -1572,6 +1658,68 @@ describe("M1 claims and inbox", () => {
       body: "{}"
     });
     expect(bobTest.status).toBe(403);
+  });
+
+  it("enforces the push cap under concurrent subscribes", async () => {
+    about = "";
+    installHnMock();
+    const claim = await SELF.fetch(`${origin}/api/claim`, {
+      method: "POST",
+      headers: { origin, "content-type": "application/json" },
+      body: JSON.stringify({ username: "alice" })
+    });
+    const session = cookiesFrom(claim);
+    const claimData = (await claim.json()) as {
+      verification: { token: string; text: string };
+    };
+    about = claimData.verification.text;
+    await SELF.fetch(`${origin}/api/verify/check`, {
+      method: "POST",
+      headers: {
+        origin,
+        cookie: session.cookie,
+        "content-type": "application/json",
+        "x-csrf-token": session.csrf
+      },
+      body: JSON.stringify({ token: claimData.verification.token })
+    });
+
+    const fingerprint = await vapidFingerprint(env);
+    await env.DB.batch(
+      Array.from({ length: 9 }, (_, index) =>
+        env.DB.prepare(
+          "INSERT INTO push_subs (username, device_id, endpoint, p256dh, auth, vapid_fingerprint) VALUES ('alice', ?, ?, ?, ?, ?)"
+        ).bind(
+          `device-${index}`,
+          `https://fcm.googleapis.com/wp/cap-race-${index}`,
+          TEST_P256DH,
+          TEST_AUTH,
+          fingerprint
+        )
+      )
+    );
+
+    const subscribe = (suffix: string) =>
+      SELF.fetch(`${origin}/api/push/subscribe`, {
+        method: "POST",
+        headers: {
+          origin,
+          cookie: session.cookie,
+          "content-type": "application/json",
+          "x-csrf-token": session.csrf
+        },
+        body: JSON.stringify({
+          endpoint: `https://fcm.googleapis.com/wp/cap-race-${suffix}`,
+          keys: { p256dh: TEST_P256DH, auth: TEST_AUTH }
+        })
+      });
+
+    const results = await Promise.all([subscribe("new-a"), subscribe("new-b")]);
+    expect(results.map((result) => result.status).sort()).toEqual([200, 409]);
+    const count = await env.DB.prepare(
+      "SELECT COUNT(*) AS n FROM push_subs WHERE username = 'alice' AND disabled_at IS NULL"
+    ).first<{ n: number }>();
+    expect(count?.n).toBe(10);
   });
 
   it("revokes one device and all devices including pairing and push state", async () => {

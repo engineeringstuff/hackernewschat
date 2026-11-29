@@ -2,10 +2,10 @@ import { html } from "hono/html";
 import { HN_ORIGIN } from "../shared/config";
 import { documentShell } from "./render";
 
-const CONTACT_EMAIL = "hello@hackandchat.com";
-const SECURITY_EMAIL = "security@hackandchat.com";
-const ABUSE_EMAIL = "abuse@hackandchat.com";
-const DMCA_EMAIL = "dmca@hackandchat.com";
+const CONTACT_URL = "https://github.com/engineeringstuff/hackernewschat/issues";
+const SECURITY_URL = "https://github.com/engineeringstuff/hackernewschat/security/advisories/new";
+const ABUSE_URL = CONTACT_URL;
+const DMCA_URL = CONTACT_URL;
 const LEGAL_UPDATED = "28 November 2026";
 
 function legalPage(title: string, description: string, body: string, path: string): string {
@@ -26,7 +26,7 @@ export function renderPrivacyPage(path = "/privacy"): string {
       Hack and Chat is an unofficial, read-only Hacker News reader operated by
       <strong>Zazu Technologies Ltd.</strong> (“we”, “us”). This policy explains what we collect,
       why, and how to exercise your rights. Contact us at
-      <a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a>.
+      <a href="${CONTACT_URL}">${CONTACT_URL}</a>.
     </p>
 
     <h2>What we collect</h2>
@@ -44,16 +44,16 @@ export function renderPrivacyPage(path = "/privacy"): string {
       <li>
         <strong>Local preferences.</strong> Your light/dark theme choice is stored in your browser's
         local storage. If you start a verified-claim recovery, the pending recovery proof (username,
-        token, and verification text) is also stored locally for up to 25 hours so a reload can
-        complete it; it is cleared on success or expiry. Use a private browser profile on shared
-        devices.
+        token, verification text, and recovery secret) is also stored locally for up to 25 hours so
+        a reload can complete it; it is cleared on success or expiry. Use a private browser profile
+        on shared devices.
       </li>
       <li>
         <strong>Cookies.</strong> The prototype does not use analytics or advertising cookies. If
         you claim a username, we set strictly necessary <code>__Host-claim</code> and
-        <code>__Host-csrf</code> cookies to keep you signed in and protect writes. Push
-        subscriptions are created only if you opt in and include a push endpoint, encryption keys,
-        and a device identifier.
+        <code>__Host-csrf</code> cookies to keep you signed in and protect writes, plus an HttpOnly
+        waitlist deletion cookie when you join the waitlist. Push subscriptions are created only if
+        you opt in and include a push endpoint, encryption keys, and a device identifier.
       </li>
     </ul>
 
@@ -78,8 +78,9 @@ export function renderPrivacyPage(path = "/privacy"): string {
     <h2>Retention</h2>
     <ul>
       <li>
-        Waitlist email: up to 12 months from submission, or immediately when you remove it from the
-        waitlist page.
+        Waitlist email: up to 12 months from submission. You can remove a new entry immediately from
+        the browser that joined it. Legacy entries without a browser token may require operator
+        removal until the backfill/manual cleanup is complete.
       </li>
       <li>Operational logs: up to 30 days, except where needed for security or legal matters.</li>
       <li>
@@ -106,12 +107,14 @@ export function renderPrivacyPage(path = "/privacy"): string {
     <h2>Your rights</h2>
     <p>
       Depending on where you live, you may have rights to access, correct, delete, restrict, or
-      object to processing, receive a portable copy, or withdraw consent. Email
-      <a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a> and we will respond within the period
-      required by applicable law. UK residents can complain to the Information Commissioner's Office
-      (<a href="https://ico.org.uk" rel="noreferrer">ico.org.uk</a>); EU residents can contact their
-      local supervisory authority. We do not sell or share personal information as those terms are
-      used by the CCPA.
+      object to processing, receive a portable copy, or withdraw consent. Contact
+      <a href="${CONTACT_URL}">${CONTACT_URL}</a> and we will respond within the period required by
+      applicable law. UK residents can complain to the Information Commissioner's Office (<a
+        href="https://ico.org.uk"
+        rel="noreferrer"
+        >ico.org.uk</a
+      >); EU residents can contact their local supervisory authority. We do not sell or share
+      personal information as those terms are used by the CCPA.
     </p>
 
     <h2>Security</h2>
@@ -130,7 +133,7 @@ export function renderPrivacyPage(path = "/privacy"): string {
     <h2>Changes and contact</h2>
     <p>
       We may update this policy as the service changes. The date above will change when we do.
-      Privacy questions: <a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a>.
+      Privacy questions: <a href="${CONTACT_URL}">${CONTACT_URL}</a>.
     </p>
   </article>`.toString();
 
@@ -186,7 +189,7 @@ export function renderTermsPage(path = "/terms"): string {
     <h2>Waitlist</h2>
     <p>
       If you join the beta, you consent to receiving beta-related email. You can withdraw at any
-      time by contacting <a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a>.
+      time by contacting <a href="${CONTACT_URL}">${CONTACT_URL}</a>.
     </p>
 
     <h2>Third-party links</h2>
@@ -235,7 +238,7 @@ export function renderTermsPage(path = "/terms"): string {
       We may update these terms; the date above will change. These terms are governed by the laws of
       England and Wales, and the courts of England and Wales have exclusive jurisdiction, unless
       mandatory consumer law says otherwise. Questions:
-      <a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a>.
+      <a href="${CONTACT_URL}">${CONTACT_URL}</a>.
     </p>
   </article>`.toString();
 
@@ -253,8 +256,8 @@ export function renderSecurityPage(path = "/security"): string {
     <p class="muted">Last updated ${LEGAL_UPDATED}</p>
     <p>
       Please report suspected vulnerabilities to
-      <a href="mailto:${SECURITY_EMAIL}">${SECURITY_EMAIL}</a>. Include a description, reproduction
-      steps, affected URL, and any relevant logs. Do not include other people's personal data.
+      <a href="${SECURITY_URL}">${SECURITY_URL}</a>. Include a description, reproduction steps,
+      affected URL, and any relevant logs. Do not include other people's personal data.
     </p>
 
     <h2>Good-faith research</h2>
@@ -268,7 +271,7 @@ export function renderSecurityPage(path = "/security"): string {
 
     <h2>Abuse and takedowns</h2>
     <p>
-      Abuse reports: <a href="mailto:${ABUSE_EMAIL}">${ABUSE_EMAIL}</a>. Copyright notices: see the
+      Abuse reports: <a href="${ABUSE_URL}">${ABUSE_URL}</a>. Copyright notices: see the
       <a href="/dmca">DMCA page</a>. Hacker News content originates on
       <a href="${HN_ORIGIN}" rel="noreferrer">news.ycombinator.com</a>; reports about the original
       content should also go to Hacker News/YC.
@@ -301,7 +304,7 @@ export function renderDmcaPage(path = "/dmca"): string {
       <strong>DMCA Designated Agent</strong><br />
       Zazu Technologies Ltd.<br />
       Attn: DMCA Agent<br />
-      Email: <a href="mailto:${DMCA_EMAIL}">${DMCA_EMAIL}</a><br />
+      Contact: <a href="${DMCA_URL}">${DMCA_URL}</a><br />
       Postal address and telephone: available on request by email.
     </p>
 

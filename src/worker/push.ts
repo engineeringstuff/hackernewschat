@@ -27,6 +27,13 @@ export async function applyPushClick(env: Env, click: PushClick): Promise<boolea
     return false;
   }
 
+  const subscription = await env.DB.prepare("SELECT id FROM push_subs WHERE id = ?")
+    .bind(click.subscriptionId)
+    .first<{ id: number }>();
+  if (!subscription) {
+    return false;
+  }
+
   const now = Math.floor(Date.now() / 1000);
   const sigHash = await hashPushClickSignature(click.signature);
   const consumed = await env.DB.prepare(
