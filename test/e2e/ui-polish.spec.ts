@@ -253,10 +253,12 @@ test("reading columns stay within a consistent measure", async ({ page }) => {
 
 test("header auth action reflects session and verification state", async ({ context, page }) => {
   const action = page.locator("#auth-action");
+  const settings = page.locator("#settings-link");
 
   await page.goto("/");
   await expect(action).toHaveText("Log in");
   await expect(action).toHaveAttribute("href", "/claim");
+  await expect(settings).toBeHidden();
 
   const unverified = `uiauth-${crypto.randomUUID().slice(0, 8)}`;
   const unverifiedSeed = await context.request.post(`/api/dev/seed-session?username=${unverified}`);
@@ -265,6 +267,8 @@ test("header auth action reflects session and verification state", async ({ cont
   await page.goto("/");
   await expect(action).toHaveText("Get verified");
   await expect(action).toHaveAttribute("href", "/claim");
+  await expect(settings).toBeVisible();
+  await expect(settings).toHaveAttribute("href", "/settings");
 
   const verified = `uiauthv-${crypto.randomUUID().slice(0, 8)}`;
   const verifiedSeed = await context.request.post(
@@ -275,6 +279,11 @@ test("header auth action reflects session and verification state", async ({ cont
   await page.goto("/");
   await expect(action).toHaveText("Add a device");
   await expect(action).toHaveAttribute("href", "/pair");
+  await expect(settings).toBeVisible();
+
+  await page.goto("/settings");
+  await expect(settings).toBeVisible();
+  await expect(settings).toHaveAttribute("aria-current", "page");
 });
 
 test("primary buttons have a hover treatment", async ({ context, page }) => {

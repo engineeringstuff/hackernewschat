@@ -1273,6 +1273,7 @@ async function refreshAuthAction() {
   if (!action) {
     return;
   }
+  const settingsLink = document.querySelector("#settings-link");
 
   try {
     const response = await fetch("/api/session", { credentials: "same-origin" });
@@ -1281,6 +1282,9 @@ async function refreshAuthAction() {
     }
     const data = await response.json();
     const user = data?.user;
+    if (settingsLink) {
+      settingsLink.hidden = !user;
+    }
     if (user && user.verified) {
       action.textContent = "Add a device";
       action.href = "/pair";

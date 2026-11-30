@@ -206,6 +206,10 @@ a:hover {
   min-height: 2.75rem;
 }
 
+#settings-link[hidden] {
+  display: none;
+}
+
 .soon {
   font-size: 0.7rem;
   margin-left: 0.35rem;

@@ -36,6 +36,8 @@ describe("renderListPage", () => {
     expect(html).toContain("vote on HN");
     expect(html).not.toContain("javascript:");
     expect(html).toContain("Example");
+    expect(html).toContain('id="settings-link"');
+    expect(html).toContain('href="/settings"');
     expect(html).toContain('<ol class="story-list"');
   });
 

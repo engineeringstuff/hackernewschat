@@ -76,6 +76,13 @@ export function documentShell(options: DocumentOptions): string {
             ${raw(navLink("/news", "Top", currentPath))}
             ${raw(navLink("/newest", "Newest", currentPath))}
             ${raw(navLink("/notifications", "Inbox", currentPath, false, true))}
+            <a
+              id="settings-link"
+              href="/settings"
+              ${currentPath === "/settings" ? raw('aria-current="page"') : ""}
+              hidden
+              >Settings</a
+            >
           </nav>
           <div class="header-actions">
             <a id="auth-action" class="auth-button" href="/claim">Log in</a>
