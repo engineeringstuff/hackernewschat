@@ -428,6 +428,23 @@ main {
   margin-bottom: 0.3rem;
 }
 
+.comment-toggle {
+  background: none;
+  border: 0;
+  color: var(--muted);
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-weight: 700;
+  margin-right: 0.25rem;
+  min-height: 1.75rem;
+  padding: 0;
+}
+
+.comment-toggle:hover {
+  color: var(--link-hover);
+}
+
 .comment-text {
   margin-top: 0.25rem;
   overflow-wrap: anywhere;

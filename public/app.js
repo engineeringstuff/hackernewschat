@@ -85,6 +85,37 @@ if (readingToggle) {
   });
 }
 
+const commentToggles = document.querySelectorAll(".comment-toggle");
+
+if (commentToggles.length > 0) {
+  commentToggles.forEach((toggle) => {
+    toggle.hidden = false;
+  });
+
+  document.addEventListener("click", (event) => {
+    if (!(event.target instanceof Element)) {
+      return;
+    }
+    const toggle = event.target.closest(".comment-toggle");
+    if (!toggle) {
+      return;
+    }
+
+    const body = document.getElementById(toggle.getAttribute("aria-controls") ?? "");
+    if (!body) {
+      return;
+    }
+
+    const expanding = body.hidden;
+    body.hidden = !expanding;
+    toggle.setAttribute("aria-expanded", String(expanding));
+    toggle.textContent = expanding ? "−" : "+";
+    const author = toggle.dataset.author || "unknown";
+    toggle.setAttribute("aria-label", `${expanding ? "Collapse" : "Expand"} comment by ${author}`);
+    toggle.title = expanding ? "Collapse comment" : "Expand comment";
+  });
+}
+
 let sessionProbePromise = null;
 
 async function getSessionProbe() {

@@ -326,6 +326,18 @@ function renderComment(node: CommentNode, storyId: number, depth = 0): string {
 
   return html`<li class="comment" id="comment-${node.id}">
     <div class="comment-meta">
+      <button
+        type="button"
+        class="comment-toggle"
+        data-author="${node.author ?? "unknown"}"
+        aria-expanded="true"
+        aria-controls="comment-body-${node.id}"
+        aria-label="Collapse comment by ${node.author ?? "unknown"}"
+        title="Collapse comment"
+        hidden
+      >
+        −
+      </button>
       ${author} |
       <a href="/item?id=${node.id}"
         ><time datetime="${new Date(node.createdAt * 1000).toISOString()}"
@@ -347,8 +359,10 @@ function renderComment(node: CommentNode, storyId: number, depth = 0): string {
         ><span class="sr-only"> (opens Hacker News)</span></a
       >
     </div>
-    <div class="comment-text">${body}</div>
-    ${replies}
+    <div id="comment-body-${node.id}" class="comment-body">
+      <div class="comment-text">${body}</div>
+      ${replies}
+    </div>
   </li>`.toString();
 }
 

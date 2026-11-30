@@ -177,6 +177,25 @@ test("reading mode stays usable on mobile", async ({ context, page }) => {
   await expect(page.locator("#reading-toggle")).toBeFocused();
 });
 
+test("top-level comments can be collapsed", async ({ context, page }) => {
+  const seed = await context.request.post("/api/dev/seed-item");
+  expect(seed.ok()).toBeTruthy();
+  await page.goto("/item?id=4242");
+
+  const firstComment = page.locator(".comment").first();
+  const toggle = firstComment.locator(".comment-toggle").first();
+  const body = firstComment.locator(".comment-body").first();
+
+  await expect(toggle).toBeVisible();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(body).toBeHidden();
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(body).toBeVisible();
+});
+
 test("unverified users do not see the watch toggle", async ({ context, page }) => {
   const username = `watchun-${crypto.randomUUID().slice(0, 8)}`;
   const seed = await context.request.post(`/api/dev/seed-session?username=${username}`);
