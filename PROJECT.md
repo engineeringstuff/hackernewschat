@@ -5,8 +5,8 @@ overview, then use this file for architecture, invariants, and the change workfl
 
 ## What it is
 
-Unofficial Hacker News client - receive Push Notifications on replies. The service never posts on a
-user's behalf; reply actions open Hacker News.
+Unofficial Hacker News client - receive Push Notifications on replies. The service never posts or
+votes on a user's behalf; reply and vote actions open Hacker News.
 
 - Stack: TypeScript, Hono, Cloudflare Workers, D1, R2, Queues, a Ticker Durable Object, Wrangler,
   Vitest, Playwright.

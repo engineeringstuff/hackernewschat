@@ -1,4 +1,4 @@
-// sw-build: v53-s1 policy-3e209c00b005a5ef
+// sw-build: v56-s1 policy-3e209c00b005a5ef
 import {
   isCacheable,
   isNavigationRequest,

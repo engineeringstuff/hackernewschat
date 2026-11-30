@@ -32,6 +32,8 @@ describe("renderListPage", () => {
 
     expect(html).toMatch(/href="https:\/\/example\.com\/story"\s+rel="noreferrer"/);
     expect(html).toContain('href="/item?id=2"');
+    expect(html).toContain("https://news.ycombinator.com/vote?id=1&how=up&goto=item%3Fid%3D1");
+    expect(html).toContain("vote on HN");
     expect(html).not.toContain("javascript:");
     expect(html).toContain("Example");
     expect(html).toContain('<ol class="story-list"');
@@ -137,6 +139,10 @@ describe("renderListPage", () => {
     });
 
     expect(html).toContain("3 comments on HN");
+    expect(html).toContain("Vote on HN");
+    expect(html).toContain("vote on HN");
+    expect(html).toContain("https://news.ycombinator.com/vote?id=1&how=up&goto=item%3Fid%3D1");
+    expect(html).toContain("https://news.ycombinator.com/vote?id=2&how=up&goto=item%3Fid%3D1#2");
     expect(html).toContain("Comments loaded (2)");
     expect(html).toContain("1 comment is not loaded here");
   });

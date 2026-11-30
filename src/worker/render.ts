@@ -178,7 +178,15 @@ function storyRow(item: StorySummary, rank: number): string {
           : ""
       }
       <p class="meta">
-        ${points} ${points === 1 ? "point" : "points"} by ${author}${age ? ` ${age}` : ""}
+        ${points} ${points === 1 ? "point" : "points"} by ${author}${age ? ` ${age}` : ""} |
+        <a
+          href="${HN_ORIGIN}/vote?id=${item.id}&how=up&goto=${encodeURIComponent(
+            `item?id=${item.id}`
+          )}"
+          rel="noreferrer"
+          >vote on HN<span class="external-mark" aria-hidden="true">&nbsp;↗</span
+          ><span class="sr-only"> (opens Hacker News)</span></a
+        >
       </p>
     </div>
     <a class="story-comments" href="/item?id=${item.id}">${commentsLabel}</a>
@@ -308,6 +316,15 @@ function renderComment(node: CommentNode, storyId: number, depth = 0): string {
         >reply on HN<span class="external-mark" aria-hidden="true">&nbsp;↗</span
         ><span class="sr-only"> (opens Hacker News)</span></a
       >
+      |
+      <a
+        href="${HN_ORIGIN}/vote?id=${node.id}&how=up&goto=${encodeURIComponent(
+          `item?id=${storyId}`
+        )}#${node.id}"
+        rel="noreferrer"
+        >vote on HN<span class="external-mark" aria-hidden="true">&nbsp;↗</span
+        ><span class="sr-only"> (opens Hacker News)</span></a
+      >
     </div>
     <div class="comment-text">${body}</div>
     ${replies}
@@ -367,6 +384,15 @@ export function renderItemPage(options: ItemPageOptions): string {
           >${descendants} comments on HN<span class="external-mark" aria-hidden="true"
             >&nbsp;↗</span
           ></a
+        >
+        |
+        <a
+          href="${HN_ORIGIN}/vote?id=${options.storyId}&how=up&goto=${encodeURIComponent(
+            `item?id=${options.storyId}`
+          )}"
+          rel="noreferrer"
+          >Vote on HN<span class="external-mark" aria-hidden="true">&nbsp;↗</span
+          ><span class="sr-only"> (opens Hacker News)</span></a
         >
       </p>
     </header>

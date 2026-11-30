@@ -18,7 +18,8 @@ reply actions deep-link there.
 
 Use Hacker News if you only want to read and post there. Hack and Chat is for the parts HN does not
 provide: a no-login reply inbox, optional push notifications, and live comment updates on open
-threads. It never posts, votes, or submits on your behalf, and it is not affiliated with YC.
+threads. It never posts, votes, or submits on your behalf; reply and vote actions open Hacker News.
+It is not affiliated with YC.
 
 ## What it adds
 
@@ -147,7 +148,7 @@ legacy `hackernewschat` prefix.
 ## Limitations
 
 - Unofficial and unaffiliated with Y Combinator or Hacker News. The project does not post, vote, or
-  submit on your behalf.
+  submit on your behalf; reply and vote actions open Hacker News.
 - Live comment updates use polling (meta + incremental + conditional refresh); the inbox is
   notification-driven.
 - Push delivery and Turnstile still need validation across real browsers/providers and iOS/iPadOS
