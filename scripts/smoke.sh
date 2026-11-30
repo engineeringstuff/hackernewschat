@@ -34,7 +34,6 @@ process.stdin.on("end", () => {
 
 curl --max-time 30 -fsS -o /dev/null "${BASE_URL}/"
 curl --max-time 30 -fsS -o /dev/null "${BASE_URL}/news"
-curl --max-time 30 -fsS -o /dev/null "${BASE_URL}/waitlist"
 curl --max-time 30 -fsS -o /dev/null "${BASE_URL}/item?id=${item_id}"
 curl --max-time 30 -fsS -o /dev/null "${BASE_URL}/api/story/${item_id}/meta"
 curl --max-time 30 -fsS -o /dev/null "${BASE_URL}/claim"
@@ -48,14 +47,10 @@ if [[ "$unread_status" != "401" ]]; then
   exit 1
 fi
 
-if [[ -n "${WAITLIST_SMOKE_EMAIL:-}" ]]; then
-  curl --max-time 30 -fsS -o /dev/null \
-    -X POST \
-    -H "origin: ${BASE_URL%/}" \
-    -H "content-type: application/json" \
-    --data "{\"email\":\"${WAITLIST_SMOKE_EMAIL}\"}" \
-    "${BASE_URL}/api/waitlist"
-  echo "waitlist write ok"
+waitlist_status="$(curl --max-time 30 -sS -o /dev/null -w '%{http_code}' "${BASE_URL}/waitlist")"
+if [[ "$waitlist_status" != "410" ]]; then
+  echo "expected retired /waitlist to return 410, got ${waitlist_status}" >&2
+  exit 1
 fi
 
 etag=""

@@ -9,7 +9,6 @@ import { MAX_PAGE, PAGE_SIZE } from "../../shared/lists";
 import type { ListSnapshot } from "../../shared/lists";
 import { errorMessage, log } from "../../shared/log";
 import { RENDER_VERSION, SANITIZER_VERSION } from "../../shared/version";
-import { normalizeEmail } from "../../shared/waitlist";
 import { clearSessionCookies, constantTimeEqual, csrfCookieName, getSession } from "../identity";
 import {
   getUnreadCount,
@@ -25,7 +24,7 @@ import { parsePreferences } from "../../shared/prefs";
 import { renderSettingsPage } from "../settings";
 import { cacheKey, cachedJson, cachedResponse } from "../cache";
 import { buildCommentTree, commentsEtag, lastCommentCreatedAt, lastCommentId } from "../comments";
-import { getCookie, setCookie } from "hono/cookie";
+import { getCookie } from "hono/cookie";
 import { csrfGuard, noindex, privateNoStore } from "../middleware";
 import { rateLimit } from "../rate-limit";
 import {
@@ -34,17 +33,10 @@ import {
   renderItemUnavailablePage,
   renderListPage,
   renderNotFoundPage,
-  renderNotImplementedPage,
-  renderWaitlistPage
+  renderNotImplementedPage
 } from "../render";
 import { pushConfigured, vapidKeyPairValid } from "../../shared/push";
 import { recordPushClick } from "../push";
-import {
-  deleteWaitlistEmail,
-  saveWaitlistEmail,
-  verifyWaitlistDelete,
-  waitlistCookieName
-} from "../waitlist";
 import { renderDmcaPage, renderPrivacyPage, renderSecurityPage, renderTermsPage } from "../legal";
 
 export const pages = new Hono<AppEnv>();
@@ -247,97 +239,19 @@ pages.get("/terms", (c) => c.html(renderTermsPage(c.req.path)));
 pages.get("/security", (c) => c.html(renderSecurityPage(c.req.path)));
 pages.get("/dmca", (c) => c.html(renderDmcaPage(c.req.path)));
 
-pages.get("/waitlist", (c) => {
-  const deleteCode = getCookie(c, "waitlist_code");
-  if (deleteCode) {
-    setCookie(c, "waitlist_code", "", {
-      path: "/",
-      maxAge: 0,
-      httpOnly: true,
-      secure: new URL(c.req.url).protocol === "https:",
-      sameSite: "Lax"
-    });
-  }
-  return c.html(
-    renderWaitlistPage({
-      currentPath: c.req.path,
-      status: c.req.query("status"),
-      error: c.req.query("error"),
-      deleteCode
-    })
-  );
-});
-
-pages.post(
-  "/waitlist/delete",
-  rateLimit("waitlist", RATE_LIMITS.waitlist.limit, RATE_LIMITS.waitlist.windowMs),
-  async (c) => {
-    const form = await c.req.parseBody().catch(() => null);
-    const email = normalizeEmail(typeof form?.email === "string" ? form.email : undefined);
-    const cookieToken = email ? (getCookie(c, await waitlistCookieName(email)) ?? "") : "";
-    const submittedCode = typeof form?.code === "string" ? form.code.trim() : "";
-    const token = submittedCode || cookieToken;
-    if (!email || !token || !(await verifyWaitlistDelete(c.env, email, token))) {
-      return c.redirect("/waitlist?error=not_removable", 303);
-    }
-    await deleteWaitlistEmail(c.env, email);
-    if (email) {
-      setCookie(c, await waitlistCookieName(email), "", {
-        path: "/",
-        maxAge: 0,
-        httpOnly: true,
-        secure: new URL(c.req.url).protocol === "https:",
-        sameSite: "Lax"
-      });
-    }
-    return c.redirect("/waitlist?status=removed", 303);
-  }
+pages.get("/waitlist", (c) =>
+  c.html(
+    renderNotImplementedPage(
+      "Waitlist closed",
+      "The waitlist has closed. The reply inbox is available now.",
+      "/waitlist"
+    ),
+    410
+  )
 );
 
-pages.post(
-  "/waitlist",
-  rateLimit("waitlist", RATE_LIMITS.waitlist.limit, RATE_LIMITS.waitlist.windowMs),
-  csrfGuard,
-  async (c) => {
-    let form: Record<string, string | File>;
-
-    try {
-      form = await c.req.parseBody();
-    } catch {
-      return c.redirect("/waitlist?error=invalid", 303);
-    }
-
-    const email = normalizeEmail(form.email);
-    if (!email) {
-      return c.redirect("/waitlist?error=invalid", 303);
-    }
-
-    const deleteToken = await saveWaitlistEmail(c.env, email);
-    if (deleteToken) {
-      setCookie(c, await waitlistCookieName(email), deleteToken, {
-        path: "/",
-        maxAge: 365 * 24 * 60 * 60,
-        httpOnly: true,
-        secure: new URL(c.req.url).protocol === "https:",
-        sameSite: "Lax"
-      });
-      setCookie(c, "waitlist_code", deleteToken, {
-        path: "/",
-        maxAge: 60,
-        httpOnly: true,
-        secure: new URL(c.req.url).protocol === "https:",
-        sameSite: "Lax"
-      });
-    }
-    return c.html(
-      renderWaitlistPage({
-        currentPath: "/waitlist",
-        status: "ok",
-        deleteCode: deleteToken ?? undefined
-      })
-    );
-  }
-);
+pages.post("/waitlist", (c) => c.text("This waitlist has closed.", 410));
+pages.post("/waitlist/delete", (c) => c.text("This waitlist has closed.", 410));
 
 pages.post("/claim", privateNoStore, (c) =>
   c.html(

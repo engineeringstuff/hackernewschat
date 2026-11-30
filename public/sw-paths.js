@@ -2,7 +2,6 @@ export const PUBLIC_PATHS = new Set([
   "/",
   "/news",
   "/newest",
-  "/waitlist",
   "/styles.css",
   "/app.js",
   "/theme-init.js",

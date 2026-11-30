@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { renderClaimPage, renderInboxPage, renderPairPage } from "../src/worker/inbox";
-import { renderListPage, renderWaitlistPage } from "../src/worker/render";
+import { renderListPage } from "../src/worker/render";
 
 describe("UI template affordances", () => {
   it("styles claim verification actions as secondary buttons", () => {
@@ -60,17 +60,6 @@ describe("UI template affordances", () => {
     expect(html).toContain("View parent");
     expect(html).not.toContain("Open reply on HN");
     expect(html).not.toContain(">Reply</a>");
-  });
-
-  it("collapses waitlist management into one optional-code form", () => {
-    const html = renderWaitlistPage();
-
-    expect(html).toContain('<button type="submit">Join the waitlist</button>');
-    expect(html).toContain('<details class="waitlist-manage">');
-    expect(html).toContain("Deletion code (optional)");
-    expect(html).toContain("Leave the code blank to remove the entry linked to this browser.");
-    expect(html).toContain('<button type="submit" class="secondary">Remove my entry</button>');
-    expect(html).not.toContain("Remove with code");
   });
 
   it("keeps external story marks attached to the domain", () => {

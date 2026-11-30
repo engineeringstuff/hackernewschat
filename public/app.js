@@ -190,47 +190,6 @@ if (desktopInstall && !standalone && !isIos && !isMobile) {
   }
 }
 
-const waitlistForm = document.querySelector("#waitlist-form");
-const waitlistStatus = document.querySelector("#waitlist-status");
-
-waitlistForm?.addEventListener("submit", async (event) => {
-  event.preventDefault();
-
-  const input = waitlistForm.querySelector("input[type=email]");
-  if (!input || !waitlistStatus) {
-    return;
-  }
-
-  const setStatus = (text, state) => {
-    waitlistStatus.textContent = text;
-    waitlistStatus.classList.remove("status-success", "status-error");
-    if (state) {
-      waitlistStatus.classList.add(state);
-    }
-  };
-
-  setStatus("Saving…");
-
-  try {
-    const response = await fetch("/api/waitlist", {
-      method: "POST",
-      headers: {
-        "content-type": "application/json"
-      },
-      body: JSON.stringify({ email: input.value })
-    });
-
-    if (!response.ok) {
-      throw new Error("waitlist_request_failed");
-    }
-
-    setStatus("You're on the list.", "status-success");
-    waitlistForm.reset();
-  } catch {
-    setStatus("Could not save your email. Try again.", "status-error");
-  }
-});
-
 function announce(message) {
   const live = document.querySelector("#live-region");
   if (live) {

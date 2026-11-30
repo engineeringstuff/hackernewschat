@@ -57,7 +57,7 @@ describe("renderListPage", () => {
     expect(html).toContain("&lt;script&gt;");
   });
 
-  it("explains the inbox and links the waitlist on the home page", () => {
+  it("explains the inbox on the home page", () => {
     const html = renderListPage({
       name: "topstories",
       page: 1,
@@ -67,7 +67,7 @@ describe("renderListPage", () => {
 
     expect(html).toContain('class="home-intro"');
     expect(html).toContain('href="/notifications"');
-    expect(html).toContain('href="/waitlist"');
+    expect(html).not.toContain('href="/waitlist"');
     expect(html).toContain('href="/recover"');
     expect(html).toContain('aria-label="Site links"');
   });

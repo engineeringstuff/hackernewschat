@@ -12,7 +12,7 @@ test("legal pages stay within the mobile viewport", async ({ page }) => {
   }
 });
 
-test("home explains the inbox and links the waitlist", async ({ page }) => {
+test("home explains the inbox", async ({ page }) => {
   await page.goto("/");
 
   const intro = page.locator(".home-intro");
@@ -21,16 +21,10 @@ test("home explains the inbox and links the waitlist", async ({ page }) => {
     "href",
     "/notifications"
   );
-  await expect(intro.getByRole("link", { name: "Join the waitlist" })).toHaveAttribute(
-    "href",
-    "/waitlist"
-  );
-  await expect(
-    page.locator(".footer-links").getByRole("link", { name: "Join the waitlist" })
-  ).toHaveAttribute("href", "/waitlist");
   await expect(
     page.locator(".footer-links").getByRole("link", { name: "Recover access" })
   ).toHaveAttribute("href", "/recover");
+  await expect(page.locator('a[href="/waitlist"]')).toHaveCount(0);
 });
 
 test("footer links wrap in groups", async ({ page }) => {
@@ -133,21 +127,6 @@ test("claim verification action is styled", async ({ context, page }) => {
   await expect(verify).toHaveClass(/text-button/);
   const background = await verify.evaluate((element) => getComputedStyle(element).backgroundColor);
   expect(background).toBe("rgba(0, 0, 0, 0)");
-});
-
-test("waitlist removal actions do not use the primary join style", async ({ page }) => {
-  await page.goto("/waitlist");
-  await page.locator(".waitlist-manage summary").click();
-
-  const joinBackground = await page
-    .getByRole("button", { name: "Join the waitlist" })
-    .evaluate((element) => getComputedStyle(element).backgroundColor);
-  const removeBackground = await page
-    .getByRole("button", { name: "Remove my entry" })
-    .evaluate((element) => getComputedStyle(element).backgroundColor);
-
-  expect(joinBackground).toBe("rgb(45, 212, 191)");
-  expect(removeBackground).not.toBe(joinBackground);
 });
 
 test("dark-mode unread badge stands out from the header", async ({ context, page }) => {

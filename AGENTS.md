@@ -16,7 +16,6 @@ Start with `PROJECT.md` for the project overview, architecture, invariants, and 
 - Local D1 migrations: `npm run db:migrate:local`
 - Seed local R2 lists (dev server must be running): `npm run seed:lists`
 - Seed the local D1 fixture: `npm run seed:d1`
-- Waitlist demand evidence: `npm run waitlist:stats` / `waitlist:export`
 - Local dev: `npm run dev` (8787) or `npm run dev:test` (9001)
 - Deploy: `BASE_URL=... npm run deploy:staging|deploy:production` (prompts and migrates)
 - Verify deployed: `BASE_URL=... npm run verify:staging|verify:production`

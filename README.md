@@ -44,7 +44,6 @@ Browser
   -> Worker (Hono SSR/API)
        -> Cache API + R2 list snapshots
        -> D1 (claims, sessions, inbox, push state)
-       -> KV (waitlist)
        -> Hacker News Firebase API / Algolia Search
   -> Service worker (public-only cache, offline shell, push display)
 

@@ -46,10 +46,24 @@ describe("worker", () => {
 
     expect(body.ok).toBe(true);
     expect(body.environment).toBe("development");
-    expect(body.renderVersion).toBe("v49");
+    expect(body.renderVersion).toBe("v50");
     expect(body.push.configured).toBe(true);
     expect(body.push.keyPairValid).toBe(true);
     expect(body.buildSha).toBeNull();
+  });
+
+  it("returns 410 for the retired waitlist page and API", async () => {
+    const page = await SELF.fetch("https://example.com/waitlist");
+    expect(page.status).toBe(410);
+    expect(await page.text()).toContain("Waitlist closed");
+
+    const api = await SELF.fetch("https://example.com/api/waitlist", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email: "closed@example.com" })
+    });
+    expect(api.status).toBe(410);
+    await expect(api.json()).resolves.toEqual({ error: "waitlist_closed" });
   });
 
   it("redirects reply requests to Hacker News", async () => {

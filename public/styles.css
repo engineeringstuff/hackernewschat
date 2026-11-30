@@ -501,74 +501,12 @@ main {
   margin-top: 1.5rem;
 }
 
-.waitlist-form {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 0.5rem;
-  display: grid;
-  gap: 0.75rem;
-  margin: 1.5rem 0 0.75rem;
-  max-width: 28rem;
-  padding: 1rem;
-}
-
-.waitlist-form label {
-  font-weight: 600;
-}
-
-.waitlist-form input {
-  background: var(--input-background);
-  border: 1px solid var(--input-border);
-  border-radius: 0.375rem;
-  color: var(--text);
-  font: inherit;
-  min-height: 2.75rem;
-  padding: 0.6rem 0.75rem;
-}
-
 .status-success {
   color: var(--success);
 }
 
 .status-error {
   color: var(--danger);
-}
-
-.waitlist-form button {
-  background: var(--accent);
-  border: 0;
-  border-radius: 0.375rem;
-  color: #132220;
-  cursor: pointer;
-  font: inherit;
-  font-weight: 600;
-  padding: 0.6rem 1rem;
-}
-
-.waitlist-form button.secondary {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  color: var(--text);
-}
-
-.waitlist-form button.secondary:hover {
-  border-color: var(--link-hover);
-  color: var(--link-hover);
-}
-
-.waitlist-manage {
-  margin-top: 1.25rem;
-  max-width: 28rem;
-}
-
-.waitlist-manage summary {
-  color: var(--link-hover);
-  cursor: pointer;
-  font-weight: 600;
-}
-
-.waitlist-manage .waitlist-form {
-  margin-top: 0.75rem;
 }
 
 .site-footer {
@@ -791,15 +729,13 @@ main {
 
 .stack-form button:not(.danger-button):not(.secondary):hover,
 .inbox-bulk button:not(.text-button):hover,
-.button-link:not(.secondary):hover,
-.waitlist-form button:not(.secondary):hover {
+.button-link:not(.secondary):hover {
   background: var(--accent-hover);
 }
 
 .stack-form button:not(.danger-button):not(.secondary):active,
 .inbox-bulk button:not(.text-button):active,
-.button-link:not(.secondary):active,
-.waitlist-form button:not(.secondary):active {
+.button-link:not(.secondary):active {
   background: var(--accent-active);
 }
 

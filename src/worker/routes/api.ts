@@ -6,13 +6,10 @@ import { parsePositiveInt } from "../../shared/ids";
 import { MAX_LIST_ITEMS } from "../../shared/lists";
 import { pushConfigured, vapidFingerprint, vapidKeyPairValid } from "../../shared/push";
 import { RENDER_VERSION, SANITIZER_VERSION } from "../../shared/version";
-import { normalizeEmail } from "../../shared/waitlist";
 import { cacheKey, cachedJson, cachedResponse } from "../cache";
 import { DEV_ITEM_ID, devStory, devTree } from "../dev-fixtures";
 import { buildCommentTree, commentsEtag, flattenComments, serializeComment } from "../comments";
 import { refreshListSnapshots } from "../lists";
-import { setCookie } from "hono/cookie";
-import { saveWaitlistEmail, waitlistCookieName } from "../waitlist";
 import { csrfGuard } from "../middleware";
 import { applyPushClick } from "../push";
 import { rateLimit } from "../rate-limit";
@@ -308,31 +305,7 @@ api.get(
   }
 );
 
-api.post(
-  "/waitlist",
-  rateLimit("waitlist", RATE_LIMITS.waitlist.limit, RATE_LIMITS.waitlist.windowMs),
-  csrfGuard,
-  async (c) => {
-    const body = await c.req.json<{ email?: unknown }>().catch(() => null);
-    const email = normalizeEmail(body?.email);
-
-    if (!email) {
-      return c.json({ error: "invalid_email" }, 400);
-    }
-
-    const deleteToken = await saveWaitlistEmail(c.env, email);
-    if (deleteToken) {
-      setCookie(c, await waitlistCookieName(email), deleteToken, {
-        path: "/",
-        maxAge: 365 * 24 * 60 * 60,
-        httpOnly: true,
-        secure: new URL(c.req.url).protocol === "https:",
-        sameSite: "Lax"
-      });
-    }
-    return c.json({ ok: true });
-  }
-);
+api.all("/waitlist", (c) => c.json({ error: "waitlist_closed" }, 410));
 
 api.post("/dev/refresh-lists", async (c) => {
   if (c.env.ENVIRONMENT !== "development") {

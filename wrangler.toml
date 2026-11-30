@@ -26,10 +26,6 @@ migrations_dir = "migrations"
 binding = "LISTS"
 bucket_name = "hackernewschat-lists"
 
-[[kv_namespaces]]
-binding = "WAITLIST"
-id = "00000000000000000000000000000000"
-
 [[queues.producers]]
 binding = "PUSH_QUEUE"
 queue = "hackernewschat-push"

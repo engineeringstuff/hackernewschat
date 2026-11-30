@@ -112,7 +112,6 @@ export function documentShell(options: DocumentOptions): string {
           <nav class="footer-links" aria-label="Site links">
             <a href="/claim">Link username</a>
             <a href="/recover">Recover access</a>
-            <a href="/waitlist">Join the waitlist</a>
             <a href="/settings">Settings</a>
             <a href="/privacy">Privacy</a>
             <a href="/terms">Terms</a>
@@ -241,8 +240,7 @@ export function renderListPage(options: ListPageOptions): string {
             <p>
               <strong>Follow your replies.</strong> Link your public Hacker News username for a
               private inbox when someone replies — no password required.
-              <a href="/notifications">Open your inbox</a> ·
-              <a href="/waitlist">Join the waitlist</a>
+              <a href="/notifications">Open your inbox</a>
             </p>
           </aside>`
         : ""
@@ -449,79 +447,6 @@ export function renderItemUnavailablePage(id: number): string {
     body,
     currentPath: "/item",
     noindex: true
-  });
-}
-
-export interface WaitlistPageOptions {
-  currentPath?: string;
-  status?: string;
-  error?: string;
-  deleteCode?: string;
-}
-
-export function renderWaitlistPage(options: WaitlistPageOptions = {}): string {
-  const currentPath = options.currentPath ?? "/waitlist";
-  const message =
-    options.status === "ok"
-      ? "You're on the list."
-      : options.status === "removed"
-        ? "That email was removed."
-        : options.error === "invalid"
-          ? "Enter a valid email address."
-          : "";
-  const messageClass =
-    options.status === "ok" ? "status-success" : options.error === "invalid" ? "status-error" : "";
-
-  const body = html`<section class="page-heading">
-      <h1>Join the waitlist</h1>
-      <p class="muted">
-        Get an email when Hack and Chat opens publicly. The reply inbox is available now.
-      </p>
-    </section>
-    <form id="waitlist-form" class="waitlist-form" method="post" action="/waitlist">
-      <label for="waitlist-email">Email</label>
-      <input
-        id="waitlist-email"
-        name="email"
-        type="email"
-        autocomplete="email"
-        placeholder="you@example.com"
-        maxlength="254"
-        required
-      />
-      <button type="submit">Join the waitlist</button>
-    </form>
-    ${
-      options.deleteCode
-        ? html`<p class="notice">
-            Save this deletion code; it removes the email even if this browser is cleared:
-            <code>${options.deleteCode}</code>
-          </p>`
-        : ""
-    }
-    <details class="waitlist-manage">
-      <summary>Already joined? Manage your entry</summary>
-      <form id="waitlist-delete" class="waitlist-form" method="post" action="/waitlist/delete">
-        <label for="waitlist-remove-email">Email</label>
-        <input id="waitlist-remove-email" name="email" type="email" autocomplete="email" required />
-        <label for="waitlist-delete-code">Deletion code (optional)</label>
-        <input id="waitlist-delete-code" name="code" />
-        <p class="field-help">Leave the code blank to remove the entry linked to this browser.</p>
-        <button type="submit" class="secondary">Remove my entry</button>
-      </form>
-    </details>
-    <p id="waitlist-status" class="muted ${messageClass}" role="status" aria-live="polite">
-      ${message}
-    </p>
-    <p class="muted">
-      We only use this address for launch updates. No third-party analytics or advertising.
-    </p>`.toString();
-
-  return documentShell({
-    title: `Waitlist | ${SITE_NAME}`,
-    body,
-    currentPath,
-    canonicalPath: "/waitlist"
   });
 }
 

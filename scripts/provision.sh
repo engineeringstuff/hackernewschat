@@ -26,7 +26,6 @@ fi
 if [[ "$target" == "staging" || "$target" == "all" ]]; then
   npx wrangler d1 create hackernewschat-staging || true
   npx wrangler r2 bucket create hackernewschat-lists-staging || true
-  npx wrangler kv namespace create hackernewschat-waitlist-staging || true
   npx wrangler queues create hackernewschat-push-staging || true
   npx wrangler queues create hackernewschat-push-dlq-staging || true
 fi
@@ -34,14 +33,13 @@ fi
 if [[ "$target" == "production" || "$target" == "all" ]]; then
   npx wrangler d1 create hackernewschat-production || true
   npx wrangler r2 bucket create hackernewschat-lists-production || true
-  npx wrangler kv namespace create hackernewschat-waitlist-production || true
   npx wrangler queues create hackernewschat-push-production || true
   npx wrangler queues create hackernewschat-push-dlq-production || true
 fi
 
 cat <<'EOF'
 
-Copy the returned D1 database IDs and KV namespace IDs into
+Copy the returned D1 database IDs into
 config/wrangler-resources.json, then run:
 
   npm run wrangler:sync

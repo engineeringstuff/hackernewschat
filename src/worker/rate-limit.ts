@@ -90,8 +90,6 @@ function rateLimitBinding(env: AppEnv["Bindings"], name: string): RateLimit | un
       return env.COMMENTS_RATE_LIMITER;
     case "meta":
       return env.META_RATE_LIMITER;
-    case "waitlist":
-      return env.WAITLIST_RATE_LIMITER;
     default:
       return undefined;
   }

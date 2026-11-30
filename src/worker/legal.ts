@@ -6,7 +6,7 @@ const CONTACT_URL = "https://github.com/engineeringstuff/hackernewschat/issues";
 const SECURITY_URL = "https://github.com/engineeringstuff/hackernewschat/security/advisories/new";
 const ABUSE_URL = CONTACT_URL;
 const DMCA_URL = CONTACT_URL;
-const LEGAL_UPDATED = "28 November 2026";
+const LEGAL_UPDATED = "30 November 2026";
 
 function legalPage(title: string, description: string, body: string, path: string): string {
   return documentShell({
@@ -32,10 +32,6 @@ export function renderPrivacyPage(path = "/privacy"): string {
     <h2>What we collect</h2>
     <ul>
       <li>
-        <strong>Waitlist email.</strong> If you join the beta, we store the email address and signup
-        time in Cloudflare KV. We use it only to contact you about the beta. We do not sell it.
-      </li>
-      <li>
         <strong>Technical logs.</strong> Our host may record IP address, browser/user-agent,
         requested path, referrer, timestamps, and request IDs for security, debugging, and abuse
         prevention. We retain operational logs for up to 30 days unless a longer period is required
@@ -51,16 +47,15 @@ export function renderPrivacyPage(path = "/privacy"): string {
       <li>
         <strong>Cookies.</strong> The prototype does not use analytics or advertising cookies. If
         you link a username, we set strictly necessary <code>__Host-claim</code> and
-        <code>__Host-csrf</code> cookies to keep you signed in and protect writes, plus an HttpOnly
-        waitlist deletion cookie when you join the waitlist. Push subscriptions are created only if
-        you opt in and include a push endpoint, encryption keys, and a device identifier.
+        <code>__Host-csrf</code> cookies to keep you signed in and protect writes. Push
+        subscriptions are created only if you opt in and include a push endpoint, encryption keys,
+        and a device identifier.
       </li>
     </ul>
 
     <h2>Why we use it</h2>
     <ul>
       <li>To operate, secure, debug, and protect the service (legitimate interests).</li>
-      <li>To send beta updates after you join the waitlist (consent, which you can withdraw).</li>
       <li>To deliver push notifications after you opt in (consent).</li>
       <li>To comply with legal obligations and respond to valid takedown or abuse reports.</li>
     </ul>
@@ -77,11 +72,6 @@ export function renderPrivacyPage(path = "/privacy"): string {
 
     <h2>Retention</h2>
     <ul>
-      <li>
-        Waitlist email: up to 12 months from submission. You can remove a new entry immediately from
-        the browser that joined it. Legacy entries without a browser token may require operator
-        removal until the backfill/manual cleanup is complete.
-      </li>
       <li>Operational logs: up to 30 days, except where needed for security or legal matters.</li>
       <li>
         Push subscription: disabled after 90 days without a click and deleted 365 days after
@@ -122,7 +112,7 @@ export function renderPrivacyPage(path = "/privacy"): string {
     <p>
       We use HTTPS, access controls, minimal collection, and Cloudflare's infrastructure. No
       internet service is completely secure; please do not send sensitive information through the
-      waitlist or abuse forms.
+      abuse forms.
     </p>
 
     <h2>Children</h2>
@@ -187,12 +177,6 @@ export function renderTermsPage(path = "/terms"): string {
       <li>Do not misrepresent an affiliation with Hacker News, Y Combinator, or us.</li>
     </ul>
 
-    <h2>Waitlist</h2>
-    <p>
-      If you join the beta, you consent to receiving beta-related email. You can withdraw at any
-      time by contacting <a href="${CONTACT_URL}">${CONTACT_URL}</a>.
-    </p>
-
     <h2>Third-party links</h2>
     <p>
       Links to Hacker News and external articles are provided for convenience. We do not control
@@ -229,10 +213,7 @@ export function renderTermsPage(path = "/terms"): string {
     </p>
 
     <h2>Privacy</h2>
-    <p>
-      Our <a href="/privacy">privacy policy</a> explains how we handle waitlist and operational
-      data.
-    </p>
+    <p>Our <a href="/privacy">privacy policy</a> explains how we handle operational data.</p>
 
     <h2>Changes and governing law</h2>
     <p>

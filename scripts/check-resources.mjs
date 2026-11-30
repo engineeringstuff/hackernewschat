@@ -26,7 +26,6 @@ function commonSettings(text) {
 }
 
 const zeroDatabaseId = /^0{8}-0{4}-0{4}-0{4}-0{12}$/;
-const zeroKvId = /^0{32}$/;
 const ids = {};
 let failed = false;
 
@@ -44,7 +43,6 @@ for (const environment of targets) {
   const environmentValue = read(/^ENVIRONMENT\s*=\s*"([^"]+)"/m);
   const databaseId = read(/^\s*database_id\s*=\s*"([^"]+)"/m);
   const databaseName = read(/^\s*database_name\s*=\s*"([^"]+)"/m);
-  const kvId = read(/^\s*id\s*=\s*"([^"]+)"/m);
   const bucket = read(/^\s*bucket_name\s*=\s*"([^"]+)"/m);
   const queue = read(/^\s*queue\s*=\s*"([^"]+)"/m);
   const deadLetterQueue = read(/^\s*dead_letter_queue\s*=\s*"([^"]+)"/m);
@@ -65,10 +63,6 @@ for (const environment of targets) {
     fail(file, `expected D1 database_name "${expected}", found "${databaseName ?? "missing"}".`);
   }
 
-  if (!kvId || zeroKvId.test(kvId)) {
-    fail(file, "replace the placeholder KV namespace id.");
-  }
-
   if (bucket !== `hackernewschat-lists-${environment}`) {
     fail(
       file,
@@ -87,7 +81,7 @@ for (const environment of targets) {
     );
   }
 
-  ids[environment] = { databaseId, kvId };
+  ids[environment] = { databaseId };
 }
 
 const baseSettings = commonSettings(readFileSync("wrangler.toml", "utf8"));
@@ -106,13 +100,6 @@ if (targets.length === 2) {
     fail(
       "wrangler.staging.toml / wrangler.production.toml",
       "staging and production share a D1 database id."
-    );
-  }
-
-  if (ids.staging.kvId === ids.production.kvId) {
-    fail(
-      "wrangler.staging.toml / wrangler.production.toml",
-      "staging and production share a KV namespace id."
     );
   }
 }

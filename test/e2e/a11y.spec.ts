@@ -14,11 +14,6 @@ test("home page has no WCAG A/AA violations", async ({ page }) => {
   await expectNoViolations(page);
 });
 
-test("waitlist page has no WCAG A/AA violations", async ({ page }) => {
-  await page.goto("/waitlist");
-  await expectNoViolations(page);
-});
-
 test("hovered links and keyboard focus remain accessible", async ({ page }) => {
   await page.goto("/");
 

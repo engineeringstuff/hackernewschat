@@ -3,7 +3,6 @@ import type { PushMessage } from "./queue";
 export interface Env {
   DB: D1Database;
   LISTS: R2Bucket;
-  WAITLIST: KVNamespace;
   PUSH_QUEUE: Queue<PushMessage>;
   TICKER: DurableObjectNamespace;
   ASSETS: Fetcher;
@@ -25,7 +24,6 @@ export interface Env {
   ITEM_RATE_LIMITER?: RateLimit;
   COMMENTS_RATE_LIMITER?: RateLimit;
   META_RATE_LIMITER?: RateLimit;
-  WAITLIST_RATE_LIMITER?: RateLimit;
 }
 
 export interface Variables {

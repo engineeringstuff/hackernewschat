@@ -8,8 +8,7 @@ const environments = [
     name: "hackernewschat",
     environment: "development",
     suffix: "",
-    databaseId: "00000000-0000-0000-0000-000000000000",
-    kvId: "00000000000000000000000000000000"
+    databaseId: "00000000-0000-0000-0000-000000000000"
   },
   {
     file: "wrangler.staging.toml",
@@ -17,7 +16,6 @@ const environments = [
     environment: "staging",
     suffix: "-staging",
     databaseId: resources.staging.databaseId,
-    kvId: resources.staging.kvId,
     turnstileSiteKey: resources.staging.turnstileSiteKey ?? "",
     customDomain: "hnchat.mirrexa.ai"
   },
@@ -27,13 +25,12 @@ const environments = [
     environment: "production",
     suffix: "-production",
     databaseId: resources.production.databaseId,
-    kvId: resources.production.kvId,
     turnstileSiteKey: resources.production.turnstileSiteKey ?? "",
     customDomain: "hackandchat.com"
   }
 ];
 
-function render({ name, environment, suffix, databaseId, kvId, turnstileSiteKey, customDomain }) {
+function render({ name, environment, suffix, databaseId, turnstileSiteKey, customDomain }) {
   return `name = "${name}"
 main = "src/worker/index.ts"
 compatibility_date = "2026-11-25"
@@ -61,10 +58,6 @@ migrations_dir = "migrations"
 [[r2_buckets]]
 binding = "LISTS"
 bucket_name = "hackernewschat-lists${suffix}"
-
-[[kv_namespaces]]
-binding = "WAITLIST"
-id = "${kvId}"
 
 [[queues.producers]]
 binding = "PUSH_QUEUE"
@@ -125,14 +118,6 @@ namespace_id = "${environment === "staging" ? "731103" : "731203"}"
 
   [ratelimits.simple]
   limit = 120
-  period = 60
-
-[[ratelimits]]
-name = "WAITLIST_RATE_LIMITER"
-namespace_id = "${environment === "staging" ? "731104" : "731204"}"
-
-  [ratelimits.simple]
-  limit = 10
   period = 60`
   }
 `;

@@ -23,7 +23,6 @@ export const LIST_REFRESH_INTERVALS = {
   topstories: 55,
   newest: 300
 } as const;
-export const WAITLIST_KEY_PREFIX = "waitlist:";
 
 export const DAILY_LIMITS = {
   claimIp: 50,
@@ -39,7 +38,6 @@ export const RATE_LIMITS = {
   item: { limit: 60, windowMs: 60_000 },
   comments: { limit: 30, windowMs: 60_000 },
   meta: { limit: 120, windowMs: 60_000 },
-  waitlist: { limit: 10, windowMs: 60_000 },
   claim: { limit: 10, windowMs: 60_000 },
   pair: { limit: 10, windowMs: 60_000 },
   recover: { limit: 5, windowMs: 60_000 },

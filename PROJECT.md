@@ -8,8 +8,8 @@ overview, then use this file for architecture, invariants, and the change workfl
 Unofficial Hacker News client - receive Push Notifications on replies. The service never posts on a
 user's behalf; reply actions open Hacker News.
 
-- Stack: TypeScript, Hono, Cloudflare Workers, D1, R2, KV, Queues, a Ticker Durable Object,
-  Wrangler, Vitest, Playwright.
+- Stack: TypeScript, Hono, Cloudflare Workers, D1, R2, Queues, a Ticker Durable Object, Wrangler,
+  Vitest, Playwright.
 - Runtime: Node.js >= 22.12, npm 11.
 - Staging: `https://hnchat.mirrexa.ai` (existing Worker retains the legacy `hackernewschat-staging` resource name).
 - Current release tag: `v0.3.4` (`8e5a1b7`). Deployed builds report their `buildSha` at `/api/health`.
@@ -29,7 +29,8 @@ Read next:
 
 ## Current state
 
-- Read path: implemented (lists, items, sanitizer, cache/ETag, PWA, waitlist, staging).
+- Read path: implemented (lists, items, sanitizer, cache/ETag, PWA, staging).
+- Waitlist: retired. The public form is removed and `/waitlist` and `/api/waitlist` return 410.
 - Claims/inbox: implemented (claims, devices, verification/recovery, pairing, backfill, Ticker
   notifications, inbox, settings, retention).
 - Web Push: implemented (VAPID, subscription UI, Queue delivery, signed single-use click
@@ -94,7 +95,6 @@ Browser
        -> Cache API (HTML/tree/meta/list HTML)
        -> R2 list snapshots
        -> D1 (claims, sessions, proofs, inbox, caps, cursors)
-       -> KV (waitlist)
        -> HN Firebase API / Algolia HN Search
   -> Service worker (public-only cache, offline shell, push display/click)
 
@@ -109,7 +109,7 @@ Main entry points:
 - `src/worker/index.ts` — Worker export (fetch, queue, scheduled).
 - `src/worker/app.ts` — Hono composition, body limit, error handling.
 - `src/worker/routes/pages.ts` — SSR pages.
-- `src/worker/routes/api.ts` — read APIs, live comment summary/incremental APIs, waitlist, health,
+- `src/worker/routes/api.ts` — read APIs, live comment summary/incremental APIs, health,
   development seed endpoints.
 - `src/worker/routes/claims.ts` — claim/verify/pair/recover/backfill APIs.
 - `src/worker/routes/account.ts` — preferences, devices, push, export, purge, logout.
@@ -218,8 +218,7 @@ apply remote migrations before deployment.
   admin dashboard or provider-specific paging.
 - `public/app.js` and `public/sw.js` are E2E-covered; only `public/sw-policy.js` is line-instrumented.
 - Content permission, trademark, DMCA/mailboxes, counsel review, and production provisioning remain
-  external. New waitlist entries have a 12-month TTL, a displayed deletion code, and browser-token
-  deletion; legacy entries can be removed by the operator with `waitlist:delete`.
+  external. The waitlist is retired and its stored entries were purged during removal.
 - M3 browser coverage is improved: notificationclick/subscription-change handlers and server-backed
   polling are tested, and `coverage:public` reports app.js coverage. Service-worker line coverage
   remains unavailable; the app.js sample is not a CI threshold.
