@@ -92,6 +92,33 @@ describe("watch API", () => {
       headers: { cookie }
     });
     await expect(expired.json()).resolves.toEqual({ verified: true, watching: false });
+
+    const exported = await SELF.fetch(`${origin}/api/account/export`, {
+      headers: { cookie }
+    });
+    expect(exported.status).toBe(200);
+    const exportData = (await exported.json()) as {
+      watchedStories: Array<{ story_id: number }>;
+    };
+    expect(exportData.watchedStories.some((watch) => watch.story_id === 1000)).toBe(true);
+
+    const purge = await SELF.fetch(`${origin}/api/account/purge`, {
+      method: "POST",
+      headers: {
+        cookie,
+        origin,
+        "content-type": "application/json",
+        "x-csrf-token": csrf
+      },
+      body: "{}"
+    });
+    expect(purge.status).toBe(200);
+    const remainingWatches = await env.DB.prepare(
+      "SELECT COUNT(*) AS n FROM watched_stories WHERE username = ?"
+    )
+      .bind("watchapi")
+      .first<{ n: number }>();
+    expect(remainingWatches?.n).toBe(0);
   });
 
   it("rejects watch writes from unverified users", async () => {

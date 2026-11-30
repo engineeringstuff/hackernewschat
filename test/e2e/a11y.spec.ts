@@ -14,6 +14,17 @@ test("home page has no WCAG A/AA violations", async ({ page }) => {
   await expectNoViolations(page);
 });
 
+test("highlighted new comments have no WCAG A/AA violations", async ({ context, page }) => {
+  const seed = await context.request.post("/api/dev/seed-item");
+  expect(seed.ok()).toBeTruthy();
+  await page.goto("/item?id=4242");
+  await page.evaluate(() => sessionStorage.setItem("comments-new-after:4242", "4242"));
+  await page.reload();
+
+  await expect(page.locator(".comment-new").first()).toBeVisible();
+  await expectNoViolations(page);
+});
+
 test("hovered links and keyboard focus remain accessible", async ({ page }) => {
   await page.goto("/");
 

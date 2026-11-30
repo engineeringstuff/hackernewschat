@@ -1,5 +1,14 @@
-import { env, SELF } from "cloudflare:test";
+import {
+  env,
+  SELF,
+  createExecutionContext,
+  createScheduledController,
+  runInDurableObject,
+  waitOnExecutionContext
+} from "cloudflare:test";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import worker from "../src/worker";
+import { createApp } from "../src/worker/app";
 import { redirectForHost } from "../src/worker/redirects";
 
 function stubCommentTree(): void {
@@ -83,6 +92,47 @@ describe("worker", () => {
     expect(response?.status).toBe(301);
     expect(response?.headers.get("location")).toBe("https://hackandchat.com/news?p=2");
     expect(redirectForHost(new URL("https://hackandchat.com/news"))).toBeNull();
+  });
+
+  it("sets noindex only for staging", async () => {
+    const app = createApp();
+    const ctx = createExecutionContext();
+    const staging = await app.fetch(
+      new Request("https://example.com/__staging-header-test"),
+      { ...env, ENVIRONMENT: "staging" } as typeof env,
+      ctx
+    );
+    const production = await app.fetch(
+      new Request("https://example.com/__production-header-test"),
+      { ...env, ENVIRONMENT: "production" } as typeof env,
+      ctx
+    );
+
+    expect(staging.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
+    expect(production.headers.get("X-Robots-Tag")).toBeNull();
+  });
+
+  it("skips scheduled work when REDIRECT_TO is set", async () => {
+    const stub = env.TICKER.get(env.TICKER.idFromName("global"));
+    await runInDurableObject(stub, async (_instance, state) => {
+      await state.storage.deleteAlarm();
+    });
+
+    const ctx = createExecutionContext();
+    const controller = createScheduledController({ cron: "* * * * *" });
+    await worker.scheduled(
+      controller,
+      {
+        ...env,
+        REDIRECT_TO: "https://hackandchat.com"
+      } as typeof env,
+      ctx
+    );
+    await waitOnExecutionContext(ctx);
+
+    const status = await stub.fetch("https://ticker.internal/status");
+    const payload = (await status.json()) as { alarm: number | null };
+    expect(payload.alarm).toBeNull();
   });
 
   it("redirects reply requests to Hacker News", async () => {

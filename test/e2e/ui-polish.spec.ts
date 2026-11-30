@@ -202,6 +202,12 @@ test("top-level comments can be collapsed", async ({ context, page }) => {
   await repliesSummary.click();
   await expect(replies).toHaveAttribute("open", "");
 
+  await repliesSummary.focus();
+  await page.keyboard.press("Enter");
+  await expect(replies).not.toHaveAttribute("open");
+  await page.keyboard.press("Enter");
+  await expect(replies).toHaveAttribute("open");
+
   const nested = firstComment.locator(".comment").first();
   const nestedToggle = nested.locator(".comment-toggle").first();
   await expect(nestedToggle).toBeVisible();
@@ -246,6 +252,36 @@ test("highlights new comments only after they are viewed", async ({ context, pag
     () => document.documentElement.scrollWidth > window.innerWidth
   );
   expect(overflow).toBe(false);
+});
+
+test("falls back to a fixed highlight timeout without IntersectionObserver", async ({
+  context,
+  page
+}) => {
+  const seed = await context.request.post("/api/dev/seed-item");
+  expect(seed.ok()).toBeTruthy();
+  await page.addInitScript(() => {
+    delete (window as unknown as { IntersectionObserver?: unknown }).IntersectionObserver;
+  });
+  await page.clock.install();
+  await page.setViewportSize({ width: 390, height: 300 });
+  await page.goto("/item?id=4242");
+  await page.evaluate(() => sessionStorage.setItem("comments-new-after:4242", "4242"));
+  await page.reload();
+
+  const highlighted = page.locator("#comment-4243");
+  await expect(highlighted).toHaveClass(/comment-new/);
+  await page.clock.fastForward(10_000);
+  await expect(highlighted).not.toHaveClass(/comment-new/, { timeout: 5_000 });
+});
+
+test("ignores a new-comment marker for another story", async ({ context, page }) => {
+  const seed = await context.request.post("/api/dev/seed-item");
+  expect(seed.ok()).toBeTruthy();
+  await page.goto("/item?id=4242");
+  await page.evaluate(() => sessionStorage.setItem("comments-new-after:9999", "4242"));
+  await page.reload();
+  await expect(page.locator(".comment-new")).toHaveCount(0);
 });
 
 test("comment controls stay hidden without JavaScript", async ({ browser }) => {
@@ -338,8 +374,10 @@ test("unverified users do not see the watch toggle", async ({ context, page }) =
   const username = `watchun-${crypto.randomUUID().slice(0, 8)}`;
   const seed = await context.request.post(`/api/dev/seed-session?username=${username}`);
   expect(seed.ok()).toBeTruthy();
+  const item = await context.request.post("/api/dev/seed-item");
+  expect(item.ok()).toBeTruthy();
 
-  await page.goto("/item?id=1");
+  await page.goto("/item?id=4242");
   await expect(page.locator("#watch-toggle")).toBeHidden();
 });
 
@@ -347,8 +385,10 @@ test("watching a thread toggles and appears in settings", async ({ context, page
   const username = `watchui-${crypto.randomUUID().slice(0, 8)}`;
   const seed = await context.request.post(`/api/dev/seed-session?username=${username}&verified=1`);
   expect(seed.ok()).toBeTruthy();
+  const item = await context.request.post("/api/dev/seed-item");
+  expect(item.ok()).toBeTruthy();
 
-  await page.goto("/item?id=1");
+  await page.goto("/item?id=4242");
   const toggle = page.locator("#watch-toggle");
   await expect(toggle).toBeVisible();
   await expect(toggle).toHaveText("Watch thread");
@@ -360,13 +400,13 @@ test("watching a thread toggles and appears in settings", async ({ context, page
   await page.goto("/settings");
   const section = page.locator("#watched-threads");
   await expect(section).toContainText("Watched threads");
-  await expect(section.locator('a[href="/item?id=1"]')).toBeVisible();
+  await expect(section.locator('a[href="/item?id=4242"]')).toBeVisible();
 
   await section.getByRole("button", { name: "Stop watching" }).click();
   await expect(page).toHaveURL(/\/settings#watched-threads/);
   await expect(section).toContainText("You are not watching any threads");
 
-  await page.goto("/item?id=1");
+  await page.goto("/item?id=4242");
   await expect(page.locator("#watch-toggle")).toHaveText("Watch thread");
 });
 

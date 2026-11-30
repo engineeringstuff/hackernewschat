@@ -1,6 +1,16 @@
-import { env } from "cloudflare:test";
+import {
+  env,
+  createExecutionContext,
+  createScheduledController,
+  waitOnExecutionContext
+} from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { checkHeartbeat, checkNotificationHealth, refreshLists } from "../src/worker/cron";
+import {
+  checkHeartbeat,
+  checkNotificationHealth,
+  handleScheduled,
+  refreshLists
+} from "../src/worker/cron";
 
 beforeEach(async () => {
   await env.DB.prepare("DELETE FROM cursor").run();
@@ -46,6 +56,45 @@ describe("cron", () => {
       { name: "list_snapshot_at:newest", value: now + 120 },
       { name: "list_snapshot_at:topstories", value: now + 120 }
     ]);
+  });
+
+  it("runs the scheduled jobs and ensures the ticker", async () => {
+    const now = Math.floor(Date.now() / 1000);
+    await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO cursor (name, value) VALUES ('list_snapshot_at:topstories', ?) ON CONFLICT(name) DO UPDATE SET value = excluded.value"
+      ).bind(now + 3600),
+      env.DB.prepare(
+        "INSERT INTO cursor (name, value) VALUES ('list_snapshot_at:newest', ?) ON CONFLICT(name) DO UPDATE SET value = excluded.value"
+      ).bind(now + 3600),
+      env.DB.prepare(
+        "INSERT INTO cursor (name, value) VALUES ('notify_last_success', ?) ON CONFLICT(name) DO UPDATE SET value = excluded.value"
+      ).bind(now),
+      env.DB.prepare(
+        "INSERT INTO cursor (name, value) VALUES ('last_prune_at', ?) ON CONFLICT(name) DO UPDATE SET value = excluded.value"
+      ).bind(now)
+    ]);
+
+    const controller = createScheduledController({ cron: "* * * * *" });
+    const ctx = createExecutionContext();
+    await handleScheduled(controller, env, ctx);
+    await waitOnExecutionContext(ctx);
+
+    const lists = await env.DB.prepare(
+      "SELECT name, value FROM cursor WHERE name IN ('list_snapshot_at:topstories','list_snapshot_at:newest') ORDER BY name"
+    ).all<{ name: string; value: number }>();
+    expect(lists.results).toHaveLength(2);
+    expect(lists.results?.every((row) => row.value === now + 3600)).toBe(true);
+
+    const stub = env.TICKER.get(env.TICKER.idFromName("global"));
+    const status = await stub.fetch("https://ticker.internal/status");
+    const payload = (await status.json()) as { alarm: number | null };
+    expect(payload.alarm).not.toBeNull();
+
+    const prune = await env.DB.prepare(
+      "SELECT value FROM cursor WHERE name = 'last_prune_at'"
+    ).first<{ value: number }>();
+    expect(prune?.value).toBeGreaterThanOrEqual(now);
   });
 
   it("alerts on stale notification/prune cursors and DLQ growth", async () => {

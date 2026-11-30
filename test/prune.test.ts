@@ -13,6 +13,9 @@ beforeEach(async () => {
     env.DB.prepare("DELETE FROM comment_authors"),
     env.DB.prepare("DELETE FROM claimed_comments"),
     env.DB.prepare("DELETE FROM claimed_stories"),
+    env.DB.prepare("DELETE FROM watched_stories"),
+    env.DB.prepare("DELETE FROM watch_pending"),
+    env.DB.prepare("DELETE FROM watch_seen"),
     env.DB.prepare("DELETE FROM claim_proofs"),
     env.DB.prepare("DELETE FROM claim_recoveries"),
     env.DB.prepare("DELETE FROM pair_codes"),
@@ -24,6 +27,44 @@ beforeEach(async () => {
 });
 
 describe("prune", () => {
+  it("removes expired watches and stale watch dedupe state", async () => {
+    const now = 2_000_000_000;
+
+    await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO watched_stories (username, story_id, story_title, created_at, expires_at) VALUES ('u', 1, 'Story', ?, ?)"
+      ).bind(now - 10 * DAY, now - 1),
+      env.DB.prepare(
+        `INSERT INTO watch_pending
+           (username, story_id, story_title, comment_count, latest_comment_id, latest_parent_id,
+            latest_author, latest_snippet, first_at, last_at, due_at)
+         VALUES ('u', 2, 'Story', 1, 10, 1, 'author', 'snippet', ?, ?, ?)`
+      ).bind(now - DAY, now - DAY, now - 60),
+      env.DB.prepare(
+        "INSERT INTO watch_seen (username, comment_id, created_at) VALUES ('u', 20, ?)"
+      ).bind(now - 9 * DAY),
+      env.DB.prepare(
+        "INSERT INTO watch_seen (username, comment_id, created_at) VALUES ('u', 21, ?)"
+      ).bind(now)
+    ]);
+
+    await prune(env, now);
+
+    const watch = await env.DB.prepare(
+      "SELECT story_id FROM watched_stories WHERE username = 'u'"
+    ).first();
+    const pending = await env.DB.prepare(
+      "SELECT story_id FROM watch_pending WHERE username = 'u'"
+    ).first();
+    const seen = await env.DB.prepare(
+      "SELECT comment_id FROM watch_seen WHERE username = 'u' ORDER BY comment_id"
+    ).all<{ comment_id: number }>();
+
+    expect(watch).toBeNull();
+    expect(pending).toBeNull();
+    expect(seen.results).toEqual([{ comment_id: 21 }]);
+  });
+
   it("removes old personal state and releases idle unverified claims", async () => {
     const now = 2_000_000_000;
 
