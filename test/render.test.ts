@@ -70,6 +70,8 @@ describe("renderListPage", () => {
     });
 
     expect(html).toContain('class="home-intro"');
+    expect(html).toContain('href="https://github.com/engineeringstuff/hackernewschat"');
+    expect(html).toContain("Source on GitHub");
     expect(html).toContain('href="/notifications"');
     expect(html).not.toContain('href="/waitlist"');
     expect(html).toContain('href="/recover"');

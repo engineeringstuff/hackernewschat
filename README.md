@@ -1,5 +1,7 @@
 # Hack and Chat
 
+[Source on GitHub](https://github.com/engineeringstuff/hackernewschat)
+
 Unofficial Hacker News client - receive Push Notifications on replies. Posting stays on Hacker News;
 reply actions deep-link there.
 

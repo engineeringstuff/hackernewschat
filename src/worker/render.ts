@@ -117,7 +117,13 @@ export function documentShell(options: DocumentOptions): string {
         <div id="live-region" class="sr-only" aria-live="polite" aria-atomic="true"></div>
         <footer class="site-footer">
           <p>Unofficial Hacker News client. Not affiliated with Y Combinator.</p>
-          <p><a href="${HN_ORIGIN}" rel="noreferrer">Hacker News</a></p>
+          <p>
+            <a href="${HN_ORIGIN}" rel="noreferrer">Hacker News</a> ·
+            <a href="https://github.com/engineeringstuff/hackernewschat" rel="noreferrer"
+              >Source on GitHub<span class="external-mark" aria-hidden="true">&nbsp;↗</span
+              ><span class="sr-only"> (opens GitHub)</span></a
+            >
+          </p>
           <nav class="footer-links" aria-label="Site links">
             <a href="/claim">Link username</a>
             <a href="/recover">Recover access</a>
