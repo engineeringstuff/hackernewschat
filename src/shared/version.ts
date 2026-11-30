@@ -1,2 +1,2 @@
-export const RENDER_VERSION = "v68";
+export const RENDER_VERSION = "v69";
 export const SANITIZER_VERSION = "s1";

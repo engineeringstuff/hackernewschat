@@ -422,6 +422,14 @@ main {
   scroll-margin-top: 1rem;
 }
 
+.comment-new {
+  background: rgba(45, 212, 191, 0.16);
+  border-radius: 0.375rem;
+  margin-left: -0.4rem;
+  padding: 0.25rem 0.4rem;
+  transition: background-color 0.8s ease;
+}
+
 .comment-meta {
   color: var(--muted);
   font-size: 0.875rem;
@@ -1243,4 +1251,10 @@ html[data-reading="on"] .comment-text {
 .github-link svg {
   display: block;
   fill: currentColor;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .comment-new {
+    transition: none;
+  }
 }

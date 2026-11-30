@@ -209,6 +209,19 @@ test("top-level comments can be collapsed", async ({ context, page }) => {
   await expect(body).toBeVisible();
 });
 
+test("highlights newly loaded comments until viewed, then clears", async ({ context, page }) => {
+  const seed = await context.request.post("/api/dev/seed-item");
+  expect(seed.ok()).toBeTruthy();
+  await page.goto("/item?id=4242");
+  await page.evaluate(() => sessionStorage.setItem("comments-new-after", "4242"));
+  await page.reload();
+
+  const highlighted = page.locator("#comment-4243");
+  await expect(highlighted).toHaveClass(/comment-new/);
+  await highlighted.scrollIntoViewIfNeeded();
+  await expect(highlighted).not.toHaveClass(/comment-new/, { timeout: 15_000 });
+});
+
 test("unverified users do not see the watch toggle", async ({ context, page }) => {
   const username = `watchun-${crypto.randomUUID().slice(0, 8)}`;
   const seed = await context.request.post(`/api/dev/seed-session?username=${username}`);

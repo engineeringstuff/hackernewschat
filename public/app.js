@@ -116,6 +116,56 @@ if (commentToggles.length > 0) {
   });
 }
 
+function markNewComments() {
+  let since = 0;
+  try {
+    since = Number(sessionStorage.getItem("comments-new-after") ?? "0");
+    sessionStorage.removeItem("comments-new-after");
+  } catch {
+    return;
+  }
+
+  if (!Number.isSafeInteger(since) || since <= 0) {
+    return;
+  }
+
+  const comments = Array.from(document.querySelectorAll(".comment")).filter((comment) => {
+    const id = Number(comment.id.replace(/^comment-/, ""));
+    return Number.isSafeInteger(id) && id > since;
+  });
+  if (comments.length === 0) {
+    return;
+  }
+
+  comments.forEach((comment) => comment.classList.add("comment-new"));
+
+  if (!("IntersectionObserver" in window)) {
+    window.setTimeout(
+      () => comments.forEach((comment) => comment.classList.remove("comment-new")),
+      10_000
+    );
+    return;
+  }
+
+  const observer = new IntersectionObserver(
+    (entries) => {
+      entries.forEach((entry) => {
+        if (!entry.isIntersecting) {
+          return;
+        }
+        const comment = entry.target;
+        observer.unobserve(comment);
+        window.setTimeout(() => comment.classList.remove("comment-new"), 10_000);
+      });
+    },
+    { threshold: 0.1 }
+  );
+
+  comments.forEach((comment) => observer.observe(comment));
+}
+
+markNewComments();
+
 let sessionProbePromise = null;
 
 async function getSessionProbe() {
@@ -1729,6 +1779,9 @@ if (commentsSection && liveComments && commentsSection.dataset.storyId) {
         try {
           sessionStorage.setItem("comments-scroll", String(window.scrollY));
           sessionStorage.setItem("comments-focus", "1");
+          if (actionLabel === "Load new comments") {
+            sessionStorage.setItem("comments-new-after", String(lastCommentId));
+          }
         } catch {
           // Reload without restoration if storage is unavailable.
         }
