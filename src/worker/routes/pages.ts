@@ -81,14 +81,14 @@ async function handleList(c: Context<AppEnv>, name: "topstories" | "newest"): Pr
   }
 
   const variant = listVariant(c.req.path, name);
-  const key = cacheKey("html", `list:${name}:${variant}`, page);
+  const key = cacheKey(c.env.ENVIRONMENT, "html", `list:${name}:${variant}`, page);
 
   return cachedResponse(
     key,
     TTL.listHtml,
     async () => {
       const snapshot = await cachedJson<ListSnapshot | null>(
-        cacheKey("snapshot", name),
+        cacheKey(c.env.ENVIRONMENT, "snapshot", name),
         TTL.listHtml,
         () => loadSnapshot(c.env, name)
       );
@@ -150,13 +150,15 @@ pages.get(
     await recordPushClick(c);
 
     return cachedResponse(
-      cacheKey("html", "item", id),
+      cacheKey(c.env.ENVIRONMENT, "html", "item", id),
       TTL.itemHtml,
       async () => {
         let tree;
 
         try {
-          tree = await cachedJson(cacheKey("tree", id), TTL.tree, () => fetchTree(c.env, id));
+          tree = await cachedJson(cacheKey(c.env.ENVIRONMENT, "tree", id), TTL.tree, () =>
+            fetchTree(c.env, id)
+          );
         } catch (error) {
           if (error instanceof TreeTooLargeError) {
             c.header("Cache-Control", "no-store");
@@ -172,13 +174,17 @@ pages.get(
         const storyId = tree.type === "story" ? tree.id : (tree.story_id ?? null);
         const headerId = storyId ?? id;
         const story = storyId
-          ? await cachedJson(cacheKey("item-story", storyId), TTL.meta, async () => {
-              try {
-                return await fetchItem(c.env, storyId);
-              } catch {
-                return null;
+          ? await cachedJson(
+              cacheKey(c.env.ENVIRONMENT, "item-story", storyId),
+              TTL.meta,
+              async () => {
+                try {
+                  return await fetchItem(c.env, storyId);
+                } catch {
+                  return null;
+                }
               }
-            })
+            )
           : null;
         const storyMeta = story
           ? {

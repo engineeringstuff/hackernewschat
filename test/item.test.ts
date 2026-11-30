@@ -48,8 +48,11 @@ function cacheResponse(body: unknown): Response {
 
 describe("item route", () => {
   it("renders a cached tree and supports conditional requests", async () => {
-    await caches.default.put(cacheKey("tree", storyId), cacheResponse(tree));
-    await caches.default.put(cacheKey("item-story", storyId), cacheResponse(story));
+    await caches.default.put(cacheKey(env.ENVIRONMENT, "tree", storyId), cacheResponse(tree));
+    await caches.default.put(
+      cacheKey(env.ENVIRONMENT, "item-story", storyId),
+      cacheResponse(story)
+    );
 
     const first = await SELF.fetch(`https://example.com/item?id=${storyId}`);
     expect(first.status).toBe(200);
@@ -63,7 +66,7 @@ describe("item route", () => {
     const etag = first.headers.get("etag");
     expect(etag).toBeTruthy();
 
-    await caches.default.delete(cacheKey("html", "item", storyId));
+    await caches.default.delete(cacheKey(env.ENVIRONMENT, "html", "item", storyId));
 
     const second = await SELF.fetch(`https://example.com/item?id=${storyId}`, {
       headers: {
@@ -75,8 +78,11 @@ describe("item route", () => {
   });
 
   it("records signed push clicks and re-enables the subscription", async () => {
-    await caches.default.put(cacheKey("tree", storyId), cacheResponse(tree));
-    await caches.default.put(cacheKey("item-story", storyId), cacheResponse(story));
+    await caches.default.put(cacheKey(env.ENVIRONMENT, "tree", storyId), cacheResponse(tree));
+    await caches.default.put(
+      cacheKey(env.ENVIRONMENT, "item-story", storyId),
+      cacheResponse(story)
+    );
     const inserted = await env.DB.prepare(
       `INSERT INTO push_subs (username, device_id, endpoint, p256dh, auth, disabled_at)
        VALUES ('alice', 'device', 'https://fcm.googleapis.com/wp/click', 'key', 'auth', 1)

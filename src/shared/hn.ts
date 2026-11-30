@@ -88,6 +88,7 @@ export interface CommentSearchOptions {
   until: number;
   page?: number;
   hitsPerPage?: number;
+  includeCommentText?: boolean;
 }
 
 const FETCH_OPTIONS = {
@@ -249,8 +250,9 @@ export async function searchCommentsByDate(
   const params = new URLSearchParams({
     tags: "comment",
     numericFilters: `created_at_i>=${options.since},created_at_i<${options.until}`,
-    attributesToRetrieve:
-      "objectID,parent_id,story_id,author,created_at_i,story_title,comment_text",
+    attributesToRetrieve: `objectID,parent_id,story_id,author,created_at_i,story_title${
+      options.includeCommentText ? ",comment_text" : ""
+    }`,
     hitsPerPage: String(options.hitsPerPage ?? 1000),
     page: String(options.page ?? 0)
   });

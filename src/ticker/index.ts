@@ -1,7 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import type { Env } from "../shared/env";
 import { errorMessage, log } from "../shared/log";
-import { isTickerIdle, runNotificationTick } from "./ingest";
+import { isTickerIdle, markNotificationIdle, runNotificationTick } from "./ingest";
 import { revalidateDeletedNotifications } from "./revalidate";
 
 const TICK_INTERVAL_MS = 30_000;
@@ -45,7 +45,9 @@ export class Ticker extends DurableObject<Env> {
     }
 
     try {
-      if (!idle) {
+      if (idle) {
+        await markNotificationIdle(this.env, Math.floor(Date.now() / 1000));
+      } else {
         await runNotificationTick(this.env);
         await revalidateDeletedNotifications(this.env);
       }

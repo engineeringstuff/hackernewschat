@@ -46,7 +46,7 @@ Read next:
   pushes have a separate hourly budget.
 - Live polling: implemented (90-second meta and 10-minute summary checks, incremental refresh,
   inactivity pause with refresh on focus, longer hidden-tab backoff, load-new affordance). HTML,
-  meta, and tree caches are 120 seconds.
+  item, and tree caches are 120 seconds; meta is 90 seconds.
 - Public launch: not cleared. Content permission, trademark, DMCA/counsel review, and manual push
   validation remain external gates. Production infrastructure and the domain are live.
 - The local gate is `npm run ci`; it enforces coverage thresholds and includes

@@ -10,7 +10,7 @@ npx wrangler d1 execute "$database" \
   --remote \
   --config "$config" \
   --json \
-  --command "SELECT COUNT(*) AS total, SUM(CASE WHEN disabled_at IS NULL THEN 1 ELSE 0 END) AS active, SUM(CASE WHEN disabled_at IS NOT NULL THEN 1 ELSE 0 END) AS disabled FROM push_subs; SELECT COALESCE(SUM(n),0) AS pushed, COALESCE(SUM(suppressed),0) AS suppressed FROM cap_counters WHERE kind = 'push_hour' AND scope_id = strftime('%Y-%m-%dT%H','now'); SELECT COUNT(*) AS dlq FROM push_dlq;" |
+  --command "SELECT COUNT(*) AS total, SUM(CASE WHEN disabled_at IS NULL THEN 1 ELSE 0 END) AS active, SUM(CASE WHEN disabled_at IS NOT NULL THEN 1 ELSE 0 END) AS disabled FROM push_subs; SELECT COALESCE(SUM(n),0) AS pushed, COALESCE(SUM(suppressed),0) AS suppressed FROM cap_counters WHERE kind IN ('push_hour','push_watch_hour') AND scope_id = strftime('%Y-%m-%dT%H','now'); SELECT COUNT(*) AS dlq FROM push_dlq;" |
   node -e '
 let input = "";
 process.stdin.on("data", (chunk) => {

@@ -5,8 +5,8 @@ import { RENDER_VERSION, SANITIZER_VERSION } from "../shared/version";
 const CACHE_ORIGIN = "https://cache.hackandchat.internal";
 const CACHED_AT_HEADER = "X-Cached-At";
 
-export function cacheKey(...parts: (string | number)[]): Request {
-  const path = [RENDER_VERSION, SANITIZER_VERSION, ...parts]
+export function cacheKey(environment: string, ...parts: (string | number)[]): Request {
+  const path = [environment, RENDER_VERSION, SANITIZER_VERSION, ...parts]
     .map((part) => encodeURIComponent(String(part)))
     .join("/");
 

@@ -12,7 +12,7 @@ reply actions deep-link there.
   <img src="docs/screenshots/inbox-light.png" width="49%" alt="Hack and Chat inbox">
 </p>
 
-![Hack and Chat item page with live comments](docs/screenshots/item-live.png)
+![Hack and Chat item page in reading mode](docs/screenshots/item-reading.png)
 
 ## Why not just use Hacker News?
 
@@ -136,8 +136,10 @@ npm run secrets -- staging
 Then:
 
 ```sh
-BASE_URL=https://your-domain.example npm run deploy:staging
-BASE_URL=https://your-domain.example npm run verify:staging
+CLOUDFLARE_ACCOUNT_ID=4e075bb250825fd98ebd5b8a17859973 BASE_URL=https://test.hackandchat.com npm run deploy:staging
+CLOUDFLARE_ACCOUNT_ID=4e075bb250825fd98ebd5b8a17859973 BASE_URL=https://test.hackandchat.com npm run verify:staging
+CLOUDFLARE_ACCOUNT_ID=4e075bb250825fd98ebd5b8a17859973 BASE_URL=https://hackandchat.com npm run deploy:production
+CLOUDFLARE_ACCOUNT_ID=4e075bb250825fd98ebd5b8a17859973 BASE_URL=https://hackandchat.com npm run verify:production
 ```
 
 Production is provisioned at `https://hackandchat.com`; staging is `https://test.hackandchat.com`

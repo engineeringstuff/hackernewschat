@@ -1,7 +1,12 @@
 import { env } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { vapidFingerprint } from "../src/shared/push";
-import { isTickerIdle, resetClaimsCache, runNotificationTick } from "../src/ticker/ingest";
+import {
+  isTickerIdle,
+  markNotificationIdle,
+  resetClaimsCache,
+  runNotificationTick
+} from "../src/ticker/ingest";
 
 function urlOf(input: RequestInfo | URL): string {
   return typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
@@ -55,6 +60,12 @@ describe("notification ingestion", () => {
     const now = Math.floor(Date.now() / 1000);
 
     expect(await isTickerIdle(env)).toBe(true);
+    await markNotificationIdle(env, now);
+    const cursors = await env.DB.prepare(
+      "SELECT name, value FROM cursor WHERE name IN ('notify_last_success', 'notify_tail_at')"
+    ).all<{ name: string; value: number }>();
+    expect(cursors.results).toHaveLength(2);
+    expect(cursors.results?.every((row) => row.value === now)).toBe(true);
 
     await env.DB.prepare(
       "INSERT INTO claims (username, created_at, notify_since, verified_at) VALUES (?, ?, ?, ?)"
@@ -232,7 +243,31 @@ describe("notification ingestion", () => {
     await env.DB.prepare("UPDATE watch_pending SET due_at = ? WHERE username = ?")
       .bind(now - 1, "watcher")
       .run();
+    await env.DB.prepare(
+      `INSERT INTO notify_pending
+         (comment_id, parent_id, story_id, author, created_at, story_title, kind, attempts, next_attempt_at)
+       VALUES (?, ?, ?, ?, ?, ?, 'reply', 0, ?)`
+    )
+      .bind(902, 700, 700, "carol", now - 5, "A story", now + 3600)
+      .run();
     vi.stubGlobal("fetch", async () => searchResponse([]));
+    await runNotificationTick(env);
+
+    const deferred = await env.DB.prepare("SELECT due_at FROM watch_pending WHERE username = ?")
+      .bind("watcher")
+      .first<{ due_at: number }>();
+    expect(deferred?.due_at).toBeGreaterThan(now);
+    const deferredNotifications = await env.DB.prepare(
+      "SELECT COUNT(*) AS n FROM notifications WHERE username = ?"
+    )
+      .bind("watcher")
+      .first<{ n: number }>();
+    expect(deferredNotifications?.n).toBe(0);
+
+    await env.DB.prepare("DELETE FROM notify_pending WHERE comment_id = ?").bind(902).run();
+    await env.DB.prepare("UPDATE watch_pending SET due_at = ? WHERE username = ?")
+      .bind(now - 1, "watcher")
+      .run();
     await runNotificationTick(env);
 
     const digest = await env.DB.prepare(

@@ -33,6 +33,22 @@ process.stdin.on("end", () => {
 '
 
 curl --max-time 30 -fsS -o /dev/null "${BASE_URL}/"
+
+robots_header="$(
+  curl --max-time 30 -sS -D - -o /dev/null "${BASE_URL}/" |
+    tr -d '\r' |
+    awk 'tolower($1)=="x-robots-tag:" {print tolower($0)}'
+)"
+if [[ "$expected_environment" == "staging" ]]; then
+  if [[ "$robots_header" != *"noindex"* ]]; then
+    echo "expected staging X-Robots-Tag noindex, got: ${robots_header:-none}" >&2
+    exit 1
+  fi
+elif [[ "$robots_header" == *"noindex"* ]]; then
+  echo "production unexpectedly has X-Robots-Tag noindex (cache leak?)" >&2
+  exit 1
+fi
+
 curl --max-time 30 -fsS -o /dev/null "${BASE_URL}/news"
 curl --max-time 30 -fsS -o /dev/null "${BASE_URL}/item?id=${item_id}"
 curl --max-time 30 -fsS -o /dev/null "${BASE_URL}/api/story/${item_id}/meta"

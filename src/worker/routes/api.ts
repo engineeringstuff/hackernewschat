@@ -104,7 +104,7 @@ api.get(
       return c.json({ error: "invalid_id" }, 400);
     }
 
-    const meta = await cachedJson(cacheKey("meta", id), TTL.meta, async () => {
+    const meta = await cachedJson(cacheKey(c.env.ENVIRONMENT, "meta", id), TTL.meta, async () => {
       const item = await fetchItem(c.env, id);
 
       if (!item) {
@@ -166,7 +166,9 @@ api.get(
     const loadComments = async (): Promise<Response> => {
       let tree;
       try {
-        tree = await cachedJson(cacheKey("tree", id), TTL.tree, () => fetchTree(c.env, id));
+        tree = await cachedJson(cacheKey(c.env.ENVIRONMENT, "tree", id), TTL.tree, () =>
+          fetchTree(c.env, id)
+        );
       } catch (error) {
         if (error instanceof TreeTooLargeError) {
           return new Response(JSON.stringify({ error: "tree_too_large" }), {
@@ -212,7 +214,7 @@ api.get(
     };
 
     const cached = await cachedResponse(
-      cacheKey("comments-payload", id),
+      cacheKey(c.env.ENVIRONMENT, "comments-payload", id),
       TTL.tree,
       loadComments,
       since === null ? c.req.raw : undefined
@@ -331,11 +333,11 @@ api.post("/dev/seed-item", async (c) => {
   };
 
   await caches.default.put(
-    cacheKey("tree", DEV_ITEM_ID),
+    cacheKey(c.env.ENVIRONMENT, "tree", DEV_ITEM_ID),
     new Response(JSON.stringify(devTree), { headers })
   );
   await caches.default.put(
-    cacheKey("item-story", DEV_ITEM_ID),
+    cacheKey(c.env.ENVIRONMENT, "item-story", DEV_ITEM_ID),
     new Response(JSON.stringify(devStory), { headers })
   );
 

@@ -3,10 +3,16 @@ import { describe, expect, it } from "vitest";
 import { cacheKey, cachedResponse } from "../src/worker/cache";
 
 describe("html cache", () => {
+  it("isolates cache keys by environment", () => {
+    expect(cacheKey("production", "html", "item", 1).url).not.toBe(
+      cacheKey("staging", "html", "item", 1).url
+    );
+  });
+
   it("keeps / and /news as separate cache variants", async () => {
-    await caches.default.delete(cacheKey("snapshot", "topstories"));
-    await caches.default.delete(cacheKey("html", "list:topstories:home", 1));
-    await caches.default.delete(cacheKey("html", "list:topstories:news", 1));
+    await caches.default.delete(cacheKey(env.ENVIRONMENT, "snapshot", "topstories"));
+    await caches.default.delete(cacheKey(env.ENVIRONMENT, "html", "list:topstories:home", 1));
+    await caches.default.delete(cacheKey(env.ENVIRONMENT, "html", "list:topstories:news", 1));
 
     const items = [{ id: 1, title: "Story 1" }];
     await env.LISTS.put("lists/topstories.json", JSON.stringify({ generatedAt: 1, items }));
@@ -26,8 +32,8 @@ describe("html cache", () => {
   it("keeps the list ETag stable when only generatedAt changes", async () => {
     const items = [{ id: 1, title: "Story 1" }];
     const clear = async () => {
-      await caches.default.delete(cacheKey("snapshot", "topstories"));
-      await caches.default.delete(cacheKey("html", "list:topstories:news", 1));
+      await caches.default.delete(cacheKey(env.ENVIRONMENT, "snapshot", "topstories"));
+      await caches.default.delete(cacheKey(env.ENVIRONMENT, "html", "list:topstories:news", 1));
     };
 
     await clear();
@@ -51,7 +57,7 @@ describe("html cache", () => {
   });
 
   it("serves a stale cached response with no-store when the loader fails", async () => {
-    const key = cacheKey("stale-test");
+    const key = cacheKey(env.ENVIRONMENT, "stale-test");
     await caches.default.delete(key);
     await caches.default.put(
       key,
@@ -73,8 +79,8 @@ describe("html cache", () => {
   });
 
   it("returns 304 for a matching list ETag", async () => {
-    await caches.default.delete(cacheKey("snapshot", "topstories"));
-    await caches.default.delete(cacheKey("html", "list:topstories:news", 2));
+    await caches.default.delete(cacheKey(env.ENVIRONMENT, "snapshot", "topstories"));
+    await caches.default.delete(cacheKey(env.ENVIRONMENT, "html", "list:topstories:news", 2));
 
     const items = Array.from({ length: 31 }, (_, index) => ({
       id: index + 1,
@@ -101,7 +107,7 @@ describe("html cache", () => {
 
 describe("cache single-flight", () => {
   it("loads a missing key once for concurrent readers", async () => {
-    const key = cacheKey(`single-flight-${crypto.randomUUID()}`);
+    const key = cacheKey(env.ENVIRONMENT, `single-flight-${crypto.randomUUID()}`);
     let calls = 0;
     const load = async () => {
       calls += 1;

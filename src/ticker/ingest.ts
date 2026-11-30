@@ -352,6 +352,20 @@ async function flushWatchDigests(env: Env, now: number, depth = 0): Promise<void
       ? `${count} new ${noun} in this thread. Latest from ${row.latest_author}: ${row.latest_snippet}`
       : `${count} new ${noun} in this thread.`;
 
+    const pendingReply = await env.DB.prepare(
+      "SELECT 1 AS present FROM notify_pending WHERE comment_id = ?"
+    )
+      .bind(row.latest_comment_id)
+      .first<{ present: number }>();
+    if (pendingReply) {
+      await env.DB.prepare(
+        "UPDATE watch_pending SET due_at = ? WHERE username = ? AND story_id = ?"
+      )
+        .bind(now + 60, row.username, row.story_id)
+        .run();
+      continue;
+    }
+
     try {
       const insert = await env.DB.prepare(
         `INSERT INTO notifications
@@ -966,6 +980,17 @@ async function loadPending(env: Env, now: number): Promise<PendingRow[]> {
   return rows.results ?? [];
 }
 
+export async function markNotificationIdle(env: Env, now: number): Promise<void> {
+  await env.DB.batch([
+    env.DB.prepare(
+      "INSERT INTO cursor (name, value) VALUES ('notify_last_success', ?) ON CONFLICT(name) DO UPDATE SET value = excluded.value"
+    ).bind(now),
+    env.DB.prepare(
+      "INSERT INTO cursor (name, value) VALUES ('notify_tail_at', ?) ON CONFLICT(name) DO UPDATE SET value = excluded.value"
+    ).bind(now)
+  ]);
+}
+
 export async function isTickerIdle(env: Env): Promise<boolean> {
   const row = await env.DB.prepare(
     `SELECT
@@ -1007,6 +1032,12 @@ export async function runNotificationTick(env: Env): Promise<void> {
       .run();
     return;
   }
+
+  const hasWatches = await env.DB.prepare(
+    "SELECT 1 AS present FROM watched_stories WHERE expires_at > ? LIMIT 1"
+  )
+    .bind(now)
+    .first<{ present: number }>();
 
   const [cursor, tailCursor] = await Promise.all([
     env.DB.prepare("SELECT value FROM cursor WHERE name = 'notify_last_success'").first<{
@@ -1054,7 +1085,8 @@ export async function runNotificationTick(env: Env): Promise<void> {
           since: window.since,
           until: window.until + 1,
           hitsPerPage: 1000,
-          page
+          page,
+          includeCommentText: Boolean(hasWatches)
         });
       } catch (error) {
         log("error", "notification_scan_failed", {
