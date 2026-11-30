@@ -101,7 +101,8 @@ export function documentShell(options: DocumentOptions): string {
           <span>Unofficial Hacker News client - receive Push Notifications on replies.</span>
         </div>
         <p id="ios-install" class="install-note muted" hidden>
-          On iPhone or iPad, use Share → Add to Home Screen.
+          To get push notifications on iPhone or iPad, add Hack and Chat to your Home Screen: tap
+          Share → Add to Home Screen, then open the installed app and enable push in Settings.
         </p>
         <p id="desktop-install" class="install-note muted" hidden></p>
         <main id="main" tabindex="-1">${raw(options.body)}</main>

@@ -1298,6 +1298,18 @@ if (pushToggle) {
   let pushInteracted = false;
 
   const initPush = async () => {
+    if (isIos && !standalone) {
+      const iosPushNote = document.querySelector("#push-ios-install");
+      if (iosPushNote) {
+        iosPushNote.hidden = false;
+      }
+      setPushLabel(false);
+      pushToggle.textContent = "Install to enable push";
+      pushToggle.disabled = true;
+      setPushStatus("Install Hack and Chat to enable push notifications.");
+      return;
+    }
+
     if (
       !("serviceWorker" in navigator) ||
       !("PushManager" in window) ||

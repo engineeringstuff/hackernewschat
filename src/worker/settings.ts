@@ -109,8 +109,12 @@ ${options.prefs.mutes.join("\n")}</textarea>
     <section class="settings-section">
       <h2>Push notifications</h2>
       <p class="muted">
-        Push requires a verified profile. On iPhone and iPad, install this site to your Home Screen
-        first. Titles are sent by default; snippets are opt-in above.
+        Push requires a verified profile. On iPhone and iPad, push works only in the installed app.
+        Titles are sent by default; snippets are opt-in above.
+      </p>
+      <p id="push-ios-install" class="notice" hidden>
+        To enable push on iPhone or iPad, add Hack and Chat to your Home Screen: tap Share → Add to
+        Home Screen, open the installed app, then return to this page.
       </p>
       ${
         options.verified

@@ -13,6 +13,36 @@ test("shows the iOS install hint for iPad", async ({ browser }) => {
 
   await page.goto("/");
   await expect(page.locator("#ios-install")).toBeVisible();
+  await expect(page.locator("#ios-install")).toContainText("push notifications");
+  await expect(page.locator("#ios-install")).toContainText("Add to Home Screen");
+
+  await context.close();
+});
+
+test("tells iOS users to install before enabling push", async ({ browser }) => {
+  const context = await browser.newContext({
+    userAgent:
+      "Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
+    viewport: {
+      width: 1024,
+      height: 768
+    }
+  });
+  const username = `iospush-${crypto.randomUUID().slice(0, 8)}`;
+  const seed = await context.request.post(`/api/dev/seed-session?username=${username}&verified=1`);
+  expect(seed.ok()).toBeTruthy();
+
+  const page = await context.newPage();
+  await page.goto("/settings");
+
+  await expect(page.locator("#push-ios-install")).toBeVisible();
+  await expect(page.locator("#push-ios-install")).toContainText("Add to Home Screen");
+  await expect(page.locator("#push-toggle")).toBeDisabled();
+  await expect(page.locator("#push-toggle")).toHaveText("Install to enable push");
+  await expect(page.locator("#push-status")).toHaveText(
+    "Install Hack and Chat to enable push notifications."
+  );
+  await expect(page.locator("#push-status")).not.toContainText("does not support");
 
   await context.close();
 });
