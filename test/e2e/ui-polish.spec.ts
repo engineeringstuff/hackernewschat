@@ -201,6 +201,16 @@ test("top-level comments can be collapsed", async ({ context, page }) => {
   ).toContain("+");
   await repliesSummary.click();
   await expect(replies).toHaveAttribute("open", "");
+
+  const nested = firstComment.locator(".comment").first();
+  const nestedToggle = nested.locator(".comment-toggle").first();
+  await expect(nestedToggle).toBeVisible();
+  await nestedToggle.focus();
+  await page.keyboard.press("Enter");
+  await expect(nested.locator(".comment-body").first()).toBeHidden();
+  await page.keyboard.press("Enter");
+  await expect(nested.locator(".comment-body").first()).toBeVisible();
+
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
   await expect(body).toBeHidden();
@@ -209,17 +219,119 @@ test("top-level comments can be collapsed", async ({ context, page }) => {
   await expect(body).toBeVisible();
 });
 
-test("highlights newly loaded comments until viewed, then clears", async ({ context, page }) => {
+const markerPage = `<!doctype html><html><body><div id="marker"></div><script>document.getElementById("marker").textContent=sessionStorage.getItem("comments-new-after:4242")||"missing";</script></body></html>`;
+
+test("highlights new comments only after they are viewed", async ({ context, page }) => {
   const seed = await context.request.post("/api/dev/seed-item");
   expect(seed.ok()).toBeTruthy();
+  await page.clock.install();
+  await page.setViewportSize({ width: 390, height: 300 });
   await page.goto("/item?id=4242");
-  await page.evaluate(() => sessionStorage.setItem("comments-new-after", "4242"));
+  await page.evaluate(() => sessionStorage.setItem("comments-new-after:4242", "4242"));
   await page.reload();
 
-  const highlighted = page.locator("#comment-4243");
-  await expect(highlighted).toHaveClass(/comment-new/);
-  await highlighted.scrollIntoViewIfNeeded();
-  await expect(highlighted).not.toHaveClass(/comment-new/, { timeout: 15_000 });
+  const pending = page.locator("#comment-4244");
+  await expect(pending).toHaveClass(/comment-new/);
+  await page.clock.fastForward(10_000);
+  await page.waitForTimeout(50);
+  await expect(pending).toHaveClass(/comment-new/);
+
+  await pending.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(100);
+  await page.clock.fastForward(10_000);
+  await expect(pending).not.toHaveClass(/comment-new/, { timeout: 5_000 });
+
+  await page.locator("#reading-toggle").click();
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth > window.innerWidth
+  );
+  expect(overflow).toBe(false);
+});
+
+test("comment controls stay hidden without JavaScript", async ({ browser }) => {
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  const seed = await context.request.post("/api/dev/seed-item");
+  expect(seed.ok()).toBeTruthy();
+  const page = await context.newPage();
+  await page.goto("/item?id=4242");
+
+  await expect(page.locator("#comment-4243 > .comment-meta > .comment-toggle")).toBeHidden();
+  await expect(page.locator("#comment-4243 > .comment-body")).toBeVisible();
+  await context.close();
+});
+
+test("load new comments records the scoped marker", async ({ browser }) => {
+  const context = await browser.newContext({ serviceWorkers: "block" });
+  const seed = await context.request.post("/api/dev/seed-item");
+  expect(seed.ok()).toBeTruthy();
+  const page = await context.newPage();
+  await page.clock.install();
+  await page.route("**/api/story/4242/meta", (route) =>
+    route.fulfill({ json: { id: 4242, missing: false, descendants: 99 } })
+  );
+  await page.route("**/api/story/4242/comments?since=*", (route) =>
+    route.fulfill({
+      json: {
+        storyId: 4242,
+        count: 1,
+        truncated: false,
+        lastCommentId: 9999,
+        total: 99,
+        comments: [
+          {
+            id: 9999,
+            createdAt: Math.floor(Date.now() / 1000),
+            author: "new",
+            text: "new"
+          }
+        ]
+      }
+    })
+  );
+  await page.goto("/item?id=4242");
+  const marker = await page.locator("#comments").getAttribute("data-last-comment-id");
+  await page.clock.fastForward(120_000);
+  const load = page.getByRole("button", { name: "Load new comments" });
+  await expect(load).toBeVisible();
+  await page.route("**/item?id=4242", (route) =>
+    route.fulfill({ contentType: "text/html", body: markerPage })
+  );
+  await Promise.all([page.waitForNavigation(), load.click()]);
+  await expect(page.locator("#marker")).toHaveText(marker ?? "missing");
+  await context.close();
+});
+
+test("refresh comments does not record a new-comment marker", async ({ browser }) => {
+  const context = await browser.newContext({ serviceWorkers: "block" });
+  const seed = await context.request.post("/api/dev/seed-item");
+  expect(seed.ok()).toBeTruthy();
+  const page = await context.newPage();
+  await page.clock.install();
+  await page.route("**/api/story/4242/meta", (route) =>
+    route.fulfill({ json: { id: 4242, missing: false, descendants: 0 } })
+  );
+  await page.route("**/api/story/4242/comments?summary=1", (route) =>
+    route.fulfill({
+      status: 200,
+      headers: { ETag: '"test"' },
+      json: { lastCommentId: 0 }
+    })
+  );
+  await page.goto("/item?id=4242");
+  await page.clock.fastForward(240_000);
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await page.clock.fastForward(240_000);
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await page.clock.fastForward(360_000);
+
+  const refresh = page.getByRole("button", { name: "Refresh comments" });
+  await expect(refresh).toBeVisible();
+  await page.route("**/item?id=4242", (route) =>
+    route.fulfill({ contentType: "text/html", body: markerPage })
+  );
+  await Promise.all([page.waitForNavigation(), refresh.click()]);
+  await expect(page.locator("#marker")).toHaveText("missing");
+  await context.close();
 });
 
 test("unverified users do not see the watch toggle", async ({ context, page }) => {

@@ -453,6 +453,10 @@ main {
   color: var(--link-hover);
 }
 
+.comment-toggle[hidden] {
+  display: none;
+}
+
 .comment-text {
   margin-top: 0.25rem;
   overflow-wrap: anywhere;

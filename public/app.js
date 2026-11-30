@@ -117,10 +117,17 @@ if (commentToggles.length > 0) {
 }
 
 function markNewComments() {
+  const section = document.querySelector("#comments[data-story-id]");
+  const storyId = section?.dataset.storyId;
+  if (!storyId) {
+    return;
+  }
+
+  const key = `comments-new-after:${storyId}`;
   let since = 0;
   try {
-    since = Number(sessionStorage.getItem("comments-new-after") ?? "0");
-    sessionStorage.removeItem("comments-new-after");
+    since = Number(sessionStorage.getItem(key) ?? "0");
+    sessionStorage.removeItem(key);
   } catch {
     return;
   }
@@ -158,7 +165,7 @@ function markNewComments() {
         window.setTimeout(() => comment.classList.remove("comment-new"), 10_000);
       });
     },
-    { threshold: 0.1 }
+    { threshold: 0 }
   );
 
   comments.forEach((comment) => observer.observe(comment));
@@ -1780,7 +1787,7 @@ if (commentsSection && liveComments && commentsSection.dataset.storyId) {
           sessionStorage.setItem("comments-scroll", String(window.scrollY));
           sessionStorage.setItem("comments-focus", "1");
           if (actionLabel === "Load new comments") {
-            sessionStorage.setItem("comments-new-after", String(lastCommentId));
+            sessionStorage.setItem(`comments-new-after:${storyId}`, String(lastCommentId));
           }
         } catch {
           // Reload without restoration if storage is unavailable.
