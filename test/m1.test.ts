@@ -87,6 +87,10 @@ describe("M1 claims and inbox", () => {
     about = "";
     installHnMock();
 
+    const signedOut = await SELF.fetch(`${origin}/api/session`);
+    expect(signedOut.status).toBe(200);
+    await expect(signedOut.json()).resolves.toEqual({ user: null });
+
     const claim = await SELF.fetch(`${origin}/api/claim`, {
       method: "POST",
       headers: {
@@ -107,6 +111,13 @@ describe("M1 claims and inbox", () => {
     const { cookie, csrf } = cookiesFrom(claim);
     expect(cookie).toContain("claim=");
     expect(csrf).not.toBe("");
+
+    const unverifiedSession = await SELF.fetch(`${origin}/api/session`, {
+      headers: { cookie }
+    });
+    await expect(unverifiedSession.json()).resolves.toEqual({
+      user: { username: "alice", verified: false }
+    });
 
     const claimRow = await env.DB.prepare("SELECT username FROM claims WHERE username = ?")
       .bind("alice")
@@ -132,6 +143,13 @@ describe("M1 claims and inbox", () => {
       body: JSON.stringify({ token: data.verification.token })
     });
     expect(verify.status).toBe(200);
+
+    const verifiedSession = await SELF.fetch(`${origin}/api/session`, {
+      headers: { cookie }
+    });
+    await expect(verifiedSession.json()).resolves.toEqual({
+      user: { username: "alice", verified: true }
+    });
 
     const verified = await env.DB.prepare("SELECT verified_at FROM claims WHERE username = ?")
       .bind("alice")

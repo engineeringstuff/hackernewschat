@@ -203,6 +203,32 @@ test("reading columns stay within a consistent measure", async ({ page }) => {
   expect(commentWidth).toBeLessThanOrEqual(threadWidth);
 });
 
+test("header auth action reflects session and verification state", async ({ context, page }) => {
+  const action = page.locator("#auth-action");
+
+  await page.goto("/");
+  await expect(action).toHaveText("Log in");
+  await expect(action).toHaveAttribute("href", "/claim");
+
+  const unverified = `uiauth-${crypto.randomUUID().slice(0, 8)}`;
+  const unverifiedSeed = await context.request.post(`/api/dev/seed-session?username=${unverified}`);
+  expect(unverifiedSeed.ok()).toBeTruthy();
+
+  await page.goto("/");
+  await expect(action).toHaveText("Get verified");
+  await expect(action).toHaveAttribute("href", "/claim");
+
+  const verified = `uiauthv-${crypto.randomUUID().slice(0, 8)}`;
+  const verifiedSeed = await context.request.post(
+    `/api/dev/seed-session?username=${verified}&verified=1`
+  );
+  expect(verifiedSeed.ok()).toBeTruthy();
+
+  await page.goto("/");
+  await expect(action).toHaveText("Add a device");
+  await expect(action).toHaveAttribute("href", "/pair");
+});
+
 test("primary buttons have a hover treatment", async ({ context, page }) => {
   const seed = await context.request.post("/api/dev/seed-session?username=hoverbuttons");
   expect(seed.ok()).toBeTruthy();

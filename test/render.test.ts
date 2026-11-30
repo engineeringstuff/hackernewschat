@@ -72,6 +72,32 @@ describe("renderListPage", () => {
     expect(html).toContain('aria-label="Site links"');
   });
 
+  it("renders the login action by default in the header", () => {
+    const html = renderListPage({
+      name: "topstories",
+      page: 1,
+      currentPath: "/",
+      snapshot: { generatedAt: 1, items: [] }
+    });
+
+    expect(html).toContain('id="auth-action"');
+    expect(html).toContain('href="/claim"');
+    expect(html).toContain("Log in");
+  });
+
+  it("shows the product tagline in the site notice", () => {
+    const html = renderListPage({
+      name: "topstories",
+      page: 1,
+      currentPath: "/",
+      snapshot: { generatedAt: 1, items: [] }
+    });
+
+    expect(html).toContain(
+      "<span>Unofficial Hacker News client - receive Push Notifications on replies.</span>"
+    );
+  });
+
   it("labels the loaded comment count when HN has more comments", () => {
     const html = renderItemPage({
       id: 1,

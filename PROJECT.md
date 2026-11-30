@@ -5,8 +5,8 @@ overview, then use this file for architecture, invariants, and the change workfl
 
 ## What it is
 
-An unofficial, read-only Hacker News client with a no-login reply inbox and optional Web Push. The
-service never posts on a user's behalf; reply actions open Hacker News.
+Unofficial Hacker News client - receive Push Notifications on replies. The service never posts on a
+user's behalf; reply actions open Hacker News.
 
 - Stack: TypeScript, Hono, Cloudflare Workers, D1, R2, KV, Queues, a Ticker Durable Object,
   Wrangler, Vitest, Playwright.

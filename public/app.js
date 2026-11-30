@@ -169,6 +169,27 @@ if (iosInstall && isIos && !standalone) {
   iosInstall.hidden = false;
 }
 
+const desktopInstall = document.querySelector("#desktop-install");
+const userAgent = navigator.userAgent;
+const isMobile = /Android|iPad|iPhone|iPod|Mobile/i.test(userAgent);
+const isFirefox = /Firefox\//i.test(userAgent);
+const isSafariDesktop =
+  !isIos &&
+  !isMobile &&
+  /Safari\//i.test(userAgent) &&
+  !/Chrome\/|Chromium\/|Edg\/|OPR\/|CriOS\//i.test(userAgent);
+
+if (desktopInstall && !standalone && !isIos && !isMobile) {
+  if (isFirefox) {
+    desktopInstall.textContent =
+      "Firefox does not support installing web apps. Open Hack and Chat in Chrome or Edge to install it.";
+    desktopInstall.hidden = false;
+  } else if (isSafariDesktop) {
+    desktopInstall.textContent = "In Safari, use File → Add to Dock to install Hack and Chat.";
+    desktopInstall.hidden = false;
+  }
+}
+
 const waitlistForm = document.querySelector("#waitlist-form");
 const waitlistStatus = document.querySelector("#waitlist-status");
 
@@ -357,6 +378,7 @@ claimForm?.addEventListener("submit", async (event) => {
       link.textContent = "Open inbox";
       claimResult.append(message, link);
     }
+    refreshAuthAction();
   } catch {
     claimResult.textContent = "Could not link that username. Try again.";
   }
@@ -408,6 +430,7 @@ document.addEventListener("click", async (event) => {
     message.tabIndex = -1;
     claimResult.append(message, link);
     message.focus();
+    refreshAuthAction();
   } catch {
     target.disabled = false;
     target.textContent = "I have added it";
@@ -1078,6 +1101,36 @@ purgeConfirm?.addEventListener("submit", async (event) => {
     settingsDataStatus.textContent = "Could not delete the account.";
   }
 });
+
+async function refreshAuthAction() {
+  const action = document.querySelector("#auth-action");
+  if (!action) {
+    return;
+  }
+
+  try {
+    const response = await fetch("/api/session", { credentials: "same-origin" });
+    if (!response.ok) {
+      return;
+    }
+    const data = await response.json();
+    const user = data?.user;
+    if (user && user.verified) {
+      action.textContent = "Add a device";
+      action.href = "/pair";
+    } else if (user) {
+      action.textContent = "Get verified";
+      action.href = "/claim";
+    } else {
+      action.textContent = "Log in";
+      action.href = "/claim";
+    }
+  } catch {
+    // Keep the default login link when the session probe fails.
+  }
+}
+
+refreshAuthAction();
 
 async function refreshUnreadBadge() {
   const badge = document.querySelector("#unread-badge");

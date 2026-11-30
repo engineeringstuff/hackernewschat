@@ -1,7 +1,7 @@
 # Hack and Chat
 
-An unofficial, read-only Hacker News client with a no-login reply inbox and optional Web Push.
-Posting stays on Hacker News; reply actions deep-link there.
+Unofficial Hacker News client - receive Push Notifications on replies. Posting stays on Hacker News;
+reply actions deep-link there.
 
 **Live staging demo:** [hnchat.mirrexa.ai](https://hnchat.mirrexa.ai)
 

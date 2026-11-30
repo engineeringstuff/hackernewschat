@@ -55,6 +55,21 @@ async function pushReady(env: AppEnv["Bindings"]): Promise<boolean> {
   return pushConfigured(env) && vapidKeyPairValid(env);
 }
 
+account.get("/session", async (c) => {
+  const session = await getSession(c);
+  c.header("Cache-Control", "no-store");
+  if (!session) {
+    return c.json({ user: null });
+  }
+
+  return c.json({
+    user: {
+      username: session.username,
+      verified: session.verifiedAt !== null
+    }
+  });
+});
+
 account.get("/unread", async (c) => {
   const session = await withSession(c);
   if (session instanceof Response) {

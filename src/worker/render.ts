@@ -40,8 +40,7 @@ function navLink(
 
 export function documentShell(options: DocumentOptions): string {
   const description =
-    options.description ??
-    "An unofficial, read-only Hacker News client with a no-login reply inbox.";
+    options.description ?? "Unofficial Hacker News client - receive Push Notifications on replies.";
   const currentPath = options.currentPath ?? "";
   const canonicalPath = options.canonicalPath;
 
@@ -78,6 +77,7 @@ export function documentShell(options: DocumentOptions): string {
             ${raw(navLink("/notifications", "Inbox", currentPath, false, true))}
           </nav>
           <div class="header-actions">
+            <a id="auth-action" class="auth-button" href="/claim">Log in</a>
             <button
               id="theme-toggle"
               class="theme-toggle"
@@ -98,11 +98,12 @@ export function documentShell(options: DocumentOptions): string {
           </div>
         </header>
         <div class="site-notice">
-          <span>An unofficial, read-only Hacker News reader.</span>
+          <span>Unofficial Hacker News client - receive Push Notifications on replies.</span>
         </div>
         <p id="ios-install" class="install-note muted" hidden>
           On iPhone or iPad, use Share → Add to Home Screen.
         </p>
+        <p id="desktop-install" class="install-note muted" hidden></p>
         <main id="main" tabindex="-1">${raw(options.body)}</main>
         <div id="live-region" class="sr-only" aria-live="polite" aria-atomic="true"></div>
         <footer class="site-footer">

@@ -199,7 +199,8 @@ a:hover {
 
 .site-header nav a,
 .theme-toggle,
-.install-button {
+.install-button,
+.auth-button {
   align-items: center;
   display: inline-flex;
   min-height: 2.75rem;
@@ -214,7 +215,8 @@ a:hover {
 }
 
 .theme-toggle,
-.install-button {
+.install-button,
+.auth-button {
   background: transparent;
   border: 1px solid var(--header-border);
   border-radius: 0.375rem;
@@ -225,8 +227,17 @@ a:hover {
 }
 
 .theme-toggle:hover,
-.install-button:hover {
+.install-button:hover,
+.auth-button:hover {
   background: var(--header-hover);
+}
+
+.install-button[hidden] {
+  display: none;
+}
+
+.site-header a.auth-button:hover {
+  text-decoration: none;
 }
 
 .install-note {
@@ -658,7 +669,8 @@ main {
   }
 
   .theme-toggle,
-  .install-button {
+  .install-button,
+  .auth-button {
     min-height: 2.75rem;
     padding: 0.35rem 0.55rem;
   }
