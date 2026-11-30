@@ -47,7 +47,7 @@ describe("worker", () => {
 
     expect(body.ok).toBe(true);
     expect(body.environment).toBe("development");
-    expect(body.renderVersion).toBe("v65");
+    expect(body.renderVersion).toBe("v66");
     expect(body.push.configured).toBe(true);
     expect(body.push.keyPairValid).toBe(true);
     expect(body.buildSha).toBeNull();

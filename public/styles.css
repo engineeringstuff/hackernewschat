@@ -200,7 +200,8 @@ a:hover {
 .site-header nav a,
 .theme-toggle,
 .install-button,
-.auth-button {
+.auth-button,
+.github-link {
   align-items: center;
   display: inline-flex;
   min-height: 2.75rem;
@@ -220,7 +221,8 @@ a:hover {
 
 .theme-toggle,
 .install-button,
-.auth-button {
+.auth-button,
+.github-link {
   background: transparent;
   border: 1px solid var(--header-border);
   border-radius: 0.375rem;
@@ -232,7 +234,8 @@ a:hover {
 
 .theme-toggle:hover,
 .install-button:hover,
-.auth-button:hover {
+.auth-button:hover,
+.github-link:hover {
   background: var(--header-hover);
 }
 
@@ -240,7 +243,8 @@ a:hover {
   display: none;
 }
 
-.site-header a.auth-button:hover {
+.site-header a.auth-button:hover,
+.site-header a.github-link:hover {
   text-decoration: none;
 }
 
@@ -653,7 +657,8 @@ html[data-reading="on"] .comment-text {
 
   .theme-toggle,
   .install-button,
-  .auth-button {
+  .auth-button,
+  .github-link {
     min-height: 2.75rem;
     padding: 0.35rem 0.55rem;
   }
@@ -680,7 +685,7 @@ html[data-reading="on"] .comment-text {
   }
 }
 
-@media (max-width: 360px) {
+@media (max-width: 480px) {
   .site-header {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1195,4 +1200,9 @@ html[data-reading="on"] .comment-text {
   gap: 0.75rem;
   justify-content: flex-end;
   margin-top: 1.25rem;
+}
+
+.github-link svg {
+  display: block;
+  fill: currentColor;
 }

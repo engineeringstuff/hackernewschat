@@ -59,6 +59,25 @@ test("320px header stacks actions without wrapping the brand or external mark", 
   expect(brandBox!.height).toBeLessThan(40);
   expect(actionsBox!.y).toBeGreaterThan(brandBox!.y + brandBox!.height - 1);
   expect(domainBox!.height).toBeLessThan(40);
+  await expect(page.locator('.header-actions a[aria-label="Source on GitHub"]')).toHaveAttribute(
+    "href",
+    "https://github.com/engineeringstuff/hackernewschat"
+  );
+});
+
+test("390px header stacks actions below the brand", async ({ context, page }) => {
+  const username = `mobilehead-${crypto.randomUUID().slice(0, 8)}`;
+  const seed = await context.request.post(`/api/dev/seed-session?username=${username}&verified=1`);
+  expect(seed.ok()).toBeTruthy();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+
+  const brandBox = await page.locator(".brand").boundingBox();
+  const actionsBox = await page.locator(".header-actions").boundingBox();
+  expect(brandBox).not.toBeNull();
+  expect(actionsBox).not.toBeNull();
+  expect(brandBox!.height).toBeLessThan(40);
+  expect(actionsBox!.y).toBeGreaterThan(brandBox!.y + brandBox!.height - 1);
 });
 
 test("inbox keeps sign out secondary and settings uses accent checkboxes", async ({
