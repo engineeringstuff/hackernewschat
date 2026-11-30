@@ -458,7 +458,28 @@ main {
   color: var(--muted);
   cursor: pointer;
   font-size: 0.875rem;
+  list-style: none;
   margin-bottom: 0.25rem;
+}
+
+.comment-replies summary::-webkit-details-marker {
+  display: none;
+}
+
+.comment-replies summary::marker {
+  content: "";
+}
+
+.comment-replies summary::before {
+  content: "−";
+  display: inline-block;
+  font-weight: 700;
+  margin-right: 0.25rem;
+  min-width: 0.75rem;
+}
+
+.comment-replies:not([open]) summary::before {
+  content: "+";
 }
 
 .comment-continue {

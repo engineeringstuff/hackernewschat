@@ -185,9 +185,22 @@ test("top-level comments can be collapsed", async ({ context, page }) => {
   const firstComment = page.locator(".comment").first();
   const toggle = firstComment.locator(".comment-toggle").first();
   const body = firstComment.locator(".comment-body").first();
+  const replies = firstComment.locator(".comment-replies").first();
+  const repliesSummary = replies.locator("summary");
 
   await expect(toggle).toBeVisible();
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(replies).toHaveAttribute("open", "");
+  expect(
+    await repliesSummary.evaluate((element) => getComputedStyle(element, "::before").content)
+  ).toContain("−");
+  await repliesSummary.click();
+  await expect(replies).not.toHaveAttribute("open");
+  expect(
+    await repliesSummary.evaluate((element) => getComputedStyle(element, "::before").content)
+  ).toContain("+");
+  await repliesSummary.click();
+  await expect(replies).toHaveAttribute("open", "");
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
   await expect(body).toBeHidden();
