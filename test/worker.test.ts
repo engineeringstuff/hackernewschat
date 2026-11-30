@@ -1,5 +1,6 @@
 import { env, SELF } from "cloudflare:test";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { redirectForHost } from "../src/worker/redirects";
 
 function stubCommentTree(): void {
   vi.stubGlobal(
@@ -72,6 +73,16 @@ describe("worker", () => {
     });
     expect(response.status).toBe(301);
     expect(response.headers.get("location")).toBe("https://hackandchat.com/news?x=1");
+  });
+
+  it("redirects a configured legacy host and preserves path/query", () => {
+    const response = redirectForHost(
+      new URL("https://hnchat.mirrexa.ai/news?p=2"),
+      "https://hackandchat.com"
+    );
+    expect(response?.status).toBe(301);
+    expect(response?.headers.get("location")).toBe("https://hackandchat.com/news?p=2");
+    expect(redirectForHost(new URL("https://hackandchat.com/news"))).toBeNull();
   });
 
   it("redirects reply requests to Hacker News", async () => {

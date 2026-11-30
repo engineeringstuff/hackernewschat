@@ -157,11 +157,19 @@ describe("hn adapters", () => {
     await expect(fetchTree(env, 1)).rejects.toBeInstanceOf(TreeTooLargeError);
   });
 
-  it("parses comment search results", async () => {
-    vi.stubGlobal("fetch", async () => jsonResponse(searchFixture));
+  it("parses comment search results and only requests text when needed", async () => {
+    const urls: string[] = [];
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      urls.push(String(input));
+      return jsonResponse(searchFixture);
+    });
 
     const result = await searchCommentsByDate(env, { since: 0, until: 10 });
     expect(result.hits).toHaveLength(1);
     expect(result.hits[0]?.objectID).toBe("1");
+    expect(urls[0]).not.toContain("comment_text");
+
+    await searchCommentsByDate(env, { since: 0, until: 10, includeCommentText: true });
+    expect(urls[1]).toContain("comment_text");
   });
 });

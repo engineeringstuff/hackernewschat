@@ -110,8 +110,10 @@ test("pair code placeholder is hidden until minting", async ({ context, page }) 
   await expect(page.locator("#pair-code")).toContainText("Device ID:");
 });
 
-test("reading mode hides chrome and persists", async ({ page }) => {
-  await page.goto("/item?id=1");
+test("reading mode hides chrome and persists", async ({ context, page }) => {
+  const seed = await context.request.post("/api/dev/seed-item");
+  expect(seed.ok()).toBeTruthy();
+  await page.goto("/item?id=4242");
   const toggle = page.locator("#reading-toggle");
   await expect(toggle).toHaveText("Reading mode");
   await expect(toggle).toHaveAttribute("aria-pressed", "false");
@@ -133,9 +135,27 @@ test("reading mode hides chrome and persists", async ({ page }) => {
   await expect(page.locator("html")).not.toHaveAttribute("data-reading", "on");
   await expect(page.locator(".site-header")).toBeVisible();
   await expect(page.locator("#reading-toggle")).toHaveText("Reading mode");
+  await expect(page.locator("#reading-toggle")).toBeFocused();
 
   await page.keyboard.press("r");
   await expect(page.locator("html")).toHaveAttribute("data-reading", "on");
+});
+
+test("reading mode stays usable on mobile", async ({ context, page }) => {
+  const seed = await context.request.post("/api/dev/seed-item");
+  expect(seed.ok()).toBeTruthy();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/item?id=4242");
+  await page.locator("#reading-toggle").click();
+
+  await expect(page.locator(".site-header")).toBeHidden();
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth > window.innerWidth
+  );
+  expect(overflow).toBe(false);
+
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#reading-toggle")).toBeFocused();
 });
 
 test("unverified users do not see the watch toggle", async ({ context, page }) => {
@@ -186,6 +206,9 @@ test("claiming replaces the form with the verification card", async ({ page }) =
       })
     })
   );
+  await page.route("**/api/verify/check", (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", body: '{"ok":true}' })
+  );
 
   await page.goto("/claim");
   await page.locator("#claim-username").fill("alice");
@@ -196,6 +219,38 @@ test("claiming replaces the form with the verification card", async ({ page }) =
   await expect(page.locator("#claim-result")).toContainText("Your verification code");
   await expect(page.locator("#claim-result")).toContainText("hackandchat-verify-test-code");
   await expect(page.locator("#verify-check")).toBeVisible();
+
+  await page.locator("#verify-check").click();
+  await expect(page.locator("#claim-result")).toContainText("Profile verified");
+  await expect(page.locator('#claim-result a[href="/notifications"]')).toBeFocused();
+});
+
+test("failed verification stays visible and retryable", async ({ page }) => {
+  await page.route("**/api/claim", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        ok: true,
+        username: "alice",
+        verification: { text: "hackandchat-verify-test-code", token: "test-token" }
+      })
+    })
+  );
+  await page.route("**/api/verify/check", (route) =>
+    route.fulfill({ status: 404, contentType: "application/json", body: '{"ok":false}' })
+  );
+
+  await page.goto("/claim");
+  await page.locator("#claim-username").fill("alice");
+  await page.getByRole("button", { name: "Claim username" }).click();
+  await page.locator("#verify-check").click();
+
+  await expect(page.locator(".verify-error")).toHaveText(
+    "The verification text was not found in your profile."
+  );
+  await expect(page.locator("#verify-check")).toBeVisible();
+  await expect(page.locator("#verify-check")).toBeEnabled();
 });
 
 test("claim failures show the specific reason", async ({ page }) => {

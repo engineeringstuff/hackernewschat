@@ -102,7 +102,7 @@ function notificationRow(row: NotificationRow): string {
         type="checkbox"
         class="notification-select"
         data-notification-id="${row.id}"
-        aria-label="Select ${watch ? "watched thread update" : `reply from ${row.author}`}"
+        aria-label="Select ${watch ? `watched thread update from ${row.author}` : `reply from ${row.author}`}"
       />
       ${
         watch

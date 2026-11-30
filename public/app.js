@@ -163,17 +163,14 @@ if (watchToggle) {
             ? "You are watching the maximum number of threads."
             : "Could not update the watch.";
         setWatchStatus(message);
-        announce(message);
         return;
       }
       const message = watching ? "Stopped watching this thread." : "Watching this thread.";
       setWatchState(!watching);
       setWatchStatus(message);
-      announce(message);
     } catch {
       const message = "Could not update the watch.";
       setWatchStatus(message);
-      announce(message);
     } finally {
       watchToggle.disabled = false;
     }

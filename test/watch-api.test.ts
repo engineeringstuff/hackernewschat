@@ -81,6 +81,17 @@ describe("watch API", () => {
       headers: { cookie }
     });
     await expect(status.json()).resolves.toEqual({ verified: true, watching: true });
+
+    await env.DB.prepare(
+      `INSERT INTO watched_stories (username, story_id, story_title, created_at, expires_at)
+       VALUES (?, ?, ?, ?, ?)`
+    )
+      .bind("watchapi", 2000, "Expired", now - 100, now - 1)
+      .run();
+    const expired = await SELF.fetch(`${origin}/api/watch/status?storyId=2000`, {
+      headers: { cookie }
+    });
+    await expect(expired.json()).resolves.toEqual({ verified: true, watching: false });
   });
 
   it("rejects watch writes from unverified users", async () => {
