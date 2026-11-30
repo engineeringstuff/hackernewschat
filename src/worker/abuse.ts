@@ -79,6 +79,13 @@ export async function verifyTurnstile(c: Context<AppEnv>, token: unknown): Promi
     return false;
   }
 
-  const result = (await response.json()) as { success?: boolean };
-  return result.success === true;
+  const result = (await response.json()) as {
+    success?: boolean;
+    "error-codes"?: string[];
+  };
+  if (result.success !== true) {
+    log("warn", "turnstile_rejected", { errorCodes: result["error-codes"] ?? [] });
+    return false;
+  }
+  return true;
 }

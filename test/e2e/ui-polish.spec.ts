@@ -110,6 +110,47 @@ test("pair code placeholder is hidden until minting", async ({ context, page }) 
   await expect(page.locator("#pair-code")).toContainText("Device ID:");
 });
 
+test("claiming replaces the form with the verification card", async ({ page }) => {
+  await page.route("**/api/claim", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        ok: true,
+        username: "alice",
+        verification: { text: "hackandchat-verify-test-code", token: "test-token" }
+      })
+    })
+  );
+
+  await page.goto("/claim");
+  await page.locator("#claim-username").fill("alice");
+  await page.getByRole("button", { name: "Claim username" }).click();
+
+  await expect(page.locator("#claim-form")).toBeHidden();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Verify your profile");
+  await expect(page.locator("#claim-result")).toContainText("Your verification code");
+  await expect(page.locator("#claim-result")).toContainText("hackandchat-verify-test-code");
+  await expect(page.locator("#verify-check")).toBeVisible();
+});
+
+test("claim failures show the specific reason", async ({ page }) => {
+  await page.route("**/api/claim", (route) =>
+    route.fulfill({
+      status: 403,
+      contentType: "application/json",
+      body: JSON.stringify({ error: "turnstile_failed" })
+    })
+  );
+
+  await page.goto("/claim");
+  await page.locator("#claim-username").fill("gringofyx");
+  await page.getByRole("button", { name: "Claim username" }).click();
+
+  await expect(page.locator("#claim-result")).toContainText("Complete the human check");
+  await expect(page.locator("#claim-result")).toContainText("human check did not complete");
+});
+
 test("claim verification action is styled", async ({ context, page }) => {
   const username = `uiverify-${crypto.randomUUID().slice(0, 8)}`;
   const seed = await context.request.post(`/api/dev/seed-session?username=${username}`);

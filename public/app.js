@@ -263,34 +263,148 @@ async function pollBackfill() {
 
 pollBackfill();
 
-function showVerification(result, verification) {
-  result.replaceChildren();
+function setClaimHeading(eyebrow, title, description) {
+  const eyebrowElement = document.querySelector("#claim-eyebrow");
+  const titleElement = document.querySelector("#claim-title");
+  const descriptionElement = document.querySelector("#claim-lede");
+  if (eyebrowElement) {
+    eyebrowElement.textContent = eyebrow;
+  }
+  if (titleElement) {
+    titleElement.textContent = title;
+  }
+  if (descriptionElement) {
+    descriptionElement.textContent = description;
+  }
+}
 
-  const message = document.createElement("p");
-  message.textContent = "Signed in. To verify, paste this into your Hacker News profile “about”:";
+function claimErrorTitle(error) {
+  switch (error) {
+    case "turnstile_failed":
+      return "Complete the human check";
+    case "unknown_username":
+      return "Username not found";
+    case "invalid_username":
+      return "Invalid username";
+    case "rate_limited":
+      return "Too many attempts";
+    default:
+      return "Could not link username";
+  }
+}
+
+function claimErrorMessage(error) {
+  switch (error) {
+    case "turnstile_failed":
+      return "The human check did not complete. Tick the box above, then try again.";
+    case "unknown_username":
+      return "We could not find that Hacker News username. Check the spelling and capitalization.";
+    case "invalid_username":
+      return "Use letters, numbers, underscores, or hyphens (up to 32 characters).";
+    case "rate_limited":
+      return "Too many attempts. Wait a minute, then try again.";
+    default:
+      return "Something went wrong. Try again.";
+  }
+}
+
+function claimCard(heading, message, tone) {
+  const card = document.createElement("section");
+  card.className = "claim-card";
+  const title = document.createElement("h2");
+  title.textContent = heading;
+  const body = document.createElement("p");
+  if (tone) {
+    body.className = tone;
+  }
+  body.textContent = message;
+  card.append(title, body);
+  return card;
+}
+
+function showVerification(result, verification) {
+  setClaimHeading(
+    "One more step",
+    "Verify your profile",
+    "Add the code below to your Hacker News profile to finish setup."
+  );
+
+  const card = createVerificationCard();
   const code = document.createElement("code");
   code.textContent = verification.text;
+
+  const copy = document.createElement("button");
+  copy.type = "button";
+  copy.className = "text-button";
+  copy.dataset.copy = verification.text;
+  copy.textContent = "Copy code";
+
+  const codeRow = document.createElement("div");
+  codeRow.className = "verify-code";
+  codeRow.append(code, copy);
+
   const button = document.createElement("button");
   button.type = "button";
   button.id = "verify-check";
-  button.className = "text-button";
+  button.className = "button-link";
   button.dataset.token = verification.token;
   button.textContent = "I have added it";
 
-  result.append(message, code, button);
+  card.append(codeRow, button);
+  result.replaceChildren(card);
+}
+
+function createVerificationCard() {
+  const card = document.createElement("section");
+  card.className = "claim-card claim-verify";
+
+  const title = document.createElement("h2");
+  title.textContent = "Your verification code";
+
+  const message = document.createElement("p");
+  message.className = "muted";
+  message.textContent =
+    "Paste this code into the “about” field of your Hacker News profile, save it, then confirm.";
+
+  card.append(title, message);
+  return card;
 }
 
 const claimForm = document.querySelector("#claim-form");
 const claimResult = document.querySelector("#claim-result");
+const claimEntry = document.querySelector("#claim-entry");
 
 claimForm?.addEventListener("submit", async (event) => {
   event.preventDefault();
 
   const input = claimForm.querySelector("input[name=username]");
+  const submitButton = claimForm.querySelector("button[type=submit]");
   if (!input || !claimResult) {
     return;
   }
 
+  const resetSubmit = () => {
+    if (submitButton) {
+      submitButton.disabled = false;
+      submitButton.textContent = "Claim username";
+    }
+  };
+
+  if (claimForm.querySelector(".cf-turnstile") && !turnstileToken()) {
+    claimResult.replaceChildren(
+      claimCard(
+        "Complete the human check",
+        "Tick the box above, then claim your username.",
+        "status-error"
+      )
+    );
+    return;
+  }
+
+  if (submitButton) {
+    submitButton.disabled = true;
+    submitButton.textContent = "Claiming…";
+  }
   claimResult.textContent = "Linking…";
 
   try {
@@ -301,45 +415,60 @@ claimForm?.addEventListener("submit", async (event) => {
     const data = await response.json().catch(() => ({}));
 
     if (response.status === 409) {
-      claimResult.replaceChildren();
-      const message = document.createElement("p");
-      message.className = "status-error";
-      message.textContent =
-        "That username is already linked. Add this device from an existing session.";
+      const card = claimCard(
+        "Username already linked",
+        "That username is already linked. Add this device from an existing session.",
+        "status-error"
+      );
       const pair = document.createElement("a");
       pair.href = "/pair";
       pair.textContent = "Add this device";
       const recover = document.createElement("a");
       recover.href = "/recover";
       recover.textContent = "Recover access";
-      claimResult.append(message, pair, recover);
+      card.append(pair, recover);
+      claimResult.replaceChildren(card);
+      window.turnstile?.reset?.();
+      resetSubmit();
       return;
     }
 
     if (!response.ok) {
-      claimResult.replaceChildren();
-      const message = document.createElement("p");
-      message.className = "status-error";
-      message.textContent = data.message || "Could not link that username.";
-      claimResult.append(message);
+      const error = typeof data.error === "string" ? data.error : "";
+      claimResult.replaceChildren(
+        claimCard(claimErrorTitle(error), data.message || claimErrorMessage(error), "status-error")
+      );
+      window.turnstile?.reset?.();
+      resetSubmit();
       return;
+    }
+
+    if (claimEntry) {
+      claimEntry.hidden = true;
     }
 
     if (data.verification) {
       showVerification(claimResult, data.verification);
     } else {
-      claimResult.replaceChildren();
-      const message = document.createElement("p");
-      message.className = "status-success";
-      message.textContent = "Signed in.";
+      setClaimHeading(
+        "Account",
+        "You're signed in",
+        data.username ? `Signed in as ${data.username}.` : "Signed in."
+      );
+      const card = claimCard("Your inbox is ready", "Open it to see replies to your comments.");
       const link = document.createElement("a");
+      link.className = "button-link";
       link.href = "/notifications";
       link.textContent = "Open inbox";
-      claimResult.append(message, link);
+      card.append(link);
+      claimResult.replaceChildren(card);
     }
     refreshAuthAction();
   } catch {
-    claimResult.textContent = "Could not link that username. Try again.";
+    claimResult.replaceChildren(
+      claimCard("Could not link username", "Something went wrong. Try again.", "status-error")
+    );
+    resetSubmit();
   }
 });
 
@@ -350,7 +479,8 @@ document.addEventListener("click", async (event) => {
   }
 
   if (target.id === "start-verify") {
-    claimResult.textContent = "Starting verification…";
+    target.disabled = true;
+    target.textContent = "Starting…";
 
     try {
       const response = await postJson("/api/verify/start", {});
@@ -360,7 +490,9 @@ document.addEventListener("click", async (event) => {
       }
       showVerification(claimResult, data.verification);
     } catch {
-      claimResult.textContent = "Could not start verification. Try again.";
+      target.disabled = false;
+      target.textContent = "Verify profile";
+      announce("Could not start verification. Try again.");
     }
     return;
   }
@@ -379,25 +511,52 @@ document.addEventListener("click", async (event) => {
       throw new Error("verification_failed");
     }
 
-    claimResult.replaceChildren();
-    const message = document.createElement("p");
-    message.className = "status-success";
-    message.textContent = "Verified. Your inbox is ready.";
+    if (claimEntry) {
+      claimEntry.hidden = true;
+    }
+    setClaimHeading("You're all set", "Profile verified", "Verification is complete.");
+
+    const card = claimCard(
+      "Profile verified",
+      "Your inbox is ready and push notifications are available."
+    );
     const link = document.createElement("a");
+    link.className = "button-link";
     link.href = "/notifications";
     link.textContent = "Open inbox";
-    message.tabIndex = -1;
-    claimResult.append(message, link);
-    message.focus();
+    card.append(link);
+    claimResult.replaceChildren(card);
+    link.focus();
     refreshAuthAction();
   } catch {
     target.disabled = false;
     target.textContent = "I have added it";
+    const card = target.closest(".claim-card") ?? claimResult;
+    card.querySelector(".verify-error")?.remove();
     const error = document.createElement("p");
-    error.className = "status-error";
+    error.className = "status-error verify-error";
     error.textContent = "The verification text was not found in your profile.";
-    claimResult.append(error);
+    card.append(error);
     announce("Verification failed.");
+  }
+});
+
+document.addEventListener("click", async (event) => {
+  const button = event.target.closest("#claim-result [data-copy]");
+  if (!button) {
+    return;
+  }
+
+  const value = button.dataset.copy;
+  if (!value) {
+    return;
+  }
+
+  try {
+    await navigator.clipboard.writeText(value);
+    announce("Verification code copied.");
+  } catch {
+    announce("Could not copy the verification code.");
   }
 });
 

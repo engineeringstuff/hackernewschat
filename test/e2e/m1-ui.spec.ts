@@ -16,7 +16,7 @@ test("no-JS claim submission fails clearly", async ({ browser }) => {
 
   await page.goto("/claim");
   await page.getByLabel("Hacker News username").fill("someone");
-  await page.getByRole("button", { name: "Link username" }).click();
+  await page.getByRole("button", { name: "Claim username" }).click();
 
   await expect(page.getByText("JavaScript required")).toBeVisible();
   await context.close();

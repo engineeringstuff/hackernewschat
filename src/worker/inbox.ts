@@ -285,14 +285,51 @@ export function renderClaimPage(
   } = {}
 ): string {
   const signedIn = Boolean(options.username);
-  const body = html`<section class="page-heading">
-      <p class="eyebrow">${signedIn ? "Account" : "No password required"}</p>
-      <h1>${signedIn ? "Your linked username" : "Link your Hacker News username"}</h1>
-      <p class="muted">
+  const verifyCard = html`<section class="claim-card claim-verify">
+    <h2>Your verification code</h2>
+    <p class="muted">
+      Paste this code into the “about” field of your Hacker News profile, save it, then confirm.
+    </p>
+    <div class="verify-code">
+      <code>${options.verificationText}</code>
+      <button type="button" class="text-button" data-copy="${options.verificationText}">
+        Copy code
+      </button>
+    </div>
+    <button
+      type="button"
+      id="verify-check"
+      class="button-link"
+      data-token="${options.verificationToken ?? ""}"
+    >
+      I have added it
+    </button>
+  </section>`;
+
+  const signedInCard = options.verified
+    ? html`<section class="claim-card">
+        <h2>Profile verified</h2>
+        <p class="muted">Your inbox is ready and push notifications are available.</p>
+        <a class="button-link" href="/notifications">Open inbox</a>
+      </section>`
+    : options.verificationText
+      ? verifyCard
+      : html`<section class="claim-card">
+          <h2>Verify your profile</h2>
+          <p class="muted">
+            Verification enables push notifications and protects this username from takeover.
+          </p>
+          <button type="button" id="start-verify" class="text-button">Verify profile</button>
+        </section>`;
+
+  const body = html`<div class="claim-page">
+    <section class="page-heading">
+      <p class="eyebrow" id="claim-eyebrow">${signedIn ? "Account" : "No password required"}</p>
+      <h1 id="claim-title">${signedIn ? "Your linked username" : "Claim your username"}</h1>
+      <p class="muted" id="claim-lede">
         ${
           signedIn
-            ? html`Signed in as <strong>${options.username}</strong>.
-                ${options.verified ? "Profile verified." : "Profile not verified yet."}`
+            ? html`Signed in as <strong>${options.username}</strong>.`
             : html`Link your public Hacker News username to create a private inbox for replies to
               your comments. We never ask for your password.`
         }
@@ -303,18 +340,16 @@ export function renderClaimPage(
     </noscript>
     ${
       signedIn
+        ? html`<p id="backfill-status" class="muted claim-note" role="status" aria-live="polite">
+            History is loading…
+          </p>`
+        : ""
+    }
+    ${
+      signedIn
         ? ""
-        : html`${
-              options.turnstileSiteKey
-                ? html`<div class="cf-turnstile" data-sitekey="${options.turnstileSiteKey}"></div>
-                    <script
-                      src="https://challenges.cloudflare.com/turnstile/v0/api.js"
-                      async
-                      defer
-                    ></script>`
-                : ""
-            }
-            <form id="claim-form" class="stack-form" method="post" action="/claim">
+        : html`<div id="claim-entry" class="claim-entry">
+            <form id="claim-form" class="claim-card" method="post" action="/claim">
               <label for="claim-username">Hacker News username</label>
               <input
                 id="claim-username"
@@ -323,57 +358,42 @@ export function renderClaimPage(
                 maxlength="32"
                 required
               />
-              <button type="submit">Link username</button>
-            </form>`
+              ${
+                options.turnstileSiteKey
+                  ? html`<div class="turnstile-slot">
+                        <div class="cf-turnstile" data-sitekey="${options.turnstileSiteKey}"></div>
+                      </div>
+                      <script
+                        src="https://challenges.cloudflare.com/turnstile/v0/api.js"
+                        async
+                        defer
+                      ></script>`
+                  : ""
+              }
+              <button type="submit" class="button-link">Claim username</button>
+            </form>
+            <p class="claim-help">
+              Already linked on another device? <a href="/pair">Add this device</a> · Lost access?
+              <a href="/recover">Recover access</a> · <a href="/privacy">Privacy</a>
+            </p>
+          </div>`
     }
-    <p id="backfill-status" class="muted" role="status" aria-live="polite">
-      ${signedIn ? "History is loading…" : ""}
-    </p>
     <div id="claim-result" class="claim-result" role="status" aria-live="polite">
-      ${
-        options.username && !options.verified && !options.verificationText
-          ? html`<button type="button" id="start-verify" class="text-button">
-              Start optional verification
-            </button>`
-          : ""
-      }
-      ${
-        options.verificationText
-          ? html`<p>
-                Optional: paste this into your HN profile “about” to verify:
-                <code>${options.verificationText}</code>
-              </p>
-              <button
-                type="button"
-                id="verify-check"
-                class="text-button"
-                data-token="${options.verificationToken ?? ""}"
-              >
-                I have added it
-              </button>`
-          : ""
-      }
+      ${signedIn ? signedInCard : ""}
     </div>
-    <p class="muted">
-      ${
-        signedIn
-          ? html`Need another device? <a href="/pair">Add a device</a>.`
-          : html`Already linked on another device? <a href="/pair">Add this device</a>. Lost access?
-              <a href="/recover">Recover access</a>.`
-      }
-      Read the <a href="/privacy">privacy policy</a>.
-    </p>
     ${
       signedIn
-        ? html`<p class="muted">
-            To use a different username,
-            <a href="/settings#purge-account">delete this account in Settings</a> first.
+        ? html`<p class="claim-help">
+            Need another device? <a href="/pair">Add a device</a>. To use a different username,
+            <a href="/settings#purge-account">delete this account in Settings</a> first. Read the
+            <a href="/privacy">privacy policy</a>.
           </p>`
         : ""
-    }`.toString();
+    }
+  </div>`.toString();
 
   return documentShell({
-    title: `${signedIn ? "Your linked username" : "Link username"} | Hack and Chat`,
+    title: `${signedIn ? "Your linked username" : "Claim username"} | Hack and Chat`,
     body,
     currentPath: "/claim",
     noindex: true
