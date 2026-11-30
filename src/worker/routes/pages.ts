@@ -313,8 +313,9 @@ pages.get("/settings", noindex, privateNoStore, async (c) => {
     return c.redirect("/claim", 303);
   }
 
-  const [claim, devices, pushDevices, unread, pushSubscription, securityAlerts] = await Promise.all(
-    [
+  const now = Math.floor(Date.now() / 1000);
+  const [claim, devices, pushDevices, unread, pushSubscription, securityAlerts, watches] =
+    await Promise.all([
       c.env.DB.prepare("SELECT prefs_json FROM claims WHERE username = ?")
         .bind(session.username)
         .first<{ prefs_json: string }>(),
@@ -343,9 +344,13 @@ pages.get("/settings", noindex, privateNoStore, async (c) => {
         "SELECT kind, created_at FROM security_alerts WHERE username = ? ORDER BY created_at DESC LIMIT 5"
       )
         .bind(session.username)
-        .all<{ kind: string; created_at: number }>()
-    ]
-  );
+        .all<{ kind: string; created_at: number }>(),
+      c.env.DB.prepare(
+        "SELECT story_id, story_title, expires_at FROM watched_stories WHERE username = ? AND expires_at > ? ORDER BY created_at DESC"
+      )
+        .bind(session.username, now)
+        .all<{ story_id: number; story_title: string | null; expires_at: number }>()
+    ]);
   return c.html(
     renderSettingsPage({
       username: session.username,
@@ -361,6 +366,11 @@ pages.get("/settings", noindex, privateNoStore, async (c) => {
           (pushDevice) => pushDevice.device_id === device.device_id
         )
       })),
+      watches: (watches.results ?? []).map((watch) => ({
+        storyId: watch.story_id,
+        storyTitle: watch.story_title,
+        expiresAt: watch.expires_at
+      })),
       unread,
       csrfToken: session.csrf,
       pushPublicKey:
@@ -374,6 +384,36 @@ pages.get("/settings", noindex, privateNoStore, async (c) => {
       }))
     })
   );
+});
+
+pages.post("/watch/remove", noindex, privateNoStore, csrfGuard, async (c) => {
+  const session = await getSession(c);
+  if (!session) {
+    return c.redirect("/claim", 303);
+  }
+
+  const form = (await c.req.parseBody().catch(() => ({}))) as Record<string, string | File>;
+  const cookie = getCookie(c, csrfCookieName(c.env)) ?? "";
+  const supplied = typeof form.csrf === "string" ? form.csrf : "";
+  if (!cookie || !supplied || !constantTimeEqual(cookie, supplied)) {
+    return c.text("Invalid CSRF token", 403);
+  }
+
+  const storyId = parsePositiveInt(typeof form.storyId === "string" ? form.storyId : undefined);
+  if (storyId) {
+    await c.env.DB.batch([
+      c.env.DB.prepare("DELETE FROM watched_stories WHERE username = ? AND story_id = ?").bind(
+        session.username,
+        storyId
+      ),
+      c.env.DB.prepare("DELETE FROM watch_pending WHERE username = ? AND story_id = ?").bind(
+        session.username,
+        storyId
+      )
+    ]);
+  }
+
+  return c.redirect("/settings#watched-threads", 303);
 });
 
 pages.get("/notifications", noindex, privateNoStore, async (c) => {

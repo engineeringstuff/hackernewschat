@@ -2,6 +2,7 @@ import type { Env } from "./env";
 export const PUSH_VAPID_VERSION = 1;
 export const PUSH_CLICK_TTL_SECONDS = 24 * 60 * 60;
 export const PUSH_HOURLY_LIMIT = 10;
+export const PUSH_WATCH_HOURLY_LIMIT = 4;
 export const PUSH_MAX_SUBSCRIPTIONS_PER_USER = 10;
 
 const ALLOWED_PUSH_HOSTS = [

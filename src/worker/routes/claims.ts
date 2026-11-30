@@ -74,7 +74,12 @@ claims.post(
 
     const existingSession = await getSession(c);
     if (existingSession?.username === user.id) {
-      return c.json({ ok: true, username: user.id, existing: true });
+      return c.json({
+        ok: true,
+        username: user.id,
+        existing: true,
+        verified: existingSession.verifiedAt !== null
+      });
     }
 
     const session = await createSessionCredentials(c.env);
@@ -127,6 +132,7 @@ claims.post(
     return c.json({
       ok: true,
       username: user.id,
+      verified: false,
       verification,
       backfill: "started"
     });

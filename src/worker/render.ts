@@ -390,6 +390,26 @@ export function renderItemPage(options: ItemPageOptions): string {
       >
         Reading mode
       </button>
+      ${
+        isStoryPage
+          ? html`<button
+                type="button"
+                id="watch-toggle"
+                class="text-button"
+                data-story-id="${options.storyId}"
+                aria-pressed="false"
+                hidden
+              >
+                Watch thread
+              </button>
+              <span
+                id="watch-status"
+                class="watch-status muted"
+                role="status"
+                aria-live="polite"
+              ></span>`
+          : ""
+      }
     </p>
     <header class="page-heading">
       <h1>${titleLink}</h1>

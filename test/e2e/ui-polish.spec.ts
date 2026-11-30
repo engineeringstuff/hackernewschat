@@ -138,6 +138,42 @@ test("reading mode hides chrome and persists", async ({ page }) => {
   await expect(page.locator("html")).toHaveAttribute("data-reading", "on");
 });
 
+test("unverified users do not see the watch toggle", async ({ context, page }) => {
+  const username = `watchun-${crypto.randomUUID().slice(0, 8)}`;
+  const seed = await context.request.post(`/api/dev/seed-session?username=${username}`);
+  expect(seed.ok()).toBeTruthy();
+
+  await page.goto("/item?id=1");
+  await expect(page.locator("#watch-toggle")).toBeHidden();
+});
+
+test("watching a thread toggles and appears in settings", async ({ context, page }) => {
+  const username = `watchui-${crypto.randomUUID().slice(0, 8)}`;
+  const seed = await context.request.post(`/api/dev/seed-session?username=${username}&verified=1`);
+  expect(seed.ok()).toBeTruthy();
+
+  await page.goto("/item?id=1");
+  const toggle = page.locator("#watch-toggle");
+  await expect(toggle).toBeVisible();
+  await expect(toggle).toHaveText("Watch thread");
+
+  await toggle.click();
+  await expect(toggle).toHaveText("Watching thread");
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+
+  await page.goto("/settings");
+  const section = page.locator("#watched-threads");
+  await expect(section).toContainText("Watched threads");
+  await expect(section.locator('a[href="/item?id=1"]')).toBeVisible();
+
+  await section.getByRole("button", { name: "Stop watching" }).click();
+  await expect(page).toHaveURL(/\/settings#watched-threads/);
+  await expect(section).toContainText("You are not watching any threads");
+
+  await page.goto("/item?id=1");
+  await expect(page.locator("#watch-toggle")).toHaveText("Watch thread");
+});
+
 test("claiming replaces the form with the verification card", async ({ page }) => {
   await page.route("**/api/claim", (route) =>
     route.fulfill({

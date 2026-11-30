@@ -47,7 +47,9 @@ export const csrfGuard: MiddlewareHandler<AppEnv> = async (c, next) => {
   if (c.req.method !== "GET" && c.req.method !== "HEAD") {
     const origin = c.req.header("origin");
     const expected = new URL(c.req.url).origin;
-    const sameSiteFetch = !origin && c.req.header("sec-fetch-site") === "same-origin";
+    const sameSiteFetch =
+      (origin === undefined || origin === "null") &&
+      c.req.header("sec-fetch-site") === "same-origin";
     if (origin !== expected && !sameSiteFetch) {
       return c.json({ error: "csrf_origin_mismatch" }, 403);
     }

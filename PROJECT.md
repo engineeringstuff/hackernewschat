@@ -36,6 +36,9 @@ Read next:
 - Web Push: implemented (VAPID, subscription UI, Queue delivery, signed single-use click
   attribution, per-device controls, DLQ). Live provider/browser delivery remains a manual release
   check.
+- Watched threads: verified users can watch up to 10 stories for 7 days. New comments are aggregated
+  into one digest notification every 15 minutes; reply notifications remain immediate, and watch
+  pushes have a separate hourly budget.
 - Live polling: implemented (meta/incremental/conditional refresh, lightweight summary checks,
   hidden-tab backoff, load-new affordance).
 - Public launch: not cleared. Content permission, trademark, DMCA/mailboxes, counsel review, and
@@ -129,7 +132,9 @@ D1 tables are defined in `migrations/`:
 
 - Identity: `claims`, `claim_tokens`, `claim_proofs`, `claim_recoveries`, `pair_codes`.
 - Activity: `claimed_comments`, `claimed_stories`, `comment_authors`.
-- Inbox: `notifications`, `notify_pending`, `notify_dlq`.
+- Inbox: `notifications` (`kind` = `reply`, `story`, or `watch`), `notify_pending`, `notify_dlq`.
+- Watch: `watched_stories` (per-user story watch and expiry), `watch_pending` (15-minute digest
+  aggregation), `watch_seen` (comment deduplication).
 - Push: `push_subs` (VAPID version/fingerprint, last click, disabled state), `push_clicks`
   (single-use signature hashes), `push_dlq` (terminal delivery failures).
 - Limits/ops: `cap_seen`, `cap_counters` (including push-hour counters), `rate_events`, `cursor`.
@@ -148,6 +153,10 @@ Important semantics:
   consume attempts.
 - Push clicks consume a `push_clicks` signature hash, update claim activity, and cannot be replayed.
   Terminal delivery failures go to `push_dlq`.
+- Watches are verified-only, limited to 10 active stories per user, expire after 7 days, and ignore
+  the user's own comments and muted authors. `watch_pending` batches a story's comments into one
+  digest after 15 minutes; the digest is skipped if a reply notification for the latest comment
+  already exists.
 - Cursors are operational state (`heartbeat`, list refresh leases, notification cursor, prune time).
 - UI terminology: user-facing copy says “linked username” for a claim and “add a device” for
   pairing. Table, route, and API names remain `claim`/`pair`.
@@ -218,7 +227,10 @@ apply remote migrations before deployment.
   admin dashboard or provider-specific paging.
 - `public/app.js` and `public/sw.js` are E2E-covered; only `public/sw-policy.js` is line-instrumented.
 - Content permission, trademark, DMCA/mailboxes, counsel review, and production provisioning remain
-  external. The waitlist is retired and its stored entries were purged during removal.
+  external. The waitlist is retired; staging entries were exported and purged manually during
+  removal, and the KV binding and tooling were removed from the repository.
+- Watched threads are story-level only, not arbitrary comment subtrees. Digests are capped at four
+  pushes per hour; excess digests remain in the inbox but do not push.
 - M3 browser coverage is improved: notificationclick/subscription-change handlers and server-backed
   polling are tested, and `coverage:public` reports app.js coverage. Service-worker line coverage
   remains unavailable; the app.js sample is not a CI threshold.

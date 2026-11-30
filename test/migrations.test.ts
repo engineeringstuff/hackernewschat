@@ -23,7 +23,10 @@ const expectedTables = [
   "push_dlq",
   "push_subs",
   "rate_events",
-  "security_alerts"
+  "security_alerts",
+  "watch_pending",
+  "watch_seen",
+  "watched_stories"
 ].sort();
 
 const expectedIndexes = [
@@ -52,7 +55,11 @@ const expectedIndexes = [
   "idx_claim_proofs_expires_at",
   "idx_pair_codes_expires_at",
   "idx_claim_recoveries_execute_after",
-  "idx_notifications_dismissed_at"
+  "idx_notifications_dismissed_at",
+  "idx_watch_pending_due_at",
+  "idx_watch_seen_created_at",
+  "idx_watched_stories_expires_at",
+  "idx_watched_stories_story_id"
 ].sort();
 
 describe("d1 migrations", () => {

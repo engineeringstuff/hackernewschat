@@ -38,6 +38,9 @@ beforeEach(async () => {
     env.DB.prepare("DELETE FROM comment_authors"),
     env.DB.prepare("DELETE FROM claimed_comments"),
     env.DB.prepare("DELETE FROM claimed_stories"),
+    env.DB.prepare("DELETE FROM watched_stories"),
+    env.DB.prepare("DELETE FROM watch_pending"),
+    env.DB.prepare("DELETE FROM watch_seen"),
     env.DB.prepare("DELETE FROM claims"),
     env.DB.prepare("DELETE FROM cursor")
   ]);
@@ -101,6 +104,198 @@ describe("notification ingestion", () => {
       author: "bob",
       snippet: "Reply text"
     });
+  });
+
+  it("batches watched-thread comments into one digest", async () => {
+    const now = Math.floor(Date.now() / 1000);
+
+    await env.DB.prepare(
+      "INSERT INTO claims (username, created_at, notify_since, verified_at) VALUES (?, ?, ?, ?)"
+    )
+      .bind("watcher", now, now, now)
+      .run();
+    await env.DB.prepare(
+      `INSERT INTO watched_stories (username, story_id, story_title, created_at, expires_at)
+       VALUES (?, ?, ?, ?, ?)`
+    )
+      .bind("watcher", 700, "A story", now - 60, now + 3600)
+      .run();
+
+    const requestedUrls: string[] = [];
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      const url = urlOf(input);
+      requestedUrls.push(url);
+
+      if (url.includes("search_by_date")) {
+        return searchResponse([
+          {
+            objectID: "902",
+            parent_id: 700,
+            story_id: 700,
+            author: "carol",
+            created_at_i: now - 5,
+            story_title: "A story",
+            comment_text: "<p>Newest comment</p>"
+          },
+          {
+            objectID: "901",
+            parent_id: 700,
+            story_id: 700,
+            author: "bob",
+            created_at_i: now - 10,
+            story_title: "A story",
+            comment_text: "<p>First new comment</p>"
+          }
+        ]);
+      }
+
+      if (url.includes("/item/700.json")) {
+        return json({
+          id: 700,
+          type: "story",
+          by: "someone",
+          time: now - 3600,
+          title: "A story"
+        });
+      }
+
+      return new Response("not found", { status: 404 });
+    });
+
+    await runNotificationTick(env);
+    expect(requestedUrls.some((url) => url.includes("comment_text"))).toBe(true);
+
+    const pending = await env.DB.prepare(
+      `SELECT comment_count, latest_comment_id, latest_author, latest_snippet,
+              last_at, due_at
+         FROM watch_pending WHERE username = ?`
+    )
+      .bind("watcher")
+      .first<{
+        comment_count: number;
+        latest_comment_id: number;
+        latest_author: string;
+        latest_snippet: string;
+        last_at: number;
+        due_at: number;
+      }>();
+    expect(pending).toMatchObject({
+      comment_count: 2,
+      latest_comment_id: 902,
+      latest_author: "carol",
+      latest_snippet: "Newest comment",
+      last_at: now - 5
+    });
+    expect(pending?.due_at).toBeGreaterThan(now);
+
+    const before = await env.DB.prepare(
+      "SELECT COUNT(*) AS n FROM notifications WHERE username = ?"
+    )
+      .bind("watcher")
+      .first<{ n: number }>();
+    expect(before?.n).toBe(0);
+
+    await env.DB.prepare("UPDATE watch_pending SET due_at = ? WHERE username = ?")
+      .bind(now - 1, "watcher")
+      .run();
+    vi.stubGlobal("fetch", async () => searchResponse([]));
+    await runNotificationTick(env);
+
+    const digest = await env.DB.prepare(
+      "SELECT kind, comment_id, author, snippet FROM notifications WHERE username = ?"
+    )
+      .bind("watcher")
+      .first<{ kind: string; comment_id: number; author: string; snippet: string }>();
+    expect(digest).toMatchObject({ kind: "watch", comment_id: 902, author: "carol" });
+    expect(digest?.snippet).toContain("2 new comments in this thread");
+    expect(digest?.snippet).toContain("Latest from carol: Newest comment");
+  });
+
+  it("does not batch own, muted, or expired watch hits", async () => {
+    const now = Math.floor(Date.now() / 1000);
+
+    await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO claims (username, created_at, notify_since, verified_at, prefs_json) VALUES (?, ?, ?, ?, ?)"
+      ).bind("watcher", now, now, now, JSON.stringify({ mutes: ["troll"] })),
+      env.DB.prepare(
+        "INSERT INTO claims (username, created_at, notify_since, verified_at) VALUES (?, ?, ?, ?)"
+      ).bind("bob", now, now, now),
+      env.DB.prepare(
+        "INSERT INTO claims (username, created_at, notify_since, verified_at) VALUES (?, ?, ?, ?)"
+      ).bind("expired-watcher", now, now, now),
+      env.DB.prepare(
+        `INSERT INTO watched_stories (username, story_id, story_title, created_at, expires_at)
+         VALUES (?, ?, ?, ?, ?)`
+      ).bind("watcher", 700, "Muted story", now - 60, now + 3600),
+      env.DB.prepare(
+        `INSERT INTO watched_stories (username, story_id, story_title, created_at, expires_at)
+         VALUES (?, ?, ?, ?, ?)`
+      ).bind("bob", 701, "Own story", now - 60, now + 3600),
+      env.DB.prepare(
+        `INSERT INTO watched_stories (username, story_id, story_title, created_at, expires_at)
+         VALUES (?, ?, ?, ?, ?)`
+      ).bind("expired-watcher", 703, "Expired story", now - 60, now - 1)
+    ]);
+
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      const url = urlOf(input);
+
+      if (url.includes("search_by_date")) {
+        return searchResponse([
+          {
+            objectID: "801",
+            parent_id: 700,
+            story_id: 700,
+            author: "troll",
+            created_at_i: now,
+            story_title: "Muted story",
+            comment_text: "<p>Muted</p>"
+          },
+          {
+            objectID: "802",
+            parent_id: 701,
+            story_id: 701,
+            author: "bob",
+            created_at_i: now,
+            story_title: "Own story",
+            comment_text: "<p>Own</p>"
+          },
+          {
+            objectID: "803",
+            parent_id: 703,
+            story_id: 703,
+            author: "dave",
+            created_at_i: now,
+            story_title: "Expired story",
+            comment_text: "<p>Expired</p>"
+          }
+        ]);
+      }
+
+      if (url.match(/\/item\/(700|701|703)\.json$/)) {
+        return json({
+          id: Number(url.match(/\/item\/(\d+)\.json$/)?.[1]),
+          type: "story",
+          by: "someone",
+          time: now - 3600,
+          title: "Story"
+        });
+      }
+
+      return new Response("not found", { status: 404 });
+    });
+
+    await runNotificationTick(env);
+
+    const pending = await env.DB.prepare(
+      "SELECT COUNT(*) AS n FROM watch_pending WHERE username IN ('watcher', 'bob', 'expired-watcher')"
+    ).first<{ n: number }>();
+    expect(pending?.n).toBe(0);
+    const seen = await env.DB.prepare(
+      "SELECT COUNT(*) AS n FROM watch_seen WHERE username IN ('watcher', 'bob', 'expired-watcher')"
+    ).first<{ n: number }>();
+    expect(seen?.n).toBe(0);
   });
 
   it("honours the replies preference", async () => {

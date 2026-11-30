@@ -1,7 +1,8 @@
 import { Hono } from "hono";
 import type { Context } from "hono";
-import { RATE_LIMITS } from "../../shared/config";
+import { RATE_LIMITS, WATCH } from "../../shared/config";
 import type { AppEnv } from "../../shared/env";
+import { fetchItem } from "../../shared/hn";
 import { normalizeMuteAuthor, parsePreferences, serializePreferences } from "../../shared/prefs";
 import {
   PUSH_MAX_SUBSCRIPTIONS_PER_USER,
@@ -69,6 +70,135 @@ account.get("/session", async (c) => {
     }
   });
 });
+
+account.get("/watch/status", async (c) => {
+  const storyId = Number(c.req.query("storyId"));
+  if (!Number.isSafeInteger(storyId) || storyId <= 0) {
+    return c.json({ error: "invalid_story" }, 400);
+  }
+
+  const session = await getSession(c);
+  if (!session || session.verifiedAt === null) {
+    return c.json({ verified: false, watching: false });
+  }
+
+  const now = Math.floor(Date.now() / 1000);
+  const watching = await c.env.DB.prepare(
+    "SELECT 1 AS watching FROM watched_stories WHERE username = ? AND story_id = ? AND expires_at > ?"
+  )
+    .bind(session.username, storyId, now)
+    .first<{ watching: number }>();
+
+  return c.json({ verified: true, watching: Boolean(watching) });
+});
+
+account.post(
+  "/watch",
+  rateLimit("account", RATE_LIMITS.account.limit, RATE_LIMITS.account.windowMs),
+  async (c) => {
+    const session = await withSession(c);
+    if (session instanceof Response) {
+      return session;
+    }
+    if (session.verifiedAt === null) {
+      return c.json({ error: "verification_required" }, 403);
+    }
+
+    const body = await c.req.json<{ storyId?: unknown }>().catch(() => null);
+    const storyId =
+      typeof body?.storyId === "number" && Number.isSafeInteger(body.storyId) && body.storyId > 0
+        ? body.storyId
+        : null;
+    if (!storyId) {
+      return c.json({ error: "invalid_story" }, 400);
+    }
+
+    const now = Math.floor(Date.now() / 1000);
+
+    let story;
+    try {
+      story = await fetchItem(c.env, storyId);
+    } catch {
+      return c.json({ error: "story_unavailable" }, 502);
+    }
+    if (!story || story.dead || story.deleted) {
+      return c.json({ error: "story_unavailable" }, 404);
+    }
+
+    const results = await c.env.DB.batch([
+      c.env.DB.prepare(
+        `INSERT INTO watched_stories (username, story_id, story_title, created_at, expires_at)
+         SELECT ?, ?, ?, ?, ?
+          WHERE EXISTS (
+                  SELECT 1 FROM watched_stories WHERE username = ? AND story_id = ?
+                )
+             OR (
+                  SELECT COUNT(*) FROM watched_stories
+                   WHERE username = ? AND expires_at > ?
+                ) < ?
+         ON CONFLICT(username, story_id) DO UPDATE SET
+           story_title = COALESCE(excluded.story_title, watched_stories.story_title),
+           created_at = excluded.created_at,
+           expires_at = excluded.expires_at
+         RETURNING story_id`
+      ).bind(
+        session.username,
+        storyId,
+        story.title ?? null,
+        now,
+        now + WATCH.ttlSeconds,
+        session.username,
+        storyId,
+        session.username,
+        now,
+        WATCH.maxPerUser
+      ),
+      c.env.DB.prepare("DELETE FROM watch_pending WHERE username = ? AND story_id = ?").bind(
+        session.username,
+        storyId
+      )
+    ]);
+
+    if (!results[0]?.results?.length) {
+      return c.json({ error: "watch_limit" }, 409);
+    }
+
+    return c.json({ ok: true, watching: true });
+  }
+);
+
+account.post(
+  "/watch/remove",
+  rateLimit("account", RATE_LIMITS.account.limit, RATE_LIMITS.account.windowMs),
+  async (c) => {
+    const session = await withSession(c);
+    if (session instanceof Response) {
+      return session;
+    }
+
+    const body = await c.req.json<{ storyId?: unknown }>().catch(() => null);
+    const storyId =
+      typeof body?.storyId === "number" && Number.isSafeInteger(body.storyId) && body.storyId > 0
+        ? body.storyId
+        : null;
+    if (!storyId) {
+      return c.json({ error: "invalid_story" }, 400);
+    }
+
+    await c.env.DB.batch([
+      c.env.DB.prepare("DELETE FROM watched_stories WHERE username = ? AND story_id = ?").bind(
+        session.username,
+        storyId
+      ),
+      c.env.DB.prepare("DELETE FROM watch_pending WHERE username = ? AND story_id = ?").bind(
+        session.username,
+        storyId
+      )
+    ]);
+
+    return c.json({ ok: true, watching: false });
+  }
+);
 
 account.get("/unread", async (c) => {
   const session = await withSession(c);
@@ -350,7 +480,7 @@ account.get("/account/export", async (c) => {
   for (;;) {
     const page = await c.env.DB.prepare(
       `SELECT id, comment_id, story_id, parent_id, author, story_title, snippet,
-              parent_excerpt, created_at, read_at, dismissed_at
+              parent_excerpt, created_at, read_at, dismissed_at, kind
          FROM notifications
         WHERE username = ? AND id > ?
         ORDER BY id ASC
@@ -381,7 +511,8 @@ account.get("/account/export", async (c) => {
     commentAuthors,
     pushSubs,
     pushDlq,
-    pushClicks
+    pushClicks,
+    watchedStories
   ] = await Promise.all([
     c.env.DB.prepare(
       "SELECT username, created_at, notify_since, last_seen_at, verified_at, prefs_json FROM claims WHERE username = ?"
@@ -439,6 +570,11 @@ account.get("/account/export", async (c) => {
         WHERE subscription_id IN (SELECT id FROM push_subs WHERE username = ?)`
     )
       .bind(session.username)
+      .all(),
+    c.env.DB.prepare(
+      "SELECT story_id, story_title, created_at, expires_at FROM watched_stories WHERE username = ?"
+    )
+      .bind(session.username)
       .all()
   ]);
 
@@ -458,7 +594,8 @@ account.get("/account/export", async (c) => {
     commentAuthors: commentAuthors.results ?? [],
     pushSubs: pushSubs.results ?? [],
     pushDlq: pushDlq.results ?? [],
-    pushClicks: pushClicks.results ?? []
+    pushClicks: pushClicks.results ?? [],
+    watchedStories: watchedStories.results ?? []
   });
 });
 
@@ -482,6 +619,9 @@ account.post("/account/purge", async (c) => {
     "claimed_stories",
     "claim_tokens",
     "security_alerts",
+    "watched_stories",
+    "watch_pending",
+    "watch_seen",
     "claims"
   ];
 

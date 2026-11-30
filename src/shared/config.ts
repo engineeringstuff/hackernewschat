@@ -34,6 +34,13 @@ export const DAILY_LIMITS = {
   verifyIp: 30
 } as const;
 
+export const WATCH = {
+  maxPerUser: 10,
+  ttlSeconds: 7 * 24 * 60 * 60,
+  batchSeconds: 15 * 60,
+  flushLimit: 50
+} as const;
+
 export const RATE_LIMITS = {
   item: { limit: 60, windowMs: 60_000 },
   comments: { limit: 30, windowMs: 60_000 },

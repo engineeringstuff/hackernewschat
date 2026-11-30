@@ -65,6 +65,7 @@ export interface AlgoliaCommentHit {
   author: string | null;
   created_at_i: number;
   story_title: string | null;
+  comment_text?: string | null;
 }
 
 export interface AlgoliaSearchResponse<T> {
@@ -248,7 +249,8 @@ export async function searchCommentsByDate(
   const params = new URLSearchParams({
     tags: "comment",
     numericFilters: `created_at_i>=${options.since},created_at_i<${options.until}`,
-    attributesToRetrieve: "objectID,parent_id,story_id,author,created_at_i,story_title",
+    attributesToRetrieve:
+      "objectID,parent_id,story_id,author,created_at_i,story_title,comment_text",
     hitsPerPage: String(options.hitsPerPage ?? 1000),
     page: String(options.page ?? 0)
   });

@@ -12,11 +12,18 @@ export interface SettingsDevice {
   pushEnabled: boolean;
 }
 
+export interface SettingsWatch {
+  storyId: number;
+  storyTitle: string | null;
+  expiresAt: number;
+}
+
 export interface SettingsPageOptions {
   username: string;
   verified: boolean;
   prefs: Preferences;
   devices: SettingsDevice[];
+  watches: SettingsWatch[];
   unread: number;
   csrfToken: string;
   pushPublicKey?: string;
@@ -142,6 +149,44 @@ ${options.prefs.mutes.join("\n")}</textarea>
       }
       <p id="push-status" class="muted" role="status" aria-live="polite"></p>
     </section>
+    ${
+      options.verified
+        ? html`<section class="settings-section" id="watched-threads">
+            <h2>Watched threads</h2>
+            <p class="muted">
+              You get one batched notification when a watched thread has new comments. Watches
+              expire after 7 days.
+            </p>
+            ${
+              options.watches.length > 0
+                ? html`<ul class="device-list">
+                    ${options.watches.map((watch) => {
+                      const days = Math.max(
+                        1,
+                        Math.ceil((watch.expiresAt - Date.now() / 1000) / 86_400)
+                      );
+                      return html`<li class="device-row">
+                        <div>
+                          <a href="/item?id=${watch.storyId}"
+                            >${watch.storyTitle || `Story ${watch.storyId}`}</a
+                          >
+                          <div class="muted">Expires in ${days} ${days === 1 ? "day" : "days"}</div>
+                        </div>
+                        <form method="post" action="/watch/remove">
+                          <input type="hidden" name="csrf" value="${options.csrfToken}" />
+                          <input type="hidden" name="storyId" value="${watch.storyId}" />
+                          <button type="submit" class="text-button">Stop watching</button>
+                        </form>
+                      </li>`;
+                    })}
+                  </ul>`
+                : html`<p class="muted">
+                    You are not watching any threads. Use “Watch thread” on a story page.
+                  </p>`
+            }
+          </section>`
+        : ""
+    }
     ${
       options.securityAlerts && options.securityAlerts.length > 0
         ? html`<section class="settings-section">

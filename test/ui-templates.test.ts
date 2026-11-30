@@ -46,7 +46,8 @@ describe("UI template affordances", () => {
           parent_excerpt: "Parent",
           created_at: 1,
           read_at: null,
-          dismissed_at: null
+          dismissed_at: null,
+          kind: "reply"
         }
       ],
       hasMore: false,
@@ -60,6 +61,39 @@ describe("UI template affordances", () => {
     expect(html).toContain("View parent");
     expect(html).not.toContain("Open reply on HN");
     expect(html).not.toContain(">Reply</a>");
+  });
+
+  it("labels a watched-thread digest", () => {
+    const html = renderInboxPage({
+      username: "alice",
+      filter: "all",
+      before: null,
+      rows: [
+        {
+          id: 1,
+          comment_id: 10,
+          story_id: 2,
+          parent_id: 3,
+          author: "bob",
+          story_title: "Story",
+          snippet: "2 new comments in this thread.",
+          parent_excerpt: null,
+          created_at: 1,
+          read_at: null,
+          dismissed_at: null,
+          kind: "watch"
+        }
+      ],
+      hasMore: false,
+      nextBefore: null,
+      unread: 1,
+      csrfToken: "csrf",
+      verified: true
+    });
+
+    expect(html).toContain("Watched thread");
+    expect(html).toContain("latest from bob");
+    expect(html).toContain("item?id=2#10");
   });
 
   it("keeps external story marks attached to the domain", () => {

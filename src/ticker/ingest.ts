@@ -1,3 +1,4 @@
+import { WATCH } from "../shared/config";
 import type { Env } from "../shared/env";
 import { fetchItem, searchCommentsByDate } from "../shared/hn";
 import type { AlgoliaCommentHit, HnItem } from "../shared/hn";
@@ -24,6 +25,7 @@ const PENDING_PER_AUTHOR_LIMIT = 50;
 const PENDING_TOTAL_CAP = 10_000;
 const PENDING_EXPIRY_SECONDS = 2 * 60 * 60;
 const CLAIM_CACHE_TTL_MS = 60_000;
+const WATCH_EVENTS_PER_TICK = 500;
 
 interface ClaimState {
   username: string;
@@ -131,6 +133,298 @@ async function loadClaimedComments(env: Env, ids: number[]): Promise<Map<number,
     }
   }
   return map;
+}
+
+interface WatchRow {
+  username: string;
+  story_title: string | null;
+  created_at: number;
+  prefs: Preferences;
+}
+
+async function loadWatchedStories(
+  env: Env,
+  ids: number[],
+  now: number
+): Promise<Map<number, WatchRow[]>> {
+  const map = new Map<number, WatchRow[]>();
+  for (const batch of chunks(ids, 99)) {
+    if (batch.length === 0) {
+      continue;
+    }
+    const rows = await env.DB.prepare(
+      `SELECT ws.username, ws.story_id, ws.story_title, ws.created_at, c.prefs_json, c.verified_at
+         FROM watched_stories ws
+         JOIN claims c ON c.username = ws.username
+        WHERE ws.story_id IN (${batch.map(() => "?").join(",")}) AND ws.expires_at > ?`
+    )
+      .bind(...batch, now)
+      .all<{
+        username: string;
+        story_id: number;
+        story_title: string | null;
+        created_at: number;
+        prefs_json: string;
+        verified_at: number | null;
+      }>();
+    for (const row of rows.results ?? []) {
+      if (row.verified_at === null) {
+        continue;
+      }
+      const list = map.get(row.story_id) ?? [];
+      list.push({
+        username: row.username,
+        story_title: row.story_title,
+        created_at: row.created_at,
+        prefs: parsePreferences(row.prefs_json)
+      });
+      map.set(row.story_id, list);
+    }
+  }
+  return map;
+}
+
+async function processWatchHit(
+  env: Env,
+  hit: AlgoliaCommentHit,
+  watches: WatchRow[],
+  budget: Budget,
+  now: number
+): Promise<void> {
+  if (watches.length === 0 || hit.story_id === null || !hit.author) {
+    return;
+  }
+
+  const commentId = Number(hit.objectID);
+  if (!Number.isSafeInteger(commentId)) {
+    return;
+  }
+
+  const latestSnippet = hit.comment_text
+    ? truncateText(plainTextFromHtml(hit.comment_text), 160) || null
+    : null;
+
+  const eligible = watches.filter(
+    (watch) =>
+      watch.username !== hit.author &&
+      hit.created_at_i >= watch.created_at - 60 &&
+      !watch.prefs.mutes.includes(hit.author ?? "")
+  );
+  if (eligible.length === 0) {
+    return;
+  }
+
+  const allowed: WatchRow[] = [];
+  for (const watch of eligible) {
+    if (!budget.take()) {
+      log("warn", "watch_budget_exhausted", {
+        storyId: hit.story_id,
+        skipped: eligible.length - allowed.length
+      });
+      break;
+    }
+    allowed.push(watch);
+  }
+  if (allowed.length === 0) {
+    return;
+  }
+
+  for (const batch of chunks(allowed, 33)) {
+    let newUsernames: string[];
+    try {
+      const seen = await env.DB.prepare(
+        `INSERT INTO watch_seen (username, comment_id, created_at)
+         VALUES ${batch.map(() => "(?, ?, ?)").join(", ")}
+         ON CONFLICT(username, comment_id) DO NOTHING
+         RETURNING username`
+      )
+        .bind(...batch.flatMap((watch) => [watch.username, commentId, now]))
+        .all<{ username: string }>();
+      newUsernames = (seen.results ?? []).map((row) => row.username);
+    } catch (error) {
+      log("warn", "watch_seen_failed", {
+        commentId,
+        error: errorMessage(error)
+      });
+      continue;
+    }
+
+    const newSet = new Set(newUsernames);
+    const pendingRows = batch.filter((watch) => newSet.has(watch.username));
+    if (pendingRows.length === 0) {
+      continue;
+    }
+
+    try {
+      await env.DB.batch(
+        pendingRows.map((watch) =>
+          env.DB.prepare(
+            `INSERT INTO watch_pending
+               (username, story_id, story_title, comment_count, latest_comment_id,
+                latest_parent_id, latest_author, latest_snippet, first_at, last_at, due_at)
+             VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?)
+             ON CONFLICT(username, story_id) DO UPDATE SET
+               comment_count = watch_pending.comment_count + 1,
+               latest_comment_id = CASE
+                 WHEN excluded.last_at >= watch_pending.last_at THEN excluded.latest_comment_id
+                 ELSE watch_pending.latest_comment_id
+               END,
+               latest_parent_id = CASE
+                 WHEN excluded.last_at >= watch_pending.last_at THEN excluded.latest_parent_id
+                 ELSE watch_pending.latest_parent_id
+               END,
+               latest_author = CASE
+                 WHEN excluded.last_at >= watch_pending.last_at THEN excluded.latest_author
+                 ELSE watch_pending.latest_author
+               END,
+               latest_snippet = CASE
+                 WHEN excluded.last_at >= watch_pending.last_at THEN excluded.latest_snippet
+                 ELSE watch_pending.latest_snippet
+               END,
+               last_at = MAX(watch_pending.last_at, excluded.last_at),
+               story_title = COALESCE(excluded.story_title, watch_pending.story_title)`
+          ).bind(
+            watch.username,
+            hit.story_id,
+            hit.story_title ?? watch.story_title,
+            commentId,
+            hit.parent_id,
+            hit.author,
+            latestSnippet,
+            now,
+            hit.created_at_i,
+            now + WATCH.batchSeconds
+          )
+        )
+      );
+    } catch (error) {
+      log("warn", "watch_pending_failed", {
+        commentId,
+        error: errorMessage(error)
+      });
+      await env.DB.prepare(
+        `DELETE FROM watch_seen WHERE comment_id = ? AND username IN (${pendingRows
+          .map(() => "?")
+          .join(",")})`
+      )
+        .bind(commentId, ...pendingRows.map((watch) => watch.username))
+        .run()
+        .catch(() => undefined);
+    }
+  }
+}
+
+interface WatchDigestRow {
+  username: string;
+  story_id: number;
+  story_title: string | null;
+  comment_count: number;
+  latest_comment_id: number;
+  latest_parent_id: number | null;
+  latest_author: string;
+  latest_snippet: string | null;
+  prefs_json: string;
+}
+
+async function flushWatchDigests(env: Env, now: number, depth = 0): Promise<void> {
+  const rows = await env.DB.prepare(
+    `SELECT wp.username, wp.story_id, wp.story_title, wp.comment_count,
+            wp.latest_comment_id, wp.latest_parent_id, wp.latest_author, wp.latest_snippet,
+            c.prefs_json
+       FROM watch_pending wp
+       JOIN claims c ON c.username = wp.username
+      WHERE wp.due_at <= ? AND c.verified_at IS NOT NULL
+        AND EXISTS (
+          SELECT 1 FROM watched_stories ws
+           WHERE ws.username = wp.username AND ws.story_id = wp.story_id
+             AND ws.expires_at > ?
+        )
+      ORDER BY wp.due_at ASC
+      LIMIT ?`
+  )
+    .bind(now, now, WATCH.flushLimit)
+    .all<WatchDigestRow>();
+
+  for (const row of rows.results ?? []) {
+    const count = Math.max(1, row.comment_count);
+    const noun = count === 1 ? "comment" : "comments";
+    const snippet = row.latest_snippet
+      ? `${count} new ${noun} in this thread. Latest from ${row.latest_author}: ${row.latest_snippet}`
+      : `${count} new ${noun} in this thread.`;
+
+    try {
+      const insert = await env.DB.prepare(
+        `INSERT INTO notifications
+           (username, comment_id, story_id, parent_id, author, story_title, snippet,
+            parent_excerpt, created_at, kind)
+         SELECT ?, ?, ?, ?, ?, ?, ?, NULL, ?, 'watch'
+          WHERE EXISTS (SELECT 1 FROM claims WHERE username = ?)
+         ON CONFLICT(username, comment_id) DO NOTHING
+         RETURNING id`
+      )
+        .bind(
+          row.username,
+          row.latest_comment_id,
+          row.story_id,
+          row.latest_parent_id,
+          row.latest_author,
+          row.story_title,
+          snippet,
+          now,
+          row.username
+        )
+        .run<{ id: number }>();
+
+      await env.DB.prepare("DELETE FROM watch_pending WHERE username = ? AND story_id = ?")
+        .bind(row.username, row.story_id)
+        .run();
+
+      const notificationId = insert.results?.[0]?.id;
+      if (notificationId === undefined) {
+        continue;
+      }
+
+      await enqueuePush(env, {
+        username: row.username,
+        notificationId,
+        commentId: row.latest_comment_id,
+        storyId: row.story_id,
+        author: row.latest_author,
+        storyTitle: row.story_title,
+        snippet,
+        prefs: parsePreferences(row.prefs_json),
+        now,
+        kind: "watch",
+        count
+      });
+    } catch (error) {
+      log("warn", "watch_digest_failed", {
+        username: row.username,
+        storyId: row.story_id,
+        error: errorMessage(error)
+      });
+      await env.DB.prepare(
+        "UPDATE watch_pending SET due_at = ? WHERE username = ? AND story_id = ?"
+      )
+        .bind(now + 60, row.username, row.story_id)
+        .run();
+    }
+  }
+
+  if ((rows.results?.length ?? 0) >= WATCH.flushLimit) {
+    if (depth < 2) {
+      await flushWatchDigests(env, now, depth + 1);
+      return;
+    }
+    const backlog = await env.DB.prepare(
+      "SELECT COUNT(*) AS n FROM watch_pending WHERE due_at <= ?"
+    )
+      .bind(now)
+      .first<{ n: number }>();
+    if ((backlog?.n ?? 0) > 0) {
+      log("warn", "watch_digest_backlog", { due: backlog?.n ?? 0 });
+    }
+  }
 }
 
 async function loadClaimedStories(env: Env, ids: number[]): Promise<Map<number, string>> {
@@ -535,8 +829,8 @@ async function processHit(
   const insert = await env.DB.prepare(
     `INSERT INTO notifications
        (username, comment_id, story_id, parent_id, author, story_title, snippet,
-        parent_excerpt, created_at)
-     SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?
+        parent_excerpt, created_at, kind)
+     SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
       WHERE EXISTS (SELECT 1 FROM claims WHERE username = ?)
      ON CONFLICT(username, comment_id) DO NOTHING
      RETURNING id`
@@ -551,6 +845,7 @@ async function processHit(
       snippet,
       parentExcerpt,
       hit.created_at_i,
+      target.kind,
       target.username
     )
     .run<{ id: number }>();
@@ -805,13 +1100,15 @@ export async function runNotificationTick(env: Env): Promise<void> {
     )
   ];
 
-  const [claimedComments, claimedStories, commentAuthors] = await Promise.all([
+  const [claimedComments, claimedStories, commentAuthors, watchedStories] = await Promise.all([
     loadClaimedComments(env, parentIds),
     loadClaimedStories(env, storyIds),
-    loadCommentAuthors(env, parentIds)
+    loadCommentAuthors(env, parentIds),
+    loadWatchedStories(env, storyIds, now)
   ]);
 
   const budget = new Budget(FETCH_BUDGET);
+  const watchBudget = new Budget(WATCH_EVENTS_PER_TICK);
   let insertFailure = false;
 
   try {
@@ -840,6 +1137,20 @@ export async function runNotificationTick(env: Env): Promise<void> {
       queued: overflow.length
     });
     for (const hit of overflow) {
+      try {
+        await processWatchHit(
+          env,
+          hit,
+          watchedStories.get(hit.story_id ?? 0) ?? [],
+          watchBudget,
+          now
+        );
+      } catch (error) {
+        log("warn", "watch_insert_failed", {
+          commentId: hit.objectID,
+          error: errorMessage(error)
+        });
+      }
       const kind = hit.parent_id !== null && hit.parent_id === hit.story_id ? "story" : "reply";
       await insertPending(env, hit, kind, now);
     }
@@ -850,7 +1161,7 @@ export async function runNotificationTick(env: Env): Promise<void> {
       const results = await Promise.all(
         wave.map(async (hit) => {
           try {
-            return await processHit(
+            const result = await processHit(
               env,
               hit,
               claimedComments,
@@ -859,6 +1170,21 @@ export async function runNotificationTick(env: Env): Promise<void> {
               budget,
               now
             );
+            try {
+              await processWatchHit(
+                env,
+                hit,
+                watchedStories.get(hit.story_id ?? 0) ?? [],
+                watchBudget,
+                now
+              );
+            } catch (error) {
+              log("warn", "watch_insert_failed", {
+                commentId: hit.objectID,
+                error: errorMessage(error)
+              });
+            }
+            return result;
           } catch (error) {
             log("error", "notification_insert_failed", {
               commentId: hit.objectID,
@@ -874,6 +1200,12 @@ export async function runNotificationTick(env: Env): Promise<void> {
         break;
       }
     }
+  }
+
+  try {
+    await flushWatchDigests(env, now);
+  } catch (error) {
+    log("error", "watch_flush_failed", { error: errorMessage(error) });
   }
 
   if (!insertFailure && !windowFailure && lastProcessed > last) {

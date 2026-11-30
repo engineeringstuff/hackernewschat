@@ -50,10 +50,9 @@ test("tells iOS users to install before enabling push", async ({ browser }) => {
 test("install button is hidden when no install prompt is available", async ({ page }) => {
   await page.goto("/");
   const button = page.locator("#install-app");
-  await button.evaluate((element) => {
-    element.setAttribute("hidden", "");
-  });
   await expect(button).toBeHidden();
+  const display = await button.evaluate((element) => getComputedStyle(element).display);
+  expect(display).toBe("none");
 });
 
 test("shows Safari desktop install guidance", async ({ browser }) => {

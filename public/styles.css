@@ -837,6 +837,14 @@ html[data-reading="on"] .comment-text {
   margin: 0.75rem 0 0;
 }
 
+.watch-status {
+  font-size: 0.8125rem;
+}
+
+.watch-status:empty {
+  display: none;
+}
+
 .claim-result {
   display: grid;
   gap: 0.75rem;

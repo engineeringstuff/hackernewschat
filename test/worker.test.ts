@@ -46,7 +46,7 @@ describe("worker", () => {
 
     expect(body.ok).toBe(true);
     expect(body.environment).toBe("development");
-    expect(body.renderVersion).toBe("v58");
+    expect(body.renderVersion).toBe("v60");
     expect(body.push.configured).toBe(true);
     expect(body.push.keyPairValid).toBe(true);
     expect(body.buildSha).toBeNull();
@@ -203,6 +203,36 @@ describe("worker", () => {
 
     expect(response.status).toBe(403);
     await expect(response.json()).resolves.toEqual({ error: "csrf_origin_mismatch" });
+  });
+
+  it("allows same-origin form posts with an opaque Origin", async () => {
+    const response = await SELF.fetch("https://example.com/watch/remove", {
+      method: "POST",
+      headers: {
+        origin: "null",
+        "sec-fetch-site": "same-origin",
+        "content-type": "application/x-www-form-urlencoded"
+      },
+      body: "storyId=1",
+      redirect: "manual"
+    });
+
+    expect(response.status).toBe(303);
+    expect(response.headers.get("location")).toBe("/claim");
+
+    const crossSite = await SELF.fetch("https://example.com/watch/remove", {
+      method: "POST",
+      headers: {
+        origin: "null",
+        "sec-fetch-site": "cross-site",
+        "content-type": "application/x-www-form-urlencoded"
+      },
+      body: "storyId=1",
+      redirect: "manual"
+    });
+
+    expect(crossSite.status).toBe(403);
+    await expect(crossSite.json()).resolves.toEqual({ error: "csrf_origin_mismatch" });
   });
 
   it("serves the privacy, terms, security, and DMCA pages", async () => {

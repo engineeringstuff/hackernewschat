@@ -8,6 +8,7 @@ function page(options: { verified: boolean; pushSubscribed: boolean; publicKey?:
     verified: options.verified,
     prefs: parsePreferences("{}"),
     devices: [],
+    watches: [],
     unread: 0,
     csrfToken: "csrf",
     pushPublicKey: options.publicKey,

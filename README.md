@@ -31,6 +31,8 @@ The reading experience stays simple; the project adds:
 - Per-device sessions, pairing codes, recovery, export, and account deletion.
 - Optional Web Push with title-only defaults, opt-in snippets, per-device revoke, and signed
   one-time click attribution.
+- Watch a story for 7 days and get one batched digest every 15 minutes when it has new comments;
+  reply notifications stay immediate.
 - Live comment updates by polling, with a “new comments” affordance instead of forced scrolling.
 - No third-party analytics, advertising, or tracking. First-party live-polling timings are stored as
   aggregate buckets with no identifiers.
@@ -60,8 +62,8 @@ opt-in and only for verified claims.
 ## Why this stack?
 
 The read path is deliberately small: one Worker, the Cache API, R2 list snapshots, and Hacker News
-as upstream. Claims, inbox, push, and live polling add D1, KV, Queues, and a Durable Object because
-they need durable identity, delivery retries, and scheduled work.
+as upstream. Claims, inbox, watched threads, push, and live polling add D1, Queues, and a Durable
+Object because they need durable identity, delivery retries, and scheduled work.
 
 ## Local development
 
@@ -114,7 +116,7 @@ CI is local-only in this repository. Hosted GitHub Actions is not enabled; deplo
 ## Deploying your own instance
 
 The checked-in [`config/wrangler-resources.json`](config/wrangler-resources.json) contains the
-maintainer's staging D1/KV IDs and Turnstile site key, and
+maintainer's staging D1 ID and Turnstile site key, and
 [`scripts/sync-wrangler.mjs`](scripts/sync-wrangler.mjs) hardcodes the project's custom domains.
 Replace both before deploying your own instance.
 
@@ -124,7 +126,7 @@ prompts before doing anything:
 
 ```sh
 CLOUDFLARE_ACCOUNT_ID=... npm run provision -- staging
-# copy the returned D1/KV IDs into config/wrangler-resources.json
+# copy the returned D1 ID into config/wrangler-resources.json
 # edit the customDomain values in scripts/sync-wrangler.mjs
 npm run wrangler:sync
 node scripts/check-resources.mjs staging

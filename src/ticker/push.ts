@@ -4,6 +4,7 @@ import type { Preferences } from "../shared/prefs";
 import {
   PUSH_HOURLY_LIMIT,
   PUSH_MAX_SUBSCRIPTIONS_PER_USER,
+  PUSH_WATCH_HOURLY_LIMIT,
   pushClickUrl,
   pushConfigured,
   vapidFingerprint,
@@ -21,6 +22,8 @@ interface PushEnqueueOptions {
   snippet: string | null;
   prefs: Preferences;
   now: number;
+  kind?: "reply" | "watch";
+  count?: number;
 }
 
 function dayKey(timestamp: number): string {
@@ -51,28 +54,36 @@ export async function enqueuePush(env: Env, options: PushEnqueueOptions): Promis
     }
 
     const hour = hourKey(options.now);
+    const isWatch = options.kind === "watch";
+    const capKind = isWatch ? "push_watch_hour" : "push_hour";
+    const capLimit = isWatch ? PUSH_WATCH_HOURLY_LIMIT : PUSH_HOURLY_LIMIT;
     const cap = await env.DB.prepare(
       `INSERT INTO cap_counters (username, kind, scope_id, day, n, suppressed)
-       VALUES (?, 'push_hour', ?, ?, 1, 0)
+       VALUES (?, ?, ?, ?, 1, 0)
        ON CONFLICT(username, kind, scope_id, day) DO UPDATE SET n = n + 1
        RETURNING n`
     )
-      .bind(options.username, hour, dayKey(options.now))
+      .bind(options.username, capKind, hour, dayKey(options.now))
       .first<{ n: number }>();
 
-    if ((cap?.n ?? 0) > PUSH_HOURLY_LIMIT) {
+    if ((cap?.n ?? 0) > capLimit) {
       await env.DB.prepare(
         `UPDATE cap_counters
             SET suppressed = suppressed + 1
-          WHERE username = ? AND kind = 'push_hour' AND scope_id = ? AND day = ?`
+          WHERE username = ? AND kind = ? AND scope_id = ? AND day = ?`
       )
-        .bind(options.username, hour, dayKey(options.now))
+        .bind(options.username, capKind, hour, dayKey(options.now))
         .run();
       return;
     }
 
     const body = options.prefs.pushSnippets ? (options.snippet ?? undefined) : undefined;
     const storyContext = options.storyTitle ? ` on ${options.storyTitle.slice(0, 60)}` : "";
+    const count = options.count ?? 1;
+    const title =
+      options.kind === "watch"
+        ? `${count} new ${count === 1 ? "comment" : "comments"}${storyContext || " in a watched thread"}`
+        : `New reply from ${options.author}${storyContext}`;
     const messages: PushMessage[] = [];
 
     for (const subscription of subscriptions.results) {
@@ -94,10 +105,10 @@ export async function enqueuePush(env: Env, options: PushEnqueueOptions): Promis
         commentId: options.commentId,
         storyId: options.storyId ?? 0,
         storyTitle: options.storyTitle ?? "",
-        title: `New reply from ${options.author}${storyContext}`,
+        title,
         body,
         url,
-        tag: `s${options.storyId ?? options.notificationId}`,
+        tag: `${options.kind === "watch" ? "w" : "s"}${options.storyId ?? options.notificationId}`,
         createdAt: options.now
       });
     }

@@ -51,12 +51,19 @@ export function renderPrivacyPage(path = "/privacy"): string {
         subscriptions are created only if you opt in and include a push endpoint, encryption keys,
         and a device identifier.
       </li>
+      <li>
+        <strong>Watched threads.</strong> If you watch a story, we store the story id and title, the
+        watch start and expiry time, and short-lived deduplication state so we can send one batched
+        notification for new comments. Watches expire after 7 days.
+      </li>
     </ul>
 
     <h2>Why we use it</h2>
     <ul>
       <li>To operate, secure, debug, and protect the service (legitimate interests).</li>
-      <li>To deliver push notifications after you opt in (consent).</li>
+      <li>
+        To deliver push notifications and batched watched-thread updates after you opt in (consent).
+      </li>
       <li>To comply with legal obligations and respond to valid takedown or abuse reports.</li>
     </ul>
 
@@ -91,6 +98,10 @@ export function renderPrivacyPage(path = "/privacy"): string {
       <li>
         Inbox notifications: 30 days undismissed, 7 days after dismissal; deleted-comment
         revalidation state: 30 days; linked comment/story mappings: 90 days.
+      </li>
+      <li>
+        Watched threads: 7 days from watching; watch deduplication rows: 8 days; pending digests are
+        deleted when delivered, unwatched, or expired.
       </li>
       <li>Abuse rate counters: 2 days; operational logs: up to 30 days as described above.</li>
     </ul>

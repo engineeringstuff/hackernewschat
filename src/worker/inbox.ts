@@ -21,6 +21,7 @@ export interface NotificationRow {
   created_at: number;
   read_at: number | null;
   dismissed_at: number | null;
+  kind: string;
 }
 
 export async function getUnreadCount(env: Env, username: string): Promise<number> {
@@ -55,7 +56,7 @@ export async function listNotifications(
 
   const rows = await env.DB.prepare(
     `SELECT id, comment_id, story_id, parent_id, author, story_title, snippet,
-            parent_excerpt, created_at, read_at, dismissed_at
+            parent_excerpt, created_at, read_at, dismissed_at, kind
        FROM notifications
       WHERE username = ? AND ${where}${cursor}
       ORDER BY id DESC
@@ -85,12 +86,15 @@ function filterLink(filter: InboxFilter, current: InboxFilter, label: string): s
 function notificationRow(row: NotificationRow): string {
   const dismissed = row.dismissed_at !== null;
   const unread = row.read_at === null && !dismissed;
+  const watch = row.kind === "watch";
   const thread = row.story_id
-    ? `${HN_ORIGIN}/item?id=${row.story_id}`
+    ? `${HN_ORIGIN}/item?id=${row.story_id}${watch ? `#${row.comment_id}` : ""}`
     : `${HN_ORIGIN}/item?id=${row.comment_id}`;
 
   return html`<li
-    class="notification${unread ? " is-unread" : ""}${dismissed ? " is-dismissed" : ""}"
+    class="notification${unread ? " is-unread" : ""}${dismissed ? " is-dismissed" : ""}${
+      watch ? " is-watch" : ""
+    }"
     data-notification-id="${row.id}"
   >
     <div class="notification-meta">
@@ -98,9 +102,14 @@ function notificationRow(row: NotificationRow): string {
         type="checkbox"
         class="notification-select"
         data-notification-id="${row.id}"
-        aria-label="Select reply from ${row.author}"
+        aria-label="Select ${watch ? "watched thread update" : `reply from ${row.author}`}"
       />
-      <strong>${row.author}</strong> · ${relativeTime(row.created_at)}
+      ${
+        watch
+          ? html`<strong>Watched thread</strong> · latest from ${row.author}`
+          : html`<strong>${row.author}</strong>`
+      }
+      · ${relativeTime(row.created_at)}
       ${
         unread
           ? html`<span class="unread-dot" aria-hidden="true"></span
@@ -185,7 +194,7 @@ export function renderInboxPage(options: InboxPageOptions): string {
       <h1>Inbox</h1>
       <p class="muted">
         <span id="unread-count">${options.unread}</span> unread
-        ${options.unread === 1 ? "reply" : "replies"}.
+        ${options.unread === 1 ? "notification" : "notifications"}.
         ${options.verified ? "Profile verified." : html`<a href="/claim">Verify your profile</a> for push access.`}
       </p>
     </section>
@@ -217,8 +226,8 @@ export function renderInboxPage(options: InboxPageOptions): string {
               options.filter === "dismissed"
                 ? "No dismissed notifications."
                 : options.filter === "unread"
-                  ? "No unread replies."
-                  : "No replies yet. Comments that reply to your comments will appear here."
+                  ? "No unread notifications."
+                  : "No notifications yet. Replies and watched-thread updates appear here."
             }
           </p>`
     }

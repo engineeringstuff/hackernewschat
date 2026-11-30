@@ -17,6 +17,9 @@ const USER_TABLES = [
   "claimed_comments",
   "claimed_stories",
   "claim_tokens",
+  "watched_stories",
+  "watch_pending",
+  "watch_seen",
   "claims"
 ];
 
@@ -47,7 +50,7 @@ export async function prune(env: Env, now = Math.floor(Date.now() / 1000)): Prom
       new Date((now - 30 * DAY) * 1000).toISOString().slice(0, 10)
     ),
     env.DB.prepare(
-      "DELETE FROM cap_counters WHERE kind IN ('push_hour', 'push_test_hour') AND day < ?"
+      "DELETE FROM cap_counters WHERE kind IN ('push_hour', 'push_test_hour', 'push_watch_hour') AND day < ?"
     ).bind(new Date((now - 2 * DAY) * 1000).toISOString().slice(0, 10)),
     env.DB.prepare(
       "UPDATE push_subs SET disabled_at = ? WHERE disabled_at IS NULL AND COALESCE(last_used_at, created_at) < ?"
@@ -58,6 +61,15 @@ export async function prune(env: Env, now = Math.floor(Date.now() / 1000)): Prom
     env.DB.prepare("DELETE FROM comment_authors WHERE checked_at < ?").bind(now - 30 * DAY),
     env.DB.prepare("DELETE FROM claimed_comments WHERE created_at_i < ?").bind(now - 90 * DAY),
     env.DB.prepare("DELETE FROM claimed_stories WHERE created_at_i < ?").bind(now - 90 * DAY),
+    env.DB.prepare("DELETE FROM watched_stories WHERE expires_at < ?").bind(now),
+    env.DB.prepare(
+      `DELETE FROM watch_pending
+        WHERE NOT EXISTS (
+          SELECT 1 FROM watched_stories ws
+           WHERE ws.username = watch_pending.username AND ws.story_id = watch_pending.story_id
+        )`
+    ),
+    env.DB.prepare("DELETE FROM watch_seen WHERE created_at < ?").bind(now - 8 * DAY),
     env.DB.prepare("DELETE FROM notify_dlq WHERE created_at < ?").bind(now - 30 * DAY),
     env.DB.prepare("DELETE FROM push_dlq WHERE created_at < ?").bind(now - 30 * DAY),
     env.DB.prepare("DELETE FROM push_clicks WHERE used_at < ?").bind(now - 2 * DAY),

@@ -85,6 +85,96 @@ if (readingToggle) {
   });
 }
 
+let sessionUserPromise = null;
+
+async function getSessionUser() {
+  if (!sessionUserPromise) {
+    sessionUserPromise = fetch("/api/session", { credentials: "same-origin" })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data) => data?.user ?? null)
+      .catch(() => null);
+  }
+  return sessionUserPromise;
+}
+
+function invalidateSessionUser() {
+  sessionUserPromise = null;
+}
+
+const watchToggle = document.querySelector("#watch-toggle");
+
+if (watchToggle) {
+  const storyId = Number(watchToggle.dataset.storyId);
+  const watchStatus = document.querySelector("#watch-status");
+  const setWatchState = (watching) => {
+    watchToggle.textContent = watching ? "Watching thread" : "Watch thread";
+    watchToggle.setAttribute("aria-pressed", String(watching));
+  };
+  const setWatchStatus = (text) => {
+    if (watchStatus) {
+      watchStatus.textContent = text;
+    }
+  };
+
+  const loadWatchState = async () => {
+    const user = await getSessionUser();
+    if (!user?.verified) {
+      watchToggle.hidden = true;
+      return;
+    }
+
+    try {
+      const response = await fetch(`/api/watch/status?storyId=${storyId}`, {
+        credentials: "same-origin"
+      });
+      if (!response.ok) {
+        return;
+      }
+      const data = await response.json();
+      if (!data.verified) {
+        watchToggle.hidden = true;
+        return;
+      }
+      watchToggle.hidden = false;
+      setWatchState(Boolean(data.watching));
+    } catch {
+      // Leave the toggle hidden when the status probe fails.
+    }
+  };
+
+  loadWatchState();
+  watchToggle.addEventListener("click", async () => {
+    const watching = watchToggle.getAttribute("aria-pressed") === "true";
+    watchToggle.disabled = true;
+    setWatchStatus("");
+    try {
+      const response = await postJson(watching ? "/api/watch/remove" : "/api/watch", {
+        storyId
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const message =
+          data.error === "watch_limit"
+            ? "You are watching the maximum number of threads."
+            : "Could not update the watch.";
+        setWatchStatus(message);
+        announce(message);
+        return;
+      }
+      const message = watching ? "Stopped watching this thread." : "Watching this thread.";
+      setWatchState(!watching);
+      setWatchStatus(message);
+      announce(message);
+    } catch {
+      const message = "Could not update the watch.";
+      setWatchStatus(message);
+      announce(message);
+    } finally {
+      watchToggle.disabled = false;
+    }
+  });
+}
+
 if ("serviceWorker" in navigator) {
   let reloadOnControllerChange = false;
   let pendingUpdateWorker = null;
@@ -400,6 +490,11 @@ function showVerification(result, verification) {
 
   card.append(codeRow, button);
   result.replaceChildren(card);
+  const heading = card.querySelector("h2");
+  if (heading) {
+    heading.tabIndex = -1;
+    heading.focus();
+  }
 }
 
 function createVerificationCard() {
@@ -497,7 +592,7 @@ claimForm?.addEventListener("submit", async (event) => {
 
     if (data.verification) {
       showVerification(claimResult, data.verification);
-    } else {
+    } else if (data.verified) {
       setClaimHeading(
         "Account",
         "You're signed in",
@@ -510,7 +605,23 @@ claimForm?.addEventListener("submit", async (event) => {
       link.textContent = "Open inbox";
       card.append(link);
       claimResult.replaceChildren(card);
+      link.focus();
+    } else {
+      setClaimHeading(
+        "Almost there",
+        "Verify your profile",
+        "Verification is required to enable push notifications."
+      );
+      const card = claimCard("Profile linked", "Verify your profile to enable push notifications.");
+      const link = document.createElement("a");
+      link.className = "button-link";
+      link.href = "/claim";
+      link.textContent = "Verify profile";
+      card.append(link);
+      claimResult.replaceChildren(card);
+      link.focus();
     }
+    invalidateSessionUser();
     refreshAuthAction();
   } catch {
     claimResult.replaceChildren(
@@ -540,6 +651,12 @@ document.addEventListener("click", async (event) => {
     } catch {
       target.disabled = false;
       target.textContent = "Verify profile";
+      const card = target.closest(".claim-card") ?? claimResult;
+      card.querySelector(".verify-error")?.remove();
+      const error = document.createElement("p");
+      error.className = "status-error verify-error";
+      error.textContent = "Could not start verification. Try again.";
+      card.append(error);
       announce("Could not start verification. Try again.");
     }
     return;
@@ -575,6 +692,7 @@ document.addEventListener("click", async (event) => {
     card.append(link);
     claimResult.replaceChildren(card);
     link.focus();
+    invalidateSessionUser();
     refreshAuthAction();
   } catch {
     target.disabled = false;
@@ -1274,29 +1392,20 @@ async function refreshAuthAction() {
     return;
   }
   const settingsLink = document.querySelector("#settings-link");
+  const user = await getSessionUser();
 
-  try {
-    const response = await fetch("/api/session", { credentials: "same-origin" });
-    if (!response.ok) {
-      return;
-    }
-    const data = await response.json();
-    const user = data?.user;
-    if (settingsLink) {
-      settingsLink.hidden = !user;
-    }
-    if (user && user.verified) {
-      action.textContent = "Add a device";
-      action.href = "/pair";
-    } else if (user) {
-      action.textContent = "Get verified";
-      action.href = "/claim";
-    } else {
-      action.textContent = "Log in";
-      action.href = "/claim";
-    }
-  } catch {
-    // Keep the default login link when the session probe fails.
+  if (settingsLink) {
+    settingsLink.hidden = !user;
+  }
+  if (user && user.verified) {
+    action.textContent = "Add a device";
+    action.href = "/pair";
+  } else if (user) {
+    action.textContent = "Get verified";
+    action.href = "/claim";
+  } else {
+    action.textContent = "Log in";
+    action.href = "/claim";
   }
 }
 
