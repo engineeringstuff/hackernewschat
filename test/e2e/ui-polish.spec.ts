@@ -110,6 +110,34 @@ test("pair code placeholder is hidden until minting", async ({ context, page }) 
   await expect(page.locator("#pair-code")).toContainText("Device ID:");
 });
 
+test("reading mode hides chrome and persists", async ({ page }) => {
+  await page.goto("/item?id=1");
+  const toggle = page.locator("#reading-toggle");
+  await expect(toggle).toHaveText("Reading mode");
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator(".site-header")).toBeVisible();
+
+  await toggle.click();
+  await expect(page.locator("html")).toHaveAttribute("data-reading", "on");
+  await expect(toggle).toHaveText("Exit reading mode");
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".site-header")).toBeHidden();
+  await expect(page.locator(".site-footer")).toBeHidden();
+
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-reading", "on");
+  await expect(page.locator(".site-header")).toBeHidden();
+  await expect(page.locator("#reading-toggle")).toHaveText("Exit reading mode");
+
+  await page.keyboard.press("Escape");
+  await expect(page.locator("html")).not.toHaveAttribute("data-reading", "on");
+  await expect(page.locator(".site-header")).toBeVisible();
+  await expect(page.locator("#reading-toggle")).toHaveText("Reading mode");
+
+  await page.keyboard.press("r");
+  await expect(page.locator("html")).toHaveAttribute("data-reading", "on");
+});
+
 test("claiming replaces the form with the verification card", async ({ page }) => {
   await page.route("**/api/claim", (route) =>
     route.fulfill({

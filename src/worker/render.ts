@@ -64,6 +64,7 @@ export function documentShell(options: DocumentOptions): string {
         <link rel="icon" sizes="32x32" href="/favicon-32.png" type="image/png" />
         <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
         <script src="/theme-init.js"></script>
+        <script src="/reading-init.js"></script>
         <link rel="stylesheet" href="/styles.css" />
         <meta id="theme-color" name="theme-color" content="#2dd4bf" />
       </head>
@@ -370,7 +371,19 @@ export function renderItemPage(options: ItemPageOptions): string {
     : "Comment thread";
 
   const body = html`<article class="thread">
-    <p class="breadcrumb"><a href="/">← Top stories</a></p>
+    <p class="breadcrumb">
+      <a href="/">← Top stories</a>
+      <button
+        type="button"
+        id="reading-toggle"
+        class="text-button"
+        aria-pressed="false"
+        aria-keyshortcuts="r"
+        title="Toggle reading mode (r)"
+      >
+        Reading mode
+      </button>
+    </p>
     <header class="page-heading">
       <h1>${titleLink}</h1>
       <p class="meta">

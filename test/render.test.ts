@@ -138,6 +138,9 @@ describe("renderListPage", () => {
       currentPath: "/item"
     });
 
+    expect(html).toContain('id="reading-toggle"');
+    expect(html).toContain('aria-pressed="false"');
+    expect(html).toContain("Reading mode");
     expect(html).toContain("3 comments on HN");
     expect(html).toContain("Vote on HN");
     expect(html).toContain("vote on HN");

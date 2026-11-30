@@ -5,6 +5,7 @@ export const PUBLIC_PATHS = new Set([
   "/styles.css",
   "/app.js",
   "/theme-init.js",
+  "/reading-init.js",
   "/manifest.webmanifest",
   "/icon.svg",
   "/icon-192.png",

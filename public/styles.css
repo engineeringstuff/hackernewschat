@@ -478,8 +478,49 @@ main {
 }
 
 .breadcrumb {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
   font-size: 0.875rem;
+  gap: 0.5rem 0.75rem;
   margin: 0 0 0.75rem;
+}
+
+html[data-reading="on"] .site-header,
+html[data-reading="on"] .site-notice,
+html[data-reading="on"] #ios-install,
+html[data-reading="on"] #desktop-install,
+html[data-reading="on"] .site-footer {
+  display: none;
+}
+
+html[data-reading="on"] main {
+  max-width: calc(var(--reading-width) + 4rem);
+  padding-top: 0.75rem;
+}
+
+html[data-reading="on"] .thread {
+  max-width: none;
+}
+
+html[data-reading="on"] .breadcrumb {
+  background: var(--background);
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 1.25rem;
+  padding: 0.5rem 0;
+  position: sticky;
+  top: 0;
+  z-index: 5;
+}
+
+html[data-reading="on"] .comment {
+  margin-bottom: 1.5rem;
+  scroll-margin-top: 3.5rem;
+}
+
+html[data-reading="on"] .comment-text {
+  font-size: 1.0625rem;
+  line-height: 1.7;
 }
 
 .pagination-disabled {

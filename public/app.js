@@ -37,6 +37,54 @@ if (themeToggle) {
   });
 }
 
+const readingToggle = document.querySelector("#reading-toggle");
+
+if (readingToggle) {
+  const isReading = () => document.documentElement.dataset.reading === "on";
+
+  const setReading = (on) => {
+    if (on) {
+      document.documentElement.dataset.reading = "on";
+    } else {
+      delete document.documentElement.dataset.reading;
+    }
+    readingToggle.textContent = on ? "Exit reading mode" : "Reading mode";
+    readingToggle.setAttribute("aria-pressed", String(on));
+    try {
+      localStorage.setItem("readingMode", on ? "on" : "off");
+    } catch {
+      // Ignore storage failures.
+    }
+  };
+
+  setReading(isReading());
+  readingToggle.addEventListener("click", () => setReading(!isReading()));
+
+  document.addEventListener("keydown", (event) => {
+    const target = event.target;
+    const editing =
+      target instanceof HTMLElement &&
+      (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
+
+    if (event.key === "Escape" && isReading()) {
+      setReading(false);
+      readingToggle.focus();
+      return;
+    }
+
+    if (
+      (event.key === "r" || event.key === "R") &&
+      !event.repeat &&
+      !event.metaKey &&
+      !event.ctrlKey &&
+      !event.altKey &&
+      !editing
+    ) {
+      setReading(!isReading());
+    }
+  });
+}
+
 if ("serviceWorker" in navigator) {
   let reloadOnControllerChange = false;
   let pendingUpdateWorker = null;
