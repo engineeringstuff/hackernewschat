@@ -18,6 +18,7 @@ export interface Env {
   VAPID_PRIVATE_KEY?: string;
   VAPID_SUBJECT?: string;
   ALERT_WEBHOOK_URL?: string;
+  REDIRECT_TO?: string;
   BUILD_SHA?: string;
   TICK_HIT_CAP?: string;
   PUSH_TEST_DELAY_MS?: string;

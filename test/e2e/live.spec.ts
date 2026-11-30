@@ -1,4 +1,16 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+
+async function advanceActive(page: Page, milliseconds: number) {
+  let remaining = milliseconds;
+  while (remaining > 0) {
+    const step = Math.min(remaining, 120_000);
+    await page.clock.fastForward(step);
+    remaining -= step;
+    if (remaining > 0) {
+      await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    }
+  }
+}
 
 test("shows a load-new-comments affordance from meta polling", async ({ context, page }) => {
   const seeded = await context.request.post("/api/dev/seed-item");
@@ -26,7 +38,7 @@ test("shows a load-new-comments affordance from meta polling", async ({ context,
 
   await page.goto("/item?id=4242");
   await expect(page.locator("#comments")).toBeVisible();
-  await page.clock.fastForward(90_000);
+  await advanceActive(page, 120_000);
 
   await expect(page.locator("#live-comments")).toBeVisible();
   await expect(page.locator("#live-comments")).toContainText("1 new comment.");
@@ -36,7 +48,7 @@ test("shows a load-new-comments affordance from meta polling", async ({ context,
   await expect(page.locator("#live-comments")).toBeHidden();
 
   descendants = 4;
-  await page.clock.fastForward(90_000);
+  await advanceActive(page, 120_000);
   await expect(page.locator("#live-comments")).toBeVisible();
   expect(lastSince).toBe("4244");
 });
@@ -67,7 +79,7 @@ test("shows an edit/delete refresh affordance from the summary check", async ({
   await page.waitForFunction(() =>
     Boolean(document.querySelector("#comments")?.getAttribute("data-comments-etag"))
   );
-  await page.clock.fastForward(400_000);
+  await advanceActive(page, 720_000);
 
   await expect(page.locator("#live-comments")).toContainText("Comments were edited or deleted.");
   await expect(page.getByRole("button", { name: "Refresh comments" })).toBeVisible();
@@ -88,9 +100,53 @@ test("polls the real development APIs without route mocks", async ({ context, pa
   await page.waitForFunction(() =>
     Boolean(document.querySelector("#comments")?.getAttribute("data-comments-etag"))
   );
-  await page.clock.fastForward(90_000);
+  await advanceActive(page, 120_000);
   await expect.poll(() => requests.some((url) => url.includes("/meta"))).toBe(true);
 
-  await page.clock.fastForward(400_000);
+  await advanceActive(page, 720_000);
   await expect.poll(() => requests.some((url) => url.includes("comments?summary=1"))).toBe(true);
+});
+
+test("pauses polling after inactivity and refreshes on focus", async ({ context, page }) => {
+  const seeded = await context.request.post("/api/dev/seed-item");
+  expect(seeded.ok()).toBeTruthy();
+  await page.clock.install();
+
+  let metaRequests = 0;
+  await page.route("**/api/story/4242/meta", (route) => {
+    metaRequests += 1;
+    return route.fulfill({ json: { id: 4242, missing: false, descendants: 3 } });
+  });
+  await page.route("**/api/story/4242/comments?since=*", (route) =>
+    route.fulfill({
+      json: {
+        storyId: 4242,
+        count: 0,
+        truncated: false,
+        lastCommentId: 4244,
+        total: 3,
+        comments: []
+      }
+    })
+  );
+
+  await page.goto("/item?id=4242");
+  await expect(page.locator("#comments")).toBeVisible();
+
+  await page.clock.fastForward(120_000);
+  await expect.poll(() => metaRequests).toBeGreaterThanOrEqual(1);
+  await page.waitForTimeout(100);
+  await page.clock.fastForward(120_000);
+  await expect.poll(() => metaRequests).toBeGreaterThanOrEqual(2);
+  await page.waitForTimeout(100);
+  await page.clock.fastForward(60_000);
+  await page.waitForTimeout(50);
+  const pausedAt = metaRequests;
+
+  await page.clock.fastForward(180_000);
+  await page.waitForTimeout(50);
+  expect(metaRequests).toBe(pausedAt);
+
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect.poll(() => metaRequests).toBeGreaterThan(pausedAt);
 });

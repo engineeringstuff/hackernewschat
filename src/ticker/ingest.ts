@@ -966,6 +966,33 @@ async function loadPending(env: Env, now: number): Promise<PendingRow[]> {
   return rows.results ?? [];
 }
 
+export async function isTickerIdle(env: Env): Promise<boolean> {
+  const row = await env.DB.prepare(
+    `SELECT
+       EXISTS(SELECT 1 FROM claims LIMIT 1) AS claims,
+       EXISTS(SELECT 1 FROM watched_stories WHERE expires_at > unixepoch() LIMIT 1) AS watches,
+       EXISTS(SELECT 1 FROM notify_pending LIMIT 1) AS pending,
+       EXISTS(SELECT 1 FROM watch_pending LIMIT 1) AS watch_pending,
+       EXISTS(SELECT 1 FROM notifications WHERE deleted_at IS NULL LIMIT 1) AS notifications,
+       EXISTS(SELECT 1 FROM push_subs LIMIT 1) AS push`
+  ).first<{
+    claims: number;
+    watches: number;
+    pending: number;
+    watch_pending: number;
+    notifications: number;
+    push: number;
+  }>();
+
+  if (!row) {
+    return true;
+  }
+
+  return (
+    row.claims + row.watches + row.pending + row.watch_pending + row.notifications + row.push === 0
+  );
+}
+
 export async function runNotificationTick(env: Env): Promise<void> {
   const now = Math.floor(Date.now() / 1000);
   const hasClaims = await env.DB.prepare("SELECT 1 AS present FROM claims LIMIT 1").first<{

@@ -89,7 +89,7 @@ describe("M1 claims and inbox", () => {
 
     const signedOut = await SELF.fetch(`${origin}/api/session`);
     expect(signedOut.status).toBe(200);
-    await expect(signedOut.json()).resolves.toEqual({ user: null });
+    await expect(signedOut.json()).resolves.toEqual({ user: null, unread: 0 });
 
     const claim = await SELF.fetch(`${origin}/api/claim`, {
       method: "POST",
@@ -116,7 +116,8 @@ describe("M1 claims and inbox", () => {
       headers: { cookie }
     });
     await expect(unverifiedSession.json()).resolves.toEqual({
-      user: { username: "alice", verified: false }
+      user: { username: "alice", verified: false },
+      unread: 0
     });
 
     const claimRow = await env.DB.prepare("SELECT username FROM claims WHERE username = ?")
@@ -148,7 +149,8 @@ describe("M1 claims and inbox", () => {
       headers: { cookie }
     });
     await expect(verifiedSession.json()).resolves.toEqual({
-      user: { username: "alice", verified: true }
+      user: { username: "alice", verified: true },
+      unread: 0
     });
 
     const verified = await env.DB.prepare("SELECT verified_at FROM claims WHERE username = ?")
@@ -176,6 +178,14 @@ describe("M1 claims and inbox", () => {
       headers: { cookie }
     });
     await expect(unread.json()).resolves.toEqual({ unread: 1 });
+
+    const sessionWithUnread = await SELF.fetch(`${origin}/api/session`, {
+      headers: { cookie }
+    });
+    await expect(sessionWithUnread.json()).resolves.toEqual({
+      user: { username: "alice", verified: true },
+      unread: 1
+    });
 
     const read = await SELF.fetch(`${origin}/api/notifications/read`, {
       method: "POST",

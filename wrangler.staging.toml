@@ -12,14 +12,15 @@ enabled = true
 
 [vars]
 ENVIRONMENT = "staging"
-TURNSTILE_SITE_KEY = "0x4AAAAAAGW6YFx8VFyudOs5"
+TURNSTILE_SITE_KEY = "0x4AAAAAAGZ754jeBGes3Bqo"
+REDIRECT_TO = ""
 ALGOLIA_BASE_URL = "https://hn.algolia.com/api/v1"
 FIREBASE_BASE_URL = "https://hacker-news.firebaseio.com/v0"
 
 [[d1_databases]]
 binding = "DB"
 database_name = "hackernewschat-staging"
-database_id = "52aa02c6-96e3-47bd-9624-76c2210c2d98"
+database_id = "cf7670f4-c2d9-4b1d-a57b-45260d91d626"
 migrations_dir = "migrations"
 
 [[r2_buckets]]
@@ -53,7 +54,7 @@ cpu_ms = 30000
 crons = ["* * * * *"]
 
 [[routes]]
-pattern = "hnchat.mirrexa.ai"
+pattern = "test.hackandchat.com"
 custom_domain = true
 
 [[ratelimits]]

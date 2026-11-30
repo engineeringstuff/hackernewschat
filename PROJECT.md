@@ -11,11 +11,16 @@ votes on a user's behalf; reply and vote actions open Hacker News.
 - Stack: TypeScript, Hono, Cloudflare Workers, D1, R2, Queues, a Ticker Durable Object, Wrangler,
   Vitest, Playwright.
 - Runtime: Node.js >= 22.12, npm 11.
-- Staging: `https://hnchat.mirrexa.ai` (existing Worker retains the legacy `hackernewschat-staging` resource name).
-- Current release tag: `v0.3.4` (`8e5a1b7`). Deployed builds report their `buildSha` at `/api/health`.
-- Planned production domain: `hackandchat.com` (not yet attached to Cloudflare; no DNS or MX records).
-- Production is not provisioned. Creating Cloudflare resources is billable and requires explicit
-  maintainer action. Existing staging resources retain the legacy `hackernewschat` prefix.
+- Staging: `https://test.hackandchat.com` in the new account, with separate D1/R2/queues/DO,
+  Turnstile, and secrets. The legacy `https://hnchat.mirrexa.ai` Worker in the old account returns a
+  301 to production and its resources are retained pending teardown.
+- Current release tag: `v0.3.4` (`8e5a1b7`). Production is live at `https://hackandchat.com` and
+  reports its `buildSha` at `/api/health`.
+- Production: `hackandchat.com` is active in the RexaBook and Swarmfile account
+  (`4e075bb250825fd98ebd5b8a17859973`), with `hackernewschat-production`, D1
+  `0da7fb77-0acf-4b36-9d2f-572d785afc1b`, R2/queues, and a production Turnstile widget.
+- Existing staging resources retain the legacy `hackernewschat` prefix and can be removed after a
+  grace period.
 - CI runs locally (`npm run ci`); GitHub Actions is manual-only while hosted billing is unresolved.
   Deploys remain manual. `/api/health` exposes `buildSha` so deployed builds can be identified.
 
@@ -29,7 +34,7 @@ Read next:
 
 ## Current state
 
-- Read path: implemented (lists, items, sanitizer, cache/ETag, PWA, staging).
+- Read path: implemented (lists, items, sanitizer, cache/ETag, PWA, production).
 - Waitlist: retired. The public form is removed and `/waitlist` and `/api/waitlist` return 410.
 - Claims/inbox: implemented (claims, devices, verification/recovery, pairing, backfill, Ticker
   notifications, inbox, settings, retention).
@@ -39,18 +44,18 @@ Read next:
 - Watched threads: verified users can watch up to 10 stories for 7 days. New comments are aggregated
   into one digest notification every 15 minutes; reply notifications remain immediate, and watch
   pushes have a separate hourly budget.
-- Live polling: implemented (meta/incremental/conditional refresh, lightweight summary checks,
-  hidden-tab backoff, load-new affordance).
-- Public launch: not cleared. Content permission, trademark, DMCA/mailboxes, counsel review, and
-  production provisioning remain external gates.
+- Live polling: implemented (90-second meta and 10-minute summary checks, incremental refresh,
+  inactivity pause with refresh on focus, longer hidden-tab backoff, load-new affordance). HTML,
+  meta, and tree caches are 120 seconds.
+- Public launch: not cleared. Content permission, trademark, DMCA/counsel review, and manual push
+  validation remain external gates. Production infrastructure and the domain are live.
 - The local gate is `npm run ci`; it enforces coverage thresholds and includes
   `public/sw-policy.js` in the coverage set.
 
 ## Release blockers
 
-- `hackandchat.com` has no Cloudflare zone, A/AAAA, or MX records; `npm run check:domain` must pass.
-- `hello@`, `security@`, `abuse@`, and `dmca@hackandchat.com` are not deliverable until Email Routing
-  and mailbox testing are complete.
+- `npm run check:domain` passes; `hello@`, `security@`, `abuse@`, and `dmca@hackandchat.com` are
+  configured on the domain. Mailbox delivery should be confirmed by the operator.
 - Hosted CI currently fails before starting because of GitHub account billing/spending limits.
 - Real-provider Web Push delivery (including iOS/iPadOS installed PWA) and real-browser Turnstile
   remain manual validation.
@@ -122,7 +127,8 @@ Main entry points:
 - `src/shared/push.ts` / `src/worker/push.ts` — endpoint validation, click signing/recording.
 - `src/ticker/push.ts` / `src/worker/queue.ts` — Ticker enqueue and encrypted Queue delivery.
 - `src/worker/prune.ts` — hourly retention windows.
-- `src/ticker/index.ts` — Durable Object alarm/heartbeat.
+- `src/ticker/index.ts` — Durable Object alarm/heartbeat; skips ingestion and revalidation when
+  there are no claims, watches, pending notifications, or notifications.
 - `src/ticker/ingest.ts` — notification windows, caps/mutes, pending/DLQ.
 - `src/ticker/revalidate.ts` — deleted-comment revalidation.
 
@@ -213,8 +219,8 @@ apply remote migrations before deployment.
 3. Add tests under `test/` or `test/e2e/`; cover negative/expiry/race paths.
 4. Update design/operations/legal notes when behavior or tooling diverges.
 5. Run `npm run ci`; fix failures rather than weakening assertions.
-6. Deploy staging manually, then run `npm run verify:staging`. Do not deploy production without
-   explicit approval.
+6. Deploy staging to `test.hackandchat.com` and run `npm run verify:staging`. Deploy production
+   manually after explicit approval, then run `npm run verify:production`.
 7. Do not commit `.dev.vars`, secrets, `.wrangler/`, `dist/`, or test artifacts. Do not add hosted
    deploy workflows; CI remains validation-only. Do not commit or push unless asked.
 

@@ -17,7 +17,7 @@ const environments = [
     suffix: "-staging",
     databaseId: resources.staging.databaseId,
     turnstileSiteKey: resources.staging.turnstileSiteKey ?? "",
-    customDomain: "hnchat.mirrexa.ai"
+    customDomain: "test.hackandchat.com"
   },
   {
     file: "wrangler.production.toml",
@@ -26,11 +26,22 @@ const environments = [
     suffix: "-production",
     databaseId: resources.production.databaseId,
     turnstileSiteKey: resources.production.turnstileSiteKey ?? "",
-    customDomain: "hackandchat.com"
+    customDomain: "hackandchat.com",
+    wwwDomain: "www.hackandchat.com"
   }
 ];
 
-function render({ name, environment, suffix, databaseId, turnstileSiteKey, customDomain }) {
+function render({
+  name,
+  environment,
+  suffix,
+  databaseId,
+  turnstileSiteKey,
+  customDomain,
+  wwwDomain,
+  redirectTo,
+  crons = ["* * * * *"]
+}) {
   return `name = "${name}"
 main = "src/worker/index.ts"
 compatibility_date = "2026-11-25"
@@ -46,6 +57,7 @@ enabled = true
 [vars]
 ENVIRONMENT = "${environment}"
 TURNSTILE_SITE_KEY = "${turnstileSiteKey ?? ""}"
+REDIRECT_TO = "${redirectTo ?? ""}"
 ALGOLIA_BASE_URL = "https://hn.algolia.com/api/v1"
 FIREBASE_BASE_URL = "https://hacker-news.firebaseio.com/v0"
 
@@ -83,12 +95,20 @@ subrequests = 10000
 cpu_ms = 30000
 
 [triggers]
-crons = ["* * * * *"]${
+crons = ${JSON.stringify(crons)}${
     customDomain
       ? `
 
 [[routes]]
 pattern = "${customDomain}"
+custom_domain = true`
+      : ""
+  }${
+    wwwDomain
+      ? `
+
+[[routes]]
+pattern = "${wwwDomain}"
 custom_domain = true`
       : ""
   }${

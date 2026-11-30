@@ -1,10 +1,10 @@
 export const HN_ORIGIN = "https://news.ycombinator.com";
 
 export const TTL = {
-  listHtml: 60,
-  itemHtml: 60,
-  meta: 60,
-  tree: 60,
+  listHtml: 120,
+  itemHtml: 120,
+  meta: 120,
+  tree: 120,
   stale: 86_400
 } as const;
 

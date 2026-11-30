@@ -12,14 +12,15 @@ enabled = true
 
 [vars]
 ENVIRONMENT = "production"
-TURNSTILE_SITE_KEY = ""
+TURNSTILE_SITE_KEY = "0x4AAAAAAGZ20VQ-7kvCQEay"
+REDIRECT_TO = ""
 ALGOLIA_BASE_URL = "https://hn.algolia.com/api/v1"
 FIREBASE_BASE_URL = "https://hacker-news.firebaseio.com/v0"
 
 [[d1_databases]]
 binding = "DB"
 database_name = "hackernewschat-production"
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "0da7fb77-0acf-4b36-9d2f-572d785afc1b"
 migrations_dir = "migrations"
 
 [[r2_buckets]]
@@ -54,6 +55,10 @@ crons = ["* * * * *"]
 
 [[routes]]
 pattern = "hackandchat.com"
+custom_domain = true
+
+[[routes]]
+pattern = "www.hackandchat.com"
 custom_domain = true
 
 [[ratelimits]]

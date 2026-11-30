@@ -12,15 +12,15 @@ This file tracks the difference between a good staging demo and a public Show HN
 - [x] Load test includes list, item, meta, and comment-summary paths.
 - [x] Run `npm run ci` locally before redeploying staging.
 - [ ] Hosted CI must be green; GitHub Actions billing currently blocks hosted runs.
-- [ ] Rename legacy `hackernewschat-*` Cloudflare resources before production if required.
+- [ ] Remove legacy `hackernewschat-staging` resources after the redirect grace period if desired.
 
 ## Domain and mail
 
-- [ ] Register/attach `hackandchat.com` to Cloudflare and update nameservers.
-- [ ] Confirm the production custom-domain route works.
-- [ ] Verify A/AAAA and MX records with `npm run check:domain`.
-- [ ] Enable Email Routing and test `hello@`, `security@`, `abuse@`, and `dmca@`.
-- [ ] Move `security.txt` canonical/policy URLs to `https://hackandchat.com`.
+- [x] Register/attach `hackandchat.com` to Cloudflare and update nameservers.
+- [x] Confirm the production custom-domain route works.
+- [x] Verify A/AAAA and MX records with `npm run check:domain`.
+- [x] Configure `hello@`, `security@`, `abuse@`, and `dmca@`; confirm mailbox delivery manually.
+- [x] Move `security.txt` canonical/policy URLs to `https://hackandchat.com`.
 
 ## Live product validation
 

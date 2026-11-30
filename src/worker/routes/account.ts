@@ -60,14 +60,15 @@ account.get("/session", async (c) => {
   const session = await getSession(c);
   c.header("Cache-Control", "no-store");
   if (!session) {
-    return c.json({ user: null });
+    return c.json({ user: null, unread: 0 });
   }
 
   return c.json({
     user: {
       username: session.username,
       verified: session.verifiedAt !== null
-    }
+    },
+    unread: await getUnreadCount(c.env, session.username)
   });
 });
 

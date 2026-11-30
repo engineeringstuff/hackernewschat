@@ -1,7 +1,7 @@
 import { env } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { vapidFingerprint } from "../src/shared/push";
-import { resetClaimsCache, runNotificationTick } from "../src/ticker/ingest";
+import { isTickerIdle, resetClaimsCache, runNotificationTick } from "../src/ticker/ingest";
 
 function urlOf(input: RequestInfo | URL): string {
   return typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
@@ -51,6 +51,40 @@ afterEach(() => {
 });
 
 describe("notification ingestion", () => {
+  it("reports idle only when there are no notification targets", async () => {
+    const now = Math.floor(Date.now() / 1000);
+
+    expect(await isTickerIdle(env)).toBe(true);
+
+    await env.DB.prepare(
+      "INSERT INTO claims (username, created_at, notify_since, verified_at) VALUES (?, ?, ?, ?)"
+    )
+      .bind("idle-user", now, now, now)
+      .run();
+    expect(await isTickerIdle(env)).toBe(false);
+
+    await env.DB.prepare("DELETE FROM claims").run();
+    expect(await isTickerIdle(env)).toBe(true);
+
+    await env.DB.prepare(
+      `INSERT INTO watched_stories (username, story_id, story_title, created_at, expires_at)
+       VALUES (?, ?, ?, ?, ?)`
+    )
+      .bind("idle-user", 1, "Story", now, now + 3600)
+      .run();
+    expect(await isTickerIdle(env)).toBe(false);
+
+    await env.DB.prepare("DELETE FROM watched_stories").run();
+    await env.DB.prepare(
+      `INSERT INTO notifications
+         (username, comment_id, story_id, parent_id, author, story_title, snippet, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+      .bind("idle-user", 1, 1, 1, "author", "Story", "Snippet", now)
+      .run();
+    expect(await isTickerIdle(env)).toBe(false);
+  });
+
   it("creates a notification for a reply to a claimed comment", async () => {
     const now = Math.floor(Date.now() / 1000);
 

@@ -1,6 +1,6 @@
 import { chromium } from "@playwright/test";
 
-const base = process.env.BASE_URL ?? "https://hnchat.mirrexa.ai";
+const base = process.env.BASE_URL ?? "https://test.hackandchat.com";
 const browser = await chromium.launch();
 const context = await browser.newContext();
 const page = await context.newPage();

@@ -1,7 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import type { Env } from "../shared/env";
 import { errorMessage, log } from "../shared/log";
-import { runNotificationTick } from "./ingest";
+import { isTickerIdle, runNotificationTick } from "./ingest";
 import { revalidateDeletedNotifications } from "./revalidate";
 
 const TICK_INTERVAL_MS = 30_000;
@@ -32,9 +32,23 @@ export class Ticker extends DurableObject<Env> {
   }
 
   override async alarm(): Promise<void> {
+    if (this.env.REDIRECT_TO) {
+      return;
+    }
+
+    let idle = false;
+
     try {
-      await runNotificationTick(this.env);
-      await revalidateDeletedNotifications(this.env);
+      idle = await isTickerIdle(this.env);
+    } catch (error) {
+      log("warn", "ticker_idle_check_failed", { error: errorMessage(error) });
+    }
+
+    try {
+      if (!idle) {
+        await runNotificationTick(this.env);
+        await revalidateDeletedNotifications(this.env);
+      }
       await this.tick();
     } catch (error) {
       log("error", "ticker_tick_failed", { error: errorMessage(error) });

@@ -3,7 +3,7 @@
 Unofficial Hacker News client - receive Push Notifications on replies. Posting stays on Hacker News;
 reply actions deep-link there.
 
-**Live staging demo:** [hnchat.mirrexa.ai](https://hnchat.mirrexa.ai)
+**Live:** [hackandchat.com](https://hackandchat.com). **Staging:** [test.hackandchat.com](https://test.hackandchat.com). The old staging host redirects to production.
 
 ![Hack and Chat home](docs/screenshots/home-light.png)
 
@@ -140,9 +140,8 @@ BASE_URL=https://your-domain.example npm run deploy:staging
 BASE_URL=https://your-domain.example npm run verify:staging
 ```
 
-Repeat with `production` when that environment is configured. The maintainer's staging deployment
-is `https://hnchat.mirrexa.ai`; production is not provisioned. Existing resource names retain the
-legacy `hackernewschat` prefix.
+Production is provisioned at `https://hackandchat.com`; staging is `https://test.hackandchat.com`
+with its own resources. The old `hnchat.mirrexa.ai` host redirects to production.
 
 `npm run rollback:staging` and the D1 Time Travel drill are documented in
 [`docs/07. OPERATIONS.md`](docs/07.%20OPERATIONS.md). Do not point the restore drill at production.

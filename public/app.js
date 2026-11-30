@@ -85,20 +85,25 @@ if (readingToggle) {
   });
 }
 
-let sessionUserPromise = null;
+let sessionProbePromise = null;
+
+async function getSessionProbe() {
+  if (!sessionProbePromise) {
+    sessionProbePromise = fetch("/api/session", { credentials: "same-origin" })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data) => data ?? { user: null, unread: 0 })
+      .catch(() => ({ user: null, unread: 0 }));
+  }
+  return sessionProbePromise;
+}
 
 async function getSessionUser() {
-  if (!sessionUserPromise) {
-    sessionUserPromise = fetch("/api/session", { credentials: "same-origin" })
-      .then((response) => (response.ok ? response.json() : null))
-      .then((data) => data?.user ?? null)
-      .catch(() => null);
-  }
-  return sessionUserPromise;
+  const data = await getSessionProbe();
+  return data.user ?? null;
 }
 
 function invalidateSessionUser() {
-  sessionUserPromise = null;
+  sessionProbePromise = null;
 }
 
 const watchToggle = document.querySelector("#watch-toggle");
@@ -1417,20 +1422,15 @@ async function refreshUnreadBadge() {
     return;
   }
 
-  try {
-    const response = await fetch("/api/unread", { credentials: "same-origin" });
-    if (!response.ok) {
-      badge.hidden = true;
-      return;
-    }
-    const data = await response.json();
-    document.querySelector(".home-intro")?.setAttribute("hidden", "");
-    const unread = Number(data.unread) || 0;
-    badge.textContent = unread > 99 ? "99+" : String(unread);
-    badge.hidden = unread === 0;
-  } catch {
+  const data = await getSessionProbe();
+  if (!data.user) {
     badge.hidden = true;
+    return;
   }
+  document.querySelector(".home-intro")?.setAttribute("hidden", "");
+  const unread = Number(data.unread) || 0;
+  badge.textContent = unread > 99 ? "99+" : String(unread);
+  badge.hidden = unread === 0;
 }
 
 refreshUnreadBadge();
@@ -1672,6 +1672,14 @@ if (commentsSection && liveComments && commentsSection.dataset.storyId) {
   let stopped = false;
 
   const jitter = (milliseconds) => Math.round(milliseconds * (0.8 + Math.random() * 0.4));
+  const VISIBLE_META_MS = 90_000;
+  const VISIBLE_FULL_MS = 600_000;
+  const HIDDEN_META_MS = 600_000;
+  const HIDDEN_FULL_MS = 3_600_000;
+  const INACTIVITY_MS = 5 * 60_000;
+  let inactive = false;
+  let inactivityTimer;
+  let lastActivityAt = 0;
 
   const showLiveMessage = (message, action, actionLabel = "Load") => {
     liveComments.hidden = false;
@@ -1712,22 +1720,73 @@ if (commentsSection && liveComments && commentsSection.dataset.storyId) {
   };
 
   const scheduleMeta = (delay) => {
-    if (stopped) {
+    if (stopped || inactive) {
       return;
     }
     window.clearTimeout(metaTimer);
-    metaTimer = window.setTimeout(pollMeta, delay ?? jitter(document.hidden ? 300_000 : 60_000));
+    metaTimer = window.setTimeout(
+      pollMeta,
+      delay ?? jitter(document.hidden ? HIDDEN_META_MS : VISIBLE_META_MS)
+    );
   };
 
   const scheduleFull = (delay) => {
-    if (stopped) {
+    if (stopped || inactive) {
       return;
     }
     window.clearTimeout(fullTimer);
     fullTimer = window.setTimeout(
       checkFullTree,
-      delay ?? jitter(document.hidden ? 1_800_000 : 300_000)
+      delay ?? jitter(document.hidden ? HIDDEN_FULL_MS : VISIBLE_FULL_MS)
     );
+  };
+
+  const scheduleInactivity = () => {
+    window.clearTimeout(inactivityTimer);
+    if (stopped || document.hidden) {
+      return;
+    }
+    inactivityTimer = window.setTimeout(() => {
+      if (stopped || document.hidden) {
+        return;
+      }
+      inactive = true;
+      window.clearTimeout(metaTimer);
+      window.clearTimeout(fullTimer);
+    }, INACTIVITY_MS);
+  };
+
+  const markActive = () => {
+    if (stopped || document.hidden) {
+      return;
+    }
+    const now = Date.now();
+    if (!inactive && now - lastActivityAt < 5_000) {
+      return;
+    }
+    lastActivityAt = now;
+    const wasInactive = inactive;
+    inactive = false;
+    scheduleInactivity();
+    if (wasInactive) {
+      window.clearTimeout(metaTimer);
+      window.clearTimeout(fullTimer);
+      pollMeta();
+      scheduleFull();
+    }
+  };
+
+  const resume = () => {
+    if (stopped) {
+      return;
+    }
+    inactive = false;
+    lastActivityAt = Date.now();
+    window.clearTimeout(metaTimer);
+    window.clearTimeout(fullTimer);
+    pollMeta();
+    scheduleFull();
+    scheduleInactivity();
   };
 
   const retryDelay = (response) => {
@@ -1869,30 +1928,36 @@ if (commentsSection && liveComments && commentsSection.dataset.storyId) {
   window.addEventListener("pageshow", (event) => {
     if (event.persisted) {
       stopped = false;
-      scheduleMeta();
-      scheduleFull();
+      resume();
     }
   });
 
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) {
-      window.clearTimeout(metaTimer);
-      window.clearTimeout(fullTimer);
-      pollMeta();
-      checkFullTree();
-    } else {
-      scheduleMeta();
-      scheduleFull();
+      resume();
+      return;
     }
+    inactive = false;
+    window.clearTimeout(inactivityTimer);
+    scheduleMeta();
+    scheduleFull();
   });
 
   window.addEventListener("pagehide", () => {
     stopped = true;
     window.clearTimeout(metaTimer);
     window.clearTimeout(fullTimer);
+    window.clearTimeout(inactivityTimer);
     flushLiveMetrics();
   });
 
+  window.addEventListener("pointerdown", markActive, { passive: true });
+  window.addEventListener("keydown", markActive);
+  window.addEventListener("touchstart", markActive, { passive: true });
+  window.addEventListener("focus", markActive);
+  document.addEventListener("scroll", markActive, { passive: true, capture: true });
+
+  scheduleInactivity();
   scheduleMeta();
   scheduleFull();
 }

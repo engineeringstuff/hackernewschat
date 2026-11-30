@@ -502,7 +502,7 @@ export function renderItemPage(options: ItemPageOptions): string {
 export function renderItemUnavailablePage(id: number): string {
   const body = html`<section class="page-heading">
       <h1>Thread too large</h1>
-      <p class="muted">This thread exceeds the size limit for the prototype renderer.</p>
+      <p class="muted">This thread exceeds the size limit for this renderer.</p>
     </section>
     <p>
       <a href="${HN_ORIGIN}/item?id=${id}" rel="noreferrer">Open on Hacker News</a>
@@ -513,30 +513,6 @@ export function renderItemUnavailablePage(id: number): string {
     title: `Thread ${id} | ${SITE_NAME}`,
     body,
     currentPath: "/item",
-    noindex: true
-  });
-}
-
-export function renderNotificationsPage(currentPath = "/notifications"): string {
-  const body = html`<section class="page-heading">
-      <h1>Inbox</h1>
-      <p class="muted">
-        Replies to your Hacker News comments will appear here. This feature is coming soon.
-      </p>
-    </section>
-    <p class="notice">
-      We are building a no-login reply inbox and optional phone notifications.
-      <a href="/claim">Verify your Hacker News username</a> to use the inbox.
-    </p>
-    <p class="muted">
-      For now, you can read threads and reply directly on
-      <a href="${HN_ORIGIN}" rel="noreferrer">Hacker News</a>.
-    </p>`.toString();
-
-  return documentShell({
-    title: `Inbox | ${SITE_NAME}`,
-    body,
-    currentPath,
     noindex: true
   });
 }

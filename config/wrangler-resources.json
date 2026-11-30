@@ -1,10 +1,10 @@
 {
   "staging": {
-    "databaseId": "52aa02c6-96e3-47bd-9624-76c2210c2d98",
-    "turnstileSiteKey": "0x4AAAAAAGW6YFx8VFyudOs5"
+    "databaseId": "cf7670f4-c2d9-4b1d-a57b-45260d91d626",
+    "turnstileSiteKey": "0x4AAAAAAGZ754jeBGes3Bqo"
   },
   "production": {
-    "databaseId": "00000000-0000-0000-0000-000000000000",
-    "turnstileSiteKey": ""
+    "databaseId": "0da7fb77-0acf-4b36-9d2f-572d785afc1b",
+    "turnstileSiteKey": "0x4AAAAAAGZ20VQ-7kvCQEay"
   }
 }

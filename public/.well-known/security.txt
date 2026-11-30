@@ -1,5 +1,5 @@
-Contact: https://github.com/engineeringstuff/hackernewschat/security/advisories/new
+Contact: mailto:security@hackandchat.com
 Expires: 2027-11-28T00:00:00.000Z
 Preferred-Languages: en
-Canonical: https://hnchat.mirrexa.ai/.well-known/security.txt
-Policy: https://hnchat.mirrexa.ai/security
+Canonical: https://hackandchat.com/.well-known/security.txt
+Policy: https://hackandchat.com/security

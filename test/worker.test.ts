@@ -46,7 +46,7 @@ describe("worker", () => {
 
     expect(body.ok).toBe(true);
     expect(body.environment).toBe("development");
-    expect(body.renderVersion).toBe("v60");
+    expect(body.renderVersion).toBe("v63");
     expect(body.push.configured).toBe(true);
     expect(body.push.keyPairValid).toBe(true);
     expect(body.buildSha).toBeNull();
@@ -64,6 +64,14 @@ describe("worker", () => {
     });
     expect(api.status).toBe(410);
     await expect(api.json()).resolves.toEqual({ error: "waitlist_closed" });
+  });
+
+  it("redirects www to the apex domain", async () => {
+    const response = await SELF.fetch("https://www.hackandchat.com/news?x=1", {
+      redirect: "manual"
+    });
+    expect(response.status).toBe(301);
+    expect(response.headers.get("location")).toBe("https://hackandchat.com/news?x=1");
   });
 
   it("redirects reply requests to Hacker News", async () => {
@@ -239,7 +247,7 @@ describe("worker", () => {
     const expected = {
       "/privacy": "Privacy policy",
       "/terms": "Terms of use",
-      "/security": "github.com/engineeringstuff/hackernewschat/security/advisories/new",
+      "/security": "security@hackandchat.com",
       "/dmca": "DMCA Designated Agent"
     };
 
@@ -249,6 +257,9 @@ describe("worker", () => {
       const html = await response.text();
       expect(html).toContain(marker);
     }
+
+    const privacy = await SELF.fetch("https://example.com/privacy");
+    expect(await privacy.text()).toContain("hello@hackandchat.com");
   });
 
   it("rejects oversized page POST bodies", async () => {
