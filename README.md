@@ -5,7 +5,7 @@
 Unofficial Hacker News client - receive Push Notifications on replies. Posting stays on Hacker News;
 reply actions deep-link there.
 
-**Live:** [hackandchat.com](https://hackandchat.com). **Staging:** [test.hackandchat.com](https://test.hackandchat.com). The old staging host redirects to production.
+**Live:** [hackandchat.com](https://hackandchat.com). **Staging:** [test.hackandchat.com](https://test.hackandchat.com).
 
 ![Hack and Chat home](docs/screenshots/home-light.png)
 
@@ -138,14 +138,14 @@ npm run secrets -- staging
 Then:
 
 ```sh
-CLOUDFLARE_ACCOUNT_ID=4e075bb250825fd98ebd5b8a17859973 BASE_URL=https://test.hackandchat.com npm run deploy:staging
-CLOUDFLARE_ACCOUNT_ID=4e075bb250825fd98ebd5b8a17859973 BASE_URL=https://test.hackandchat.com npm run verify:staging
-CLOUDFLARE_ACCOUNT_ID=4e075bb250825fd98ebd5b8a17859973 BASE_URL=https://hackandchat.com npm run deploy:production
-CLOUDFLARE_ACCOUNT_ID=4e075bb250825fd98ebd5b8a17859973 BASE_URL=https://hackandchat.com npm run verify:production
+CLOUDFLARE_ACCOUNT_ID=... BASE_URL=https://test.hackandchat.com npm run deploy:staging
+CLOUDFLARE_ACCOUNT_ID=... BASE_URL=https://test.hackandchat.com npm run verify:staging
+CLOUDFLARE_ACCOUNT_ID=... BASE_URL=https://hackandchat.com npm run deploy:production
+CLOUDFLARE_ACCOUNT_ID=... BASE_URL=https://hackandchat.com npm run verify:production
 ```
 
 Production is provisioned at `https://hackandchat.com`; staging is `https://test.hackandchat.com`
-with its own resources. The old `hnchat.mirrexa.ai` host redirects to production.
+with its own resources.
 
 `npm run rollback:staging` and the D1 Time Travel drill are documented in
 [`docs/07. OPERATIONS.md`](docs/07.%20OPERATIONS.md). Do not point the restore drill at production.

@@ -12,16 +12,11 @@ https://github.com/engineeringstuff/hackernewschat.
 - Stack: TypeScript, Hono, Cloudflare Workers, D1, R2, Queues, a Ticker Durable Object, Wrangler,
   Vitest, Playwright.
 - Runtime: Node.js >= 22.12, npm 11.
-- Staging: `https://test.hackandchat.com` in the new account, with separate D1/R2/queues/DO,
-  Turnstile, and secrets. The legacy `https://hnchat.mirrexa.ai` Worker in the old account returns a
-  301 to production and its resources are retained pending teardown.
-- Current release tag: `v0.3.4` (`8e5a1b7`). Production is live at `https://hackandchat.com` and
-  reports its `buildSha` at `/api/health`.
-- Production: `hackandchat.com` is active in the RexaBook and Swarmfile account
-  (`4e075bb250825fd98ebd5b8a17859973`), with `hackernewschat-production`, D1
-  `0da7fb77-0acf-4b36-9d2f-572d785afc1b`, R2/queues, and a production Turnstile widget.
-- Existing staging resources retain the legacy `hackernewschat` prefix and can be removed after a
-  grace period.
+- Staging: `https://test.hackandchat.com`, with its own D1/R2/queues/DO, Turnstile, and secrets,
+  separate from production.
+- Release: last tag `v0.3.4` (`8e5a1b7`); current code is `v70`. Production is live at
+  `https://hackandchat.com` and reports its exact `buildSha` at `/api/health`.
+- Production: `https://hackandchat.com`, with its own D1/R2/queues and Turnstile configuration.
 - CI runs locally (`npm run ci`); GitHub Actions is manual-only while hosted billing is unresolved.
   Deploys remain manual. `/api/health` exposes `buildSha` so deployed builds can be identified.
 
@@ -48,6 +43,8 @@ Read next:
 - Live polling: implemented (90-second meta and 10-minute summary checks, incremental refresh,
   inactivity pause with refresh on focus, longer hidden-tab backoff, load-new affordance). HTML,
   item, and tree caches are 120 seconds; meta is 90 seconds.
+- Comment threads: every comment collapses independently, and “Replies” uses the same plus/minus
+  convention. Newly loaded comments are highlighted until viewed, then cleared after 10 seconds.
 - Public launch: not cleared. Content permission, trademark, DMCA/counsel review, and manual push
   validation remain external gates. Production infrastructure and the domain are live.
 - The local gate is `npm run ci`; it enforces coverage thresholds and includes
@@ -58,6 +55,7 @@ Read next:
 - `npm run check:domain` passes; `hello@`, `security@`, `abuse@`, and `dmca@hackandchat.com` are
   configured on the domain. Mailbox delivery should be confirmed by the operator.
 - Hosted CI currently fails before starting because of GitHub account billing/spending limits.
+- Production alerts are log-only until `ALERT_WEBHOOK_URL` is configured.
 - Real-provider Web Push delivery (including iOS/iPadOS installed PWA) and real-browser Turnstile
   remain manual validation.
 - Counsel review, DMCA agent registration, and the public-launch go/no-go are outstanding.
@@ -115,7 +113,8 @@ Cron -> Ticker Durable Object -> Algolia/Firebase -> D1 notifications/pending/DL
 
 Main entry points:
 
-- `src/worker/index.ts` — Worker export (fetch, queue, scheduled).
+- `src/worker/index.ts` — Worker export (fetch, queue, scheduled) and environment redirect guards.
+- `src/worker/redirects.ts` — `www`/configured-host redirects.
 - `src/worker/app.ts` — Hono composition, body limit, error handling.
 - `src/worker/routes/pages.ts` — SSR pages.
 - `src/worker/routes/api.ts` — read APIs, live comment summary/incremental APIs, health,
@@ -162,8 +161,8 @@ Important semantics:
   Terminal delivery failures go to `push_dlq`.
 - Watches are verified-only, limited to 10 active stories per user, expire after 7 days, and ignore
   the user's own comments and muted authors. `watch_pending` batches a story's comments into one
-  digest after 15 minutes; the digest is skipped if a reply notification for the latest comment
-  already exists.
+  digest after 15 minutes; the digest is deferred while a reply is pending and skipped if a reply
+  notification for the latest comment already exists.
 - Cursors are operational state (`heartbeat`, list refresh leases, notification cursor, prune time).
 - UI terminology: user-facing copy says “linked username” for a claim and “add a device” for
   pairing. Table, route, and API names remain `claim`/`pair`.
@@ -172,6 +171,9 @@ Important semantics:
 
 - Private HTML/JSON must send `Cache-Control: no-store` and `Vary: Cookie`; use
   `src/worker/middleware.ts`. Private paths must not enter the service-worker cache.
+- Cache keys must include `ENVIRONMENT`. Staging and production share a Cloudflare zone; omitting the
+  environment leaks cached HTML/headers across environments. Staging must send
+  `X-Robots-Tag: noindex, nofollow`; production must not.
 - Session cookies are `__Host-` in remote environments; CSRF is a double-submit cookie. Origin checks
   guard state-changing requests.
 - Valid sessions mint a missing CSRF cookie on authenticated page loads. Do not reintroduce a
@@ -233,9 +235,9 @@ apply remote migrations before deployment.
 - Settings exposes per-device push status/revoke and a capped test push; there is no separate push
   admin dashboard or provider-specific paging.
 - `public/app.js` and `public/sw.js` are E2E-covered; only `public/sw-policy.js` is line-instrumented.
-- Content permission, trademark, DMCA/mailboxes, counsel review, and production provisioning remain
-  external. The waitlist is retired; staging entries were exported and purged manually during
-  removal, and the KV binding and tooling were removed from the repository.
+- Content permission, trademark, DMCA/counsel review, mailbox delivery confirmation, and launch
+  approval remain external. The waitlist is retired; staging entries were exported and purged
+  manually during removal, and the KV binding and tooling were removed from the repository.
 - Watched threads are story-level only, not arbitrary comment subtrees. Digests are capped at four
   pushes per hour; excess digests remain in the inbox but do not push.
 - M3 browser coverage is improved: notificationclick/subscription-change handlers and server-backed

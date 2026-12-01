@@ -13,7 +13,6 @@ This file tracks the difference between a good staging demo and a public Show HN
 - [x] Run `npm run ci` locally before redeploying staging.
 - [ ] Hosted CI must be green; GitHub Actions billing currently blocks hosted runs.
 - [ ] Configure `ALERT_WEBHOOK_URL` for production alerts; without it alerts remain Worker logs.
-- [ ] Remove legacy `hackernewschat-staging` resources after the redirect grace period if desired.
 
 ## Domain and mail
 

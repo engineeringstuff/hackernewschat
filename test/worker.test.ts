@@ -84,9 +84,9 @@ describe("worker", () => {
     expect(response.headers.get("location")).toBe("https://hackandchat.com/news?x=1");
   });
 
-  it("redirects a configured legacy host and preserves path/query", () => {
+  it("redirects a configured host and preserves path/query", () => {
     const response = redirectForHost(
-      new URL("https://hnchat.mirrexa.ai/news?p=2"),
+      new URL("https://legacy.example.com/news?p=2"),
       "https://hackandchat.com"
     );
     expect(response?.status).toBe(301);
