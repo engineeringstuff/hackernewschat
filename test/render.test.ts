@@ -101,6 +101,9 @@ describe("renderListPage", () => {
 
     expect(html).toContain("Unofficial Hacker News companion — get notified on comment replies,");
     expect(html).toContain('<a href="/about">and more</a>');
+    expect(html).toContain('href="https://ma.tthewjohnson.com"');
+    expect(html).toContain("Made by Ma.tthewJohnson.com");
+    expect(html).toContain('src="/headshot1.png"');
   });
 
   it("labels the loaded comment count when HN has more comments", () => {

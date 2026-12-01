@@ -145,6 +145,19 @@ export function documentShell(options: DocumentOptions): string {
             <a href="/security">Security</a>
             <a href="/dmca">DMCA</a>
           </nav>
+          <p class="maker-credit">
+            <a href="https://ma.tthewjohnson.com" rel="noreferrer">
+              <img
+                src="/headshot1.png"
+                alt=""
+                width="32"
+                height="32"
+                loading="lazy"
+                decoding="async"
+              />
+              Made by Ma.tthewJohnson.com
+            </a>
+          </p>
         </footer>
         <script src="/app.js" defer></script>
       </body>

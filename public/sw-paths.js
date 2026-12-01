@@ -10,6 +10,7 @@ export const PUBLIC_PATHS = new Set([
   "/manifest.webmanifest",
   "/icon.svg",
   "/icon-192.png",
+  "/headshot1.png",
   "/icon-512.png",
   "/favicon-32.png",
   "/apple-touch-icon.png",

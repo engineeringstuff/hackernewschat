@@ -1327,3 +1327,27 @@ html[data-reading="on"] .comment-text {
   gap: 0.75rem;
   margin-top: 1.5rem;
 }
+
+.maker-credit {
+  margin: 0.75rem 0 0;
+}
+
+.maker-credit a {
+  align-items: center;
+  color: var(--muted);
+  display: inline-flex;
+  font-weight: 600;
+  gap: 0.5rem;
+}
+
+.maker-credit a:hover {
+  color: var(--link-hover);
+}
+
+.maker-credit img {
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  height: 2rem;
+  object-fit: cover;
+  width: 2rem;
+}
