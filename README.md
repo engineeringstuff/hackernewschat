@@ -1,11 +1,14 @@
 # Hack and Chat
 
-[Source on GitHub](https://github.com/engineeringstuff/hackernewschat)
+**Live:** [hackandchat.com](https://hackandchat.com) · **Staging:**
+[test.hackandchat.com](https://test.hackandchat.com) ·
+[Source on GitHub](https://github.com/engineeringstuff/hackernewschat) · MIT
 
-Unofficial Hacker News client - receive Push Notifications on replies. Posting stays on Hacker News;
-reply actions deep-link there.
+An unofficial, open-source Hacker News companion. Hacker News has no reply notifications, so Hack
+and Chat gives you a private inbox and optional Web Push when someone replies to your comments.
 
-**Live:** [hackandchat.com](https://hackandchat.com). **Staging:** [test.hackandchat.com](https://test.hackandchat.com).
+It never asks for your Hacker News password, never posts or votes for you, and every reply/vote
+action opens Hacker News. Not affiliated with Y Combinator.
 
 ![Hack and Chat home](docs/screenshots/home-light.png)
 
@@ -18,27 +21,29 @@ reply actions deep-link there.
 
 ## Why not just use Hacker News?
 
-Use Hacker News if you only want to read and post there. Hack and Chat is for the parts HN does not
-provide: a no-login reply inbox, optional push notifications, and live comment updates on open
-threads. It never posts, votes, or submits on your behalf; reply and vote actions open Hacker News.
-It is not affiliated with YC.
+Use Hacker News to read and discuss. Use Hack and Chat for the missing reply loop:
+
+- Link your public HN username by putting a short verification code in your profile — no password.
+- Read replies in a private inbox.
+- Opt into Web Push, or just check the inbox when you want.
+- Watch a story for a batched update when it gets new comments.
+- Follow a live thread while it is open.
+
+It is deliberately read-only. Posting, voting, favorites, and submitting stay on Hacker News.
 
 ## What it adds
 
-The reading experience stays simple; the project adds:
-
 - Server-rendered lists and comment trees with explicit cache/ETag handling.
-- A no-login claim flow: prove control of an HN profile by adding a short verification token to your
-  profile, then receive replies in a private inbox.
+- A no-login claim flow: prove control of an HN profile, then receive replies in a private inbox.
 - Per-device sessions, pairing codes, recovery, export, and account deletion.
 - Optional Web Push with title-only defaults, opt-in snippets, per-device revoke, and signed
   one-time click attribution.
-- Watch a story for 7 days and get one batched digest every 15 minutes when it has new comments;
-  reply notifications stay immediate.
+- Watch a story for 7 days and get one digest every 15 minutes when it has new comments; reply
+  notifications stay immediate. Unwatch from the story or Settings.
 - Live comment updates by polling, with a “new comments” affordance instead of forced scrolling.
-- Collapsed comments and Replies sections are remembered in local storage.
-- Share stories and comments natively with a copy-link fallback; mute authors privately from the
-  inbox.
+- Collapsible comments and Replies sections, remembered locally in your browser.
+- Native share with a copy-link fallback for stories and comments; mute noisy authors from the inbox
+  (unmute in Settings).
 - No third-party analytics, advertising, or tracking. First-party live-polling timings are stored as
   aggregate buckets with no identifiers.
 
@@ -60,15 +65,12 @@ Cron -> Ticker Durable Object -> Algolia/Firebase -> D1 notifications
      -> retention/prune -> D1
 ```
 
-The Worker renders pages and serves cached read APIs. A Durable Object scans recent comments on a
-schedule, matches them to claimed comments and stories, and writes inbox notifications. Push is
-opt-in and only for verified claims.
-
-## Why this stack?
-
 The read path is deliberately small: one Worker, the Cache API, R2 list snapshots, and Hacker News
-as upstream. Claims, inbox, watched threads, push, and live polling add D1, Queues, and a Durable
-Object because they need durable identity, delivery retries, and scheduled work.
+as upstream. A Durable Object scans recent comments on a schedule, matches them to claimed comments
+and stories, and writes inbox notifications. Push is opt-in and only for verified claims.
+
+The no-login model is proof-based: a short code in your public HN profile proves control of the
+username. The app never receives or stores your HN password.
 
 ## Local development
 
@@ -109,25 +111,24 @@ npm test                    # Vitest in the Workers runtime
 npm run test:coverage       # coverage report + thresholds
 npm run test:e2e:install    # once per machine
 npm run test:e2e
-npm run load-test           # includes list, item, meta, and comment-summary paths
+npm run load-test           # list, item, meta, and comment-summary paths
 ```
 
 `npm run ci` is the required local gate. Vitest runs in the Workers runtime; Playwright covers the
 main browser and service-worker flows. `npm run coverage:public` and `npm run coverage:sw` report
 page-level `app.js` and `sw.js` coverage; they are diagnostics, not CI thresholds.
 
-CI is local-only in this repository. Hosted GitHub Actions is not enabled; deploys remain manual.
+CI is local-only here. Hosted GitHub Actions is manual-only while billing is unresolved; deploys
+remain manual.
 
-## Deploying your own instance
+## Self-hosting
 
-The checked-in [`config/wrangler-resources.json`](config/wrangler-resources.json) contains the
-maintainer's staging D1 ID and Turnstile site key, and
-[`scripts/sync-wrangler.mjs`](scripts/sync-wrangler.mjs) hardcodes the project's custom domains.
-Replace both before deploying your own instance.
+You need a Workers Paid plan, an authenticated `wrangler` session, and a domain you can attach as a
+Workers custom domain. Provisioning creates billable resources and prompts before doing anything.
 
-You need a Cloudflare account with a Workers Paid plan, an authenticated `wrangler` session, and a
-domain you can attach as a Workers custom domain. Provisioning creates billable resources and
-prompts before doing anything:
+The checked-in [`config/wrangler-resources.json`](config/wrangler-resources.json) and
+[`scripts/sync-wrangler.mjs`](scripts/sync-wrangler.mjs) contain environment-specific resource IDs
+and custom domains. Replace them before deploying your own instance.
 
 ```sh
 CLOUDFLARE_ACCOUNT_ID=... npm run provision -- staging
@@ -141,14 +142,11 @@ npm run secrets -- staging
 Then:
 
 ```sh
-CLOUDFLARE_ACCOUNT_ID=... BASE_URL=https://test.hackandchat.com npm run deploy:staging
-CLOUDFLARE_ACCOUNT_ID=... BASE_URL=https://test.hackandchat.com npm run verify:staging
-CLOUDFLARE_ACCOUNT_ID=... BASE_URL=https://hackandchat.com npm run deploy:production
-CLOUDFLARE_ACCOUNT_ID=... BASE_URL=https://hackandchat.com npm run verify:production
+CLOUDFLARE_ACCOUNT_ID=... BASE_URL=https://your-staging.example npm run deploy:staging
+CLOUDFLARE_ACCOUNT_ID=... BASE_URL=https://your-staging.example npm run verify:staging
+CLOUDFLARE_ACCOUNT_ID=... BASE_URL=https://your-domain.example npm run deploy:production
+CLOUDFLARE_ACCOUNT_ID=... BASE_URL=https://your-domain.example npm run verify:production
 ```
-
-Production is provisioned at `https://hackandchat.com`; staging is `https://test.hackandchat.com`
-with its own resources.
 
 `npm run rollback:staging` and the D1 Time Travel drill are documented in
 [`docs/07. OPERATIONS.md`](docs/07.%20OPERATIONS.md). Do not point the restore drill at production.

@@ -123,7 +123,7 @@ Main entry points:
 - `src/worker/routes/api.ts` — read APIs, live comment summary/incremental APIs, health,
   development seed endpoints.
 - `src/worker/routes/claims.ts` — claim/verify/pair/recover/backfill APIs.
-- `src/worker/routes/account.ts` — preferences, devices, push, export, purge, logout.
+- `src/worker/routes/account.ts` — preferences, mute, devices, push, export, purge, logout.
 - `src/worker/identity.ts` — cookies, CSRF, idle expiry, device tokens.
 - `src/worker/claims.ts` — claim issuance, proof purpose/device binding, recovery, backfill.
 - `src/worker/inbox.ts` / `settings.ts` — private SSR inbox/settings and push controls.
@@ -146,6 +146,8 @@ D1 tables are defined in `migrations/`:
   aggregation), `watch_seen` (comment deduplication).
 - Push: `push_subs` (VAPID version/fingerprint, last click, disabled state), `push_clicks`
   (single-use signature hashes), `push_dlq` (terminal delivery failures).
+- Preferences: `claims.prefs_json` stores reply/story notification choices, snippet preference, and
+  muted authors.
 - Limits/ops: `cap_seen`, `cap_counters` (including push-hour counters), `rate_events`, `cursor`.
 
 Important semantics:
@@ -166,6 +168,7 @@ Important semantics:
   the user's own comments and muted authors. `watch_pending` batches a story's comments into one
   digest after 15 minutes; the digest is deferred while a reply is pending and skipped if a reply
   notification for the latest comment already exists.
+- Muted authors are stored in `claims.prefs_json` and applied during notification ingestion.
 - Cursors are operational state (`heartbeat`, list refresh leases, notification cursor, prune time).
 - UI terminology: user-facing copy says “linked username” for a claim and “add a device” for
   pairing. Table, route, and API names remain `claim`/`pair`.
