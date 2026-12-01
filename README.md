@@ -4,8 +4,9 @@
 [test.hackandchat.com](https://test.hackandchat.com) ·
 [Source on GitHub](https://github.com/engineeringstuff/hackernewschat) · MIT
 
-An unofficial, open-source Hacker News companion. Hacker News has no reply notifications, so Hack
-and Chat gives you a private inbox and optional Web Push when someone replies to your comments.
+An unofficial, open-source Hacker News companion — reply notifications without a password. Hacker
+News does not notify you when someone replies, so Hack and Chat gives you a private inbox and
+optional Web Push instead.
 
 It never asks for your Hacker News password, never posts or votes for you, and every reply/vote
 action opens Hacker News. Not affiliated with Y Combinator.

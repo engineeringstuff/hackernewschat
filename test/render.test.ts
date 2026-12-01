@@ -100,7 +100,7 @@ describe("renderListPage", () => {
     });
 
     expect(html).toContain(
-      "<span>Unofficial Hacker News client - receive Push Notifications on replies.</span>"
+      "<span>Unofficial Hacker News companion — reply notifications without a password.</span>"
     );
   });
 

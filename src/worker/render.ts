@@ -40,7 +40,8 @@ function navLink(
 
 export function documentShell(options: DocumentOptions): string {
   const description =
-    options.description ?? "Unofficial Hacker News client - receive Push Notifications on replies.";
+    options.description ??
+    "Unofficial Hacker News companion — reply notifications without a password.";
   const currentPath = options.currentPath ?? "";
   const canonicalPath = options.canonicalPath;
 
@@ -119,7 +120,7 @@ export function documentShell(options: DocumentOptions): string {
           </div>
         </header>
         <div class="site-notice">
-          <span>Unofficial Hacker News client - receive Push Notifications on replies.</span>
+          <span>Unofficial Hacker News companion — reply notifications without a password.</span>
         </div>
         <p id="ios-install" class="install-note muted" hidden>
           To get push notifications on iPhone or iPad, add Hack and Chat to your Home Screen: tap
@@ -129,7 +130,7 @@ export function documentShell(options: DocumentOptions): string {
         <main id="main" tabindex="-1">${raw(options.body)}</main>
         <div id="live-region" class="sr-only" aria-live="polite" aria-atomic="true"></div>
         <footer class="site-footer">
-          <p>Unofficial Hacker News client. Not affiliated with Y Combinator.</p>
+          <p>Unofficial Hacker News companion. Not affiliated with Y Combinator.</p>
           <p><a href="${HN_ORIGIN}" rel="noreferrer">Hacker News</a></p>
           <nav class="footer-links" aria-label="Site links">
             <a href="/claim">Link username</a>
@@ -268,9 +269,10 @@ export function renderListPage(options: ListPageOptions): string {
       showIntro
         ? html`<aside class="home-intro">
             <p>
-              <strong>Follow your replies.</strong> Link your public Hacker News username for a
-              private inbox when someone replies — no password required.
-              <a href="/notifications">Open your inbox</a>
+              <strong>Your HN replies, without the login.</strong>
+              Private inbox, optional push, story watches, and live threads — no HN password.
+              <a href="/notifications">Open your inbox</a> ·
+              <a href="/claim">Link your username</a>
             </p>
           </aside>`
         : ""

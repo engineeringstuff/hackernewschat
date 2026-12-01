@@ -16,7 +16,7 @@ test("home explains the inbox", async ({ page }) => {
   await page.goto("/");
 
   const intro = page.locator(".home-intro");
-  await expect(intro).toContainText("Follow your replies.");
+  await expect(intro).toContainText("Your HN replies, without the login.");
   await expect(intro.getByRole("link", { name: "Open your inbox" })).toHaveAttribute(
     "href",
     "/notifications"
