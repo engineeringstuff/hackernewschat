@@ -150,6 +150,7 @@ describe("renderListPage", () => {
     expect(html).toContain('id="comment-body-2"');
     expect(html).toContain('data-share-path="/item?id=1"');
     expect(html).toContain('data-share-path="/item?id=1#comment-2"');
+    expect(html).toContain('data-comment-id="2"');
     expect(html).toContain("Share comment by");
     expect(html).toContain("3 comments on HN");
     expect(html).toContain("Vote on HN");

@@ -53,7 +53,8 @@ export function renderPrivacyPage(path = "/privacy"): string {
         you link a username, we set strictly necessary <code>__Host-claim</code> and
         <code>__Host-csrf</code> cookies to keep you signed in and protect writes. Push
         subscriptions are created only if you opt in and include a push endpoint, encryption keys,
-        and a device identifier.
+        and a device identifier. UI preferences such as collapsed comments are stored locally in
+        your browser.
       </li>
       <li>
         <strong>Watched threads.</strong> If you watch a story, we store the story id and title, the

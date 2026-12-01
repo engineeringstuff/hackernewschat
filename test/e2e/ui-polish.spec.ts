@@ -227,6 +227,35 @@ test("top-level comments can be collapsed", async ({ context, page }) => {
 
 const markerPage = `<!doctype html><html><body><div id="marker"></div><script>document.getElementById("marker").textContent=sessionStorage.getItem("comments-new-after:4242")||"missing";</script></body></html>`;
 
+test("remembers collapsed comments and replies", async ({ context, page }) => {
+  const seed = await context.request.post("/api/dev/seed-item");
+  expect(seed.ok()).toBeTruthy();
+  await page.goto("/item?id=4242");
+
+  const toggle = page.locator("#comment-4243 > .comment-meta > .comment-toggle");
+  const body = page.locator("#comment-4243 > .comment-body");
+  const replies = page.locator("#comment-4243 .comment-replies").first();
+  const summary = replies.locator("summary");
+
+  await summary.click();
+  await expect(replies).not.toHaveAttribute("open");
+  await toggle.click();
+  await expect(body).toBeHidden();
+  await page.reload();
+
+  const reloadedToggle = page.locator("#comment-4243 > .comment-meta > .comment-toggle");
+  const reloadedBody = page.locator("#comment-4243 > .comment-body");
+  await expect(reloadedToggle).toHaveAttribute("aria-expanded", "false");
+  await expect(reloadedBody).toBeHidden();
+  await reloadedToggle.click();
+  await expect(page.locator("#comment-4243 .comment-replies").first()).not.toHaveAttribute("open");
+
+  await page.locator("#comment-4243 .comment-replies").first().locator("summary").click();
+  await expect(page.locator("#comment-4243 .comment-replies").first()).toHaveAttribute("open", "");
+  await page.reload();
+  await expect(page.locator("#comment-4243 .comment-replies").first()).toHaveAttribute("open", "");
+});
+
 test("highlights new comments only after they are viewed", async ({ context, page }) => {
   const seed = await context.request.post("/api/dev/seed-item");
   expect(seed.ok()).toBeTruthy();

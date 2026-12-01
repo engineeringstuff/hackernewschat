@@ -85,11 +85,75 @@ if (readingToggle) {
   });
 }
 
+const COMMENT_STATE_KEY = "hackandchat:comment-state";
+const COMMENT_STATE_LIMIT = 1_000;
+
+function readCommentState() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(COMMENT_STATE_KEY) ?? "{}");
+    return {
+      comments: new Set(
+        Array.isArray(raw?.comments) ? raw.comments.filter((id) => typeof id === "string") : []
+      ),
+      replies: new Set(
+        Array.isArray(raw?.replies) ? raw.replies.filter((id) => typeof id === "string") : []
+      )
+    };
+  } catch {
+    return { comments: new Set(), replies: new Set() };
+  }
+}
+
+function trimCommentState(set) {
+  while (set.size > COMMENT_STATE_LIMIT) {
+    const oldest = set.values().next().value;
+    if (oldest === undefined) {
+      break;
+    }
+    set.delete(oldest);
+  }
+}
+
+function saveCommentState(state) {
+  trimCommentState(state.comments);
+  trimCommentState(state.replies);
+  try {
+    localStorage.setItem(
+      COMMENT_STATE_KEY,
+      JSON.stringify({
+        comments: [...state.comments],
+        replies: [...state.replies]
+      })
+    );
+  } catch {
+    // Collapse state remains session-only when storage is unavailable.
+  }
+}
+
+function rememberCommentState(set, id, remembered) {
+  set.delete(id);
+  if (remembered) {
+    set.add(id);
+  }
+}
+
+const commentState = readCommentState();
 const commentToggles = document.querySelectorAll(".comment-toggle");
 
 if (commentToggles.length > 0) {
   commentToggles.forEach((toggle) => {
     toggle.hidden = false;
+    const id = toggle.dataset.commentId;
+    const body = document.getElementById(toggle.getAttribute("aria-controls") ?? "");
+    if (!id || !body || !commentState.comments.has(id)) {
+      return;
+    }
+    body.hidden = true;
+    toggle.setAttribute("aria-expanded", "false");
+    toggle.textContent = "+";
+    const author = toggle.dataset.author || "unknown";
+    toggle.setAttribute("aria-label", `Expand comment by ${author}`);
+    toggle.title = "Expand comment";
   });
 
   document.addEventListener("click", (event) => {
@@ -113,6 +177,36 @@ if (commentToggles.length > 0) {
     const author = toggle.dataset.author || "unknown";
     toggle.setAttribute("aria-label", `${expanding ? "Collapse" : "Expand"} comment by ${author}`);
     toggle.title = expanding ? "Collapse comment" : "Expand comment";
+    const id = toggle.dataset.commentId;
+    if (id) {
+      rememberCommentState(commentState.comments, id, !expanding);
+      saveCommentState(commentState);
+    }
+  });
+}
+
+const replyDetails = document.querySelectorAll(".comment-replies");
+
+if (replyDetails.length > 0) {
+  replyDetails.forEach((details) => {
+    const id = details.dataset.commentId;
+    if (id && commentState.replies.has(id)) {
+      details.open = false;
+    }
+  });
+
+  replyDetails.forEach((details) => {
+    const summary = details.querySelector("summary");
+    const id = details.dataset.commentId;
+    if (!summary || !id) {
+      return;
+    }
+    summary.addEventListener("click", () => {
+      window.requestAnimationFrame(() => {
+        rememberCommentState(commentState.replies, id, !details.open);
+        saveCommentState(commentState);
+      });
+    });
   });
 }
 

@@ -36,6 +36,7 @@ The reading experience stays simple; the project adds:
 - Watch a story for 7 days and get one batched digest every 15 minutes when it has new comments;
   reply notifications stay immediate.
 - Live comment updates by polling, with a “new comments” affordance instead of forced scrolling.
+- Collapsed comments and Replies sections are remembered in local storage.
 - Share stories and comments natively with a copy-link fallback; mute authors privately from the
   inbox.
 - No third-party analytics, advertising, or tracking. First-party live-polling timings are stored as

@@ -315,7 +315,7 @@ function renderComment(node: CommentNode, storyId: number, depth = 0): string {
               >Continue this thread (${node.children.length} replies) →</a
             >
           </p>`
-        : html`<details class="comment-replies" open>
+        : html`<details class="comment-replies" data-comment-id="${node.id}" open>
             <summary>Replies (${node.children.length})</summary>
             <ol class="comment-list">
               ${raw(
@@ -329,6 +329,7 @@ function renderComment(node: CommentNode, storyId: number, depth = 0): string {
       <button
         type="button"
         class="comment-toggle"
+        data-comment-id="${node.id}"
         data-author="${node.author ?? "unknown"}"
         aria-expanded="true"
         aria-controls="comment-body-${node.id}"
