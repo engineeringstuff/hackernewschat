@@ -41,7 +41,7 @@ function navLink(
 export function documentShell(options: DocumentOptions): string {
   const description =
     options.description ??
-    "Unofficial Hacker News companion — reply notifications without a password.";
+    "Unofficial Hacker News companion — get notified on comment replies, and more.";
   const currentPath = options.currentPath ?? "";
   const canonicalPath = options.canonicalPath;
 
@@ -120,8 +120,10 @@ export function documentShell(options: DocumentOptions): string {
           </div>
         </header>
         <div class="site-notice">
-          <span>Unofficial Hacker News companion — reply notifications without a password.</span>
-          · <a href="/about">Learn more</a>
+          <span
+            >Unofficial Hacker News companion — get notified on comment replies,
+            <a href="/about">and more</a>.</span
+          >
         </div>
         <p id="ios-install" class="install-note muted" hidden>
           To get push notifications on iPhone or iPad, add Hack and Chat to your Home Screen: tap
@@ -248,73 +250,47 @@ export function renderAboutPage(): string {
   const body = html`<div class="about-page">
     <section class="page-heading">
       <p class="eyebrow">About</p>
-      <h1>Hack and Chat</h1>
       <p class="muted">
-        An unofficial Hacker News companion for the replies HN does not notify you about.
+        An unofficial Hacker News companion — a private inbox and optional push for replies, without
+        your HN password.
       </p>
     </section>
     <div class="about-sections">
       <section>
-        <h2>Why it exists</h2>
-        <p>
-          Hacker News has no reply notifications. If you want to know when someone replies to your
-          comments, you either keep checking threads or hand your HN login to another service. Hack
-          and Chat provides the missing reply loop without asking for your password.
-        </p>
-      </section>
-      <section>
-        <h2>No password, no posting</h2>
+        <h2>How linking works</h2>
         <ol class="about-steps">
-          <li>Enter your public Hacker News username.</li>
-          <li>Add the short verification code to your HN profile’s “about” field.</li>
-          <li>Remove the code after verification. No HN password is requested or stored.</li>
+          <li>Enter your public HN username.</li>
+          <li>Paste the short code into your HN profile’s “about” field.</li>
+          <li>Remove it once verified.</li>
         </ol>
         <p>
-          The app reads public HN data and sends notifications. It cannot post, vote, submit, or
-          change your HN account. Reply and vote actions open Hacker News.
+          No password. No posting, voting, or submitting. Replies and voting stay on HN — we’re not
+          a replacement.
         </p>
       </section>
       <section>
         <h2>What you get</h2>
         <ul>
-          <li>A private inbox for replies, with optional Web Push.</li>
-          <li>One batched digest when a watched story gets new comments.</li>
-          <li>Live comment updates on open threads, without forced scrolling.</li>
-          <li>Collapsible comments and Replies state remembered in your browser.</li>
-          <li>Story and comment sharing, plus private author muting.</li>
+          <li>An inbox for comment replies, with optional Web Push for notifications.</li>
+          <li>One batched update when a watched story gets new comments.</li>
+          <li>Live, collapsible comment-threads; share links and comment-author muting.</li>
         </ul>
       </section>
       <section>
-        <h2>What it does not do</h2>
+        <h2>Under the hood</h2>
         <p>
-          There is no HN login, posting, voting, submitting, favorites, or third-party analytics.
-          Push and Turnstile still require real-browser validation; iOS/iPadOS push requires
-          installing the PWA. Public launch is not cleared yet.
+          Cloudflare Worker, D1, R2, and a Durable Object that scans HN’s public comment feed and
+          queues push. No analytics or ads.
         </p>
       </section>
       <section>
-        <h2>How it works</h2>
+        <h2>Source and status</h2>
         <p>
-          A Cloudflare Worker renders pages and reads public HN data through Firebase and Algolia.
-          D1 stores claims, notifications, watches, and preferences; a Ticker Durable Object scans
-          recent comments and queues Web Push. The source is MIT-licensed.
-        </p>
-      </section>
-      <section>
-        <h2>Privacy</h2>
-        <p>
-          No third-party analytics or advertising. Read the
-          <a href="/privacy">privacy policy</a> for what is stored, why, and how to export or delete
-          it.
-        </p>
-      </section>
-      <section>
-        <h2>Open source</h2>
-        <p>
-          The code is at
+          <a href="/privacy">Privacy</a> ·
           <a href="https://github.com/engineeringstuff/hackernewschat" rel="noreferrer"
-            >github.com/engineeringstuff/hackernewschat</a
-          >. Issues, self-hosting, and provider validation notes are there.
+            >MIT-licensed source</a
+          >. Push and Turnstile still need real-browser checks; iOS/iPadOS push requires installing
+          the PWA.
         </p>
       </section>
     </div>

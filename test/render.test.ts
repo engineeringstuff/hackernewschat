@@ -99,9 +99,8 @@ describe("renderListPage", () => {
       snapshot: { generatedAt: 1, items: [] }
     });
 
-    expect(html).toContain(
-      "<span>Unofficial Hacker News companion — reply notifications without a password.</span>"
-    );
+    expect(html).toContain("Unofficial Hacker News companion — get notified on comment replies,");
+    expect(html).toContain('<a href="/about">and more</a>');
   });
 
   it("labels the loaded comment count when HN has more comments", () => {
@@ -166,8 +165,9 @@ describe("renderAboutPage", () => {
   it("explains the no-password flow and links to the source", () => {
     const html = renderAboutPage();
 
-    expect(html).toContain("No password, no posting");
-    expect(html).toContain("No HN password is requested or stored.");
+    expect(html).toContain("How linking works");
+    expect(html).toContain("No password. No posting, voting, or submitting.");
+    expect(html).toContain("Replies and voting stay on HN");
     expect(html).toContain("https://github.com/engineeringstuff/hackernewschat");
     expect(html).toContain('href="/privacy"');
   });

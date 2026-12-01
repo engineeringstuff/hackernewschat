@@ -5,7 +5,7 @@ overview, then use this file for architecture, invariants, and the change workfl
 
 ## What it is
 
-Unofficial Hacker News companion — reply notifications without a password. The service never posts
+Unofficial Hacker News companion — get notified on comment replies, and more. The service never posts
 or votes on a user's behalf; reply and vote actions open Hacker News. Source:
 https://github.com/engineeringstuff/hackernewschat.
 
@@ -14,7 +14,7 @@ https://github.com/engineeringstuff/hackernewschat.
 - Runtime: Node.js >= 22.12, npm 11.
 - Staging: `https://test.hackandchat.com`, with its own D1/R2/queues/DO, Turnstile, and secrets,
   separate from production.
-- Release: last tag `v0.3.4` (`8e5a1b7`); current code is `v75`. Production is live at
+- Release: last tag `v0.3.4` (`8e5a1b7`); current code is `v78`. Production is live at
   `https://hackandchat.com` and reports its exact `buildSha` at `/api/health`.
 - Production: `https://hackandchat.com`, with its own D1/R2/queues and Turnstile configuration.
 - CI runs locally (`npm run ci`); GitHub Actions is manual-only while hosted billing is unresolved.
