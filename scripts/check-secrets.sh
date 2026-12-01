@@ -7,7 +7,7 @@ config="wrangler.${environment}.toml"
 list="$(npx wrangler secret list --config "$config" --format json 2>/dev/null || true)"
 missing=0
 
-for name in TOKEN_HMAC_SECRET PAIRING_HMAC_SECRET CLICK_HMAC_SECRET VAPID_PUBLIC_KEY VAPID_PRIVATE_KEY VAPID_SUBJECT; do
+for name in TOKEN_HMAC_SECRET PAIRING_HMAC_SECRET CLICK_HMAC_SECRET VAPID_PUBLIC_KEY VAPID_PRIVATE_KEY VAPID_SUBJECT POSTMARK_TOKEN; do
   if ! printf '%s' "$list" | grep -q "\"name\"[[:space:]]*:[[:space:]]*\"${name}\""; then
     echo "${config}: missing secret ${name}" >&2
     missing=1
@@ -27,6 +27,13 @@ elif [[ -z "$site_key" && "$turnstile_secret" -eq 1 ]]; then
   echo "${config}: TURNSTILE_SECRET_KEY is set but TURNSTILE_SITE_KEY is empty" >&2
   missing=1
 fi
+
+for var in ALERT_EMAIL_TO ALERT_EMAIL_FROM; do
+  if ! grep -Eq "^[[:space:]]*${var}[[:space:]]*=[[:space:]]*\".+\"" "$config"; then
+    echo "${config}: missing ${var}; email alerts are not configured" >&2
+    missing=1
+  fi
+done
 
 if [[ "$missing" -ne 0 ]]; then
   exit 1

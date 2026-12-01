@@ -55,6 +55,9 @@ binding = "ASSETS"
 enabled = true
 
 [vars]
+ALERT_EMAIL_TO = "matt.johnson@mirrexa.ai"
+ALERT_EMAIL_FROM = "alerts@hackandchat.com"
+POSTMARK_MESSAGE_STREAM = "outbound"
 ENVIRONMENT = "${environment}"
 TURNSTILE_SITE_KEY = "${turnstileSiteKey ?? ""}"
 REDIRECT_TO = "${redirectTo ?? ""}"

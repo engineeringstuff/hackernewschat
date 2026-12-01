@@ -302,8 +302,7 @@ export function renderAboutPage(): string {
           <a href="/privacy">Privacy</a> ·
           <a href="https://github.com/engineeringstuff/hackernewschat" rel="noreferrer"
             >MIT-licensed source</a
-          >. Push and Turnstile still need real-browser checks; iOS/iPadOS push requires installing
-          the PWA.
+          >. Push still needs real-browser checks; iOS/iPadOS push requires installing the PWA.
         </p>
       </section>
     </div>

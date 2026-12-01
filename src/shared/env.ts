@@ -18,6 +18,10 @@ export interface Env {
   VAPID_PRIVATE_KEY?: string;
   VAPID_SUBJECT?: string;
   ALERT_WEBHOOK_URL?: string;
+  POSTMARK_TOKEN?: string;
+  ALERT_EMAIL_TO?: string;
+  ALERT_EMAIL_FROM?: string;
+  POSTMARK_MESSAGE_STREAM?: string;
   REDIRECT_TO?: string;
   BUILD_SHA?: string;
   TICK_HIT_CAP?: string;

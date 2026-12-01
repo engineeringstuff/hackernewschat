@@ -159,8 +159,8 @@ CLOUDFLARE_ACCOUNT_ID=... BASE_URL=https://your-domain.example npm run verify:pr
   submit on your behalf; reply and vote actions open Hacker News.
 - Live comment updates use polling (meta + incremental + conditional refresh); the inbox is
   notification-driven.
-- Push delivery and Turnstile still need validation across real browsers/providers and iOS/iPadOS
-  installed PWAs before a public launch.
+- Push delivery still needs validation across real browsers/providers and iOS/iPadOS installed
+  PWAs before a public launch.
 - The project re-displays public HN stories and comments. See
   [`docs/05. LEGAL-GATES.md`](docs/05.%20LEGAL-GATES.md) for the content, trademark, privacy, and
   takedown posture.

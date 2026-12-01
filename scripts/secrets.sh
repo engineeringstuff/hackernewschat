@@ -32,4 +32,7 @@ for environment in staging production; do
   npx wrangler secret put VAPID_PUBLIC_KEY --config "$config"
   npx wrangler secret put VAPID_PRIVATE_KEY --config "$config"
   npx wrangler secret put VAPID_SUBJECT --config "$config"
+  if grep -Eq "^[[:space:]]*ALERT_EMAIL_TO[[:space:]]*=" "$config"; then
+    npx wrangler secret put POSTMARK_TOKEN --config "$config"
+  fi
 done

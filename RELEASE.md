@@ -8,11 +8,19 @@ This file tracks the difference between a good staging demo and a public Show HN
       is unresolved. Deploys stay manual.
 - [x] Contributor, security, conduct, issue, and changelog files exist.
 - [x] Generated cache/header/version files are checked.
-- [ ] Commit and tag the exact revision deployed to staging or production.
+- [ ] Commit and tag the exact revision deployed to staging or production. The live production
+      build still reports a `-dirty` SHA; commit, tag, and redeploy cleanly.
 - [x] Load test includes list, item, meta, and comment-summary paths.
 - [x] Run `npm run ci` locally before redeploying staging.
 - [ ] Hosted CI must be green; GitHub Actions billing currently blocks hosted runs.
-- [ ] Configure `ALERT_WEBHOOK_URL` for production alerts; without it alerts remain Worker logs.
+
+Completed approvals (1 December 2026): counsel approved the privacy, terms, security, DMCA, and
+content re-display; Mirrexa US LLC and Delaware jurisdiction confirmed; real-browser Turnstile
+completed. DMCA agent registration and mailbox aliases remain.
+
+- [x] Configure Postmark email alerts: server token stored in staging/production, verified sender
+      `alerts@hackandchat.com`, and a delivered test message to `matt.johnson@mirrexa.ai`.
+- [ ] Deploy the email-alert code and trigger one real production alert.
 
 ## Domain and mail
 
@@ -26,15 +34,16 @@ This file tracks the difference between a good staging demo and a public Show HN
 
 - [ ] Real Chrome, Firefox, Safari, Android, and installed iOS/iPadOS push delivery.
 - [ ] Alert, unsubscribe, logout, recovery, and 404/410 lifecycle on a real provider.
-- [ ] Real-browser Turnstile challenge completion.
+- [x] Real-browser Turnstile challenge completion (confirmed 1 December 2026).
 - [ ] Service-worker notificationclick and subscription-change behavior.
-- [ ] Public demo works without login; claiming is optional.
+- [x] Public demo works without login; claiming is optional.
 
 ## Legal and launch
 
-- [ ] Counsel review of privacy, terms, security, DMCA, and content re-display.
+- [x] Counsel review of privacy, terms, security, DMCA, and content re-display (approved
+      1 December 2026).
 - [ ] DMCA agent registration and published postal/telephone details.
-- [ ] Mailboxes monitored and response procedure tested.
+- [ ] Mailboxes monitored and response procedure tested; route `abuse@` and `dmca@` to `hello@`.
 - [ ] Recorded public-launch go/no-go.
 
 Missing domain, mail, live-provider, Turnstile, and legal items are external blockers, not code

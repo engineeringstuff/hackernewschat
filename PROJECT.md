@@ -14,7 +14,7 @@ https://github.com/engineeringstuff/hackernewschat.
 - Runtime: Node.js >= 22.12, npm 11.
 - Staging: `https://test.hackandchat.com`, with its own D1/R2/queues/DO, Turnstile, and secrets,
   separate from production.
-- Release: last tag `v0.3.4` (`8e5a1b7`); current code is `v81`. Production is live at
+- Release: last tag `v0.3.4` (`8e5a1b7`); current code is `v82`. Production is live at
   `https://hackandchat.com` and reports its exact `buildSha` at `/api/health`.
 - Production: `https://hackandchat.com`, with its own D1/R2/queues and Turnstile configuration.
 - CI runs locally (`npm run ci`); GitHub Actions is manual-only while hosted billing is unresolved.
@@ -48,20 +48,24 @@ Read next:
   Collapsed comment and Replies state is remembered in local storage.
 - Sharing and safety: stories/comments support native share with a copy-link fallback; inbox rows can
   mute an author using private preferences.
-- Public launch: not cleared. Content permission, trademark, DMCA/counsel review, and manual push
-  validation remain external gates. Production infrastructure and the domain are live.
+- Public launch: not cleared. Counsel approved the legal pages and content re-display; Mirrexa US
+  LLC and Delaware jurisdiction are confirmed; real-browser Turnstile is complete. Trademark, DMCA
+  agent registration, mailbox aliases, real-provider push, and the launch go/no-go remain.
 - The local gate is `npm run ci`; it enforces coverage thresholds and includes
   `public/sw-policy.js` in the coverage set.
 
 ## Release blockers
 
 - `npm run check:domain` passes; `hello@`, `security@`, `abuse@`, and `dmca@hackandchat.com` are
-  configured on the domain. Mailbox delivery should be confirmed by the operator.
+  configured. Route `abuse@` and `dmca@` to `hello@` and confirm delivery.
 - Hosted CI currently fails before starting because of GitHub account billing/spending limits.
-- Production alerts are log-only until `ALERT_WEBHOOK_URL` is configured.
-- Real-provider Web Push delivery (including iOS/iPadOS installed PWA) and real-browser Turnstile
-  remain manual validation.
-- Counsel review, DMCA agent registration, and the public-launch go/no-go are outstanding.
+- Production alerts use Postmark email (`POSTMARK_TOKEN`, `ALERT_EMAIL_TO`, `ALERT_EMAIL_FROM`) once
+  the current code is deployed; `ALERT_WEBHOOK_URL` is an optional fallback. The token and sender
+  are configured and a test message was delivered.
+- Real-provider Web Push delivery (including iOS/iPadOS installed PWA) remains manual validation.
+  Real-browser Turnstile is complete.
+- DMCA agent registration/postal/telephone, mailbox aliases, and the public-launch go/no-go are
+  outstanding.
 - See [`RELEASE.md`](RELEASE.md) for the full gate and [`docs/05. LEGAL-GATES.md`](docs/05.%20LEGAL-GATES.md)
   for legal context.
 
@@ -237,7 +241,7 @@ apply remote migrations before deployment.
 ## Limitations
 
 - Web Push requires browser permission; iOS/iPadOS requires installing the PWA. Live provider
-  delivery and real-browser Turnstile challenges still need manual validation.
+  delivery still needs manual validation.
 - VAPID fingerprint rotation disables old subscriptions, so users must re-enable push.
 - Settings exposes per-device push status/revoke and a capped test push; there is no separate push
   admin dashboard or provider-specific paging.

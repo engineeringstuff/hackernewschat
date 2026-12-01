@@ -87,5 +87,8 @@
     "vitest": "^5.1.2",
     "wrangler": "^4.169.0"
   },
-  "packageManager": "npm@11.20.0"
+  "packageManager": "npm@11.20.0",
+  "overrides": {
+    "ws": "8.23.1"
+  }
 }
