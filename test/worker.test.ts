@@ -56,7 +56,7 @@ describe("worker", () => {
 
     expect(body.ok).toBe(true);
     expect(body.environment).toBe("development");
-    expect(body.renderVersion).toBe("v78");
+    expect(body.renderVersion).toBe("v79");
     expect(body.push.configured).toBe(true);
     expect(body.push.keyPairValid).toBe(true);
     expect(body.buildSha).toBeNull();
@@ -328,7 +328,17 @@ describe("worker", () => {
     }
 
     const privacy = await SELF.fetch("https://example.com/privacy");
-    expect(await privacy.text()).toContain("hello@hackandchat.com");
+    const privacyHtml = await privacy.text();
+    expect(privacyHtml).toContain("hello@hackandchat.com");
+    expect(privacyHtml).toContain("Mirrexa US LLC");
+
+    const terms = await SELF.fetch("https://example.com/terms");
+    const termsHtml = await terms.text();
+    expect(termsHtml).toContain("Mirrexa US LLC");
+    expect(termsHtml).toContain("State of Delaware");
+
+    const dmca = await SELF.fetch("https://example.com/dmca");
+    expect(await dmca.text()).toContain("Mirrexa US LLC");
   });
 
   it("rejects oversized page POST bodies", async () => {

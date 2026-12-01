@@ -28,9 +28,8 @@ export function renderPrivacyPage(path = "/privacy"): string {
     <p class="muted">Last updated ${LEGAL_UPDATED}</p>
     <p>
       Hack and Chat is an unofficial, read-only Hacker News reader operated by
-      <strong>Zazu Technologies Ltd.</strong> (“we”, “us”). This policy explains what we collect,
-      why, and how to exercise your rights. Contact us at
-      <a href="${CONTACT_URL}">${CONTACT_EMAIL}</a>.
+      <strong>Mirrexa US LLC</strong> (“we”, “us”). This policy explains what we collect, why, and
+      how to exercise your rights. Contact us at <a href="${CONTACT_URL}">${CONTACT_EMAIL}</a>.
     </p>
 
     <h2>What we collect</h2>
@@ -163,8 +162,8 @@ export function renderTermsPage(path = "/terms"): string {
     <p class="muted">Last updated ${LEGAL_UPDATED}</p>
     <p>
       These terms govern your use of Hack and Chat, an unofficial read-only Hacker News reader
-      operated by <strong>Zazu Technologies Ltd.</strong> By using the service, you agree to them.
-      If you do not agree, do not use the service.
+      operated by <strong>Mirrexa US LLC</strong> By using the service, you agree to them. If you do
+      not agree, do not use the service.
     </p>
 
     <h2>Unofficial service</h2>
@@ -214,16 +213,16 @@ export function renderTermsPage(path = "/terms"): string {
 
     <h2>Limitation of liability</h2>
     <p>
-      To the maximum extent permitted by law, Zazu Technologies Ltd. is not liable for indirect,
-      incidental, special, consequential, or punitive damages, or for lost data, profits, or
-      opportunities arising from your use of the service. Nothing in these terms excludes liability
-      that cannot lawfully be excluded.
+      To the maximum extent permitted by law, Mirrexa US LLC is not liable for indirect, incidental,
+      special, consequential, or punitive damages, or for lost data, profits, or opportunities
+      arising from your use of the service. Nothing in these terms excludes liability that cannot
+      lawfully be excluded.
     </p>
 
     <h2>Indemnity</h2>
     <p>
-      You agree to indemnify Zazu Technologies Ltd. against claims and costs arising from your
-      misuse of the service or breach of these terms, to the extent permitted by law.
+      You agree to indemnify Mirrexa US LLC against claims and costs arising from your misuse of the
+      service or breach of these terms, to the extent permitted by law.
     </p>
 
     <h2>Intellectual property and takedowns</h2>
@@ -239,7 +238,7 @@ export function renderTermsPage(path = "/terms"): string {
     <h2>Changes and governing law</h2>
     <p>
       We may update these terms; the date above will change. These terms are governed by the laws of
-      England and Wales, and the courts of England and Wales have exclusive jurisdiction, unless
+      the State of Delaware, and the courts located in Delaware have exclusive jurisdiction, unless
       mandatory consumer law says otherwise. Questions:
       <a href="${CONTACT_URL}">${CONTACT_EMAIL}</a>.
     </p>
@@ -305,7 +304,7 @@ export function renderDmcaPage(path = "/dmca"): string {
     </p>
     <p class="address-block">
       <strong>DMCA Designated Agent</strong><br />
-      Zazu Technologies Ltd.<br />
+      Mirrexa US LLC<br />
       Attn: DMCA Agent<br />
       Contact: <a href="${DMCA_URL}">${DMCA_EMAIL}</a><br />
       Postal address and telephone: available on request by email.
