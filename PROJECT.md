@@ -45,6 +45,8 @@ Read next:
   item, and tree caches are 120 seconds; meta is 90 seconds.
 - Comment threads: every comment collapses independently, and “Replies” uses the same plus/minus
   convention. Newly loaded comments are highlighted until viewed, then cleared after 10 seconds.
+- Sharing and safety: stories/comments support native share with a copy-link fallback; inbox rows can
+  mute an author using private preferences.
 - Public launch: not cleared. Content permission, trademark, DMCA/counsel review, and manual push
   validation remain external gates. Production infrastructure and the domain are live.
 - The local gate is `npm run ci`; it enforces coverage thresholds and includes

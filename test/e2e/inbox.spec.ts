@@ -48,3 +48,18 @@ test("bulk dismiss and undo", async ({ context, page }) => {
   ]);
   await expect(page.getByText("Dev reply")).toBeVisible();
 });
+
+test("mutes an author from the inbox", async ({ context, page }) => {
+  const seed = await context.request.post("/api/dev/seed-session?username=muteuser");
+  expect(seed.ok()).toBeTruthy();
+  await page.goto("/notifications");
+
+  const mute = page.locator('[data-mute-author="dev-author"]').first();
+  await expect(mute).toBeVisible();
+  await mute.click();
+  await expect(mute).toHaveText("Author muted");
+  await expect(mute).toBeDisabled();
+
+  await page.goto("/settings");
+  await expect(page.locator('textarea[name="mutes"]')).toHaveValue(/dev-author/);
+});

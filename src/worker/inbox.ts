@@ -151,6 +151,14 @@ function notificationRow(row: NotificationRow): string {
       <button
         type="button"
         class="text-button"
+        data-mute-author="${row.author}"
+        aria-label="Mute notifications from ${row.author}"
+      >
+        Mute author
+      </button>
+      <button
+        type="button"
+        class="text-button"
         data-notification-action="read"
         ${dismissed || !unread ? raw(" hidden") : ""}
       >

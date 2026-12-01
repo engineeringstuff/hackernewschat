@@ -816,6 +816,73 @@ document.addEventListener("click", async (event) => {
   }
 });
 
+document.addEventListener("click", async (event) => {
+  if (!(event.target instanceof Element)) {
+    return;
+  }
+  const button = event.target.closest("[data-share-path]");
+  if (!button) {
+    return;
+  }
+
+  const path = button.dataset.sharePath;
+  if (!path) {
+    return;
+  }
+  const url = new URL(path, window.location.origin).toString();
+
+  if (typeof navigator.share === "function") {
+    try {
+      await navigator.share({ title: document.title, url });
+      return;
+    } catch (error) {
+      if (error instanceof Error && error.name === "AbortError") {
+        return;
+      }
+    }
+  }
+
+  try {
+    await navigator.clipboard.writeText(url);
+    button.textContent = "Copied";
+    announce("Link copied.");
+    window.setTimeout(() => {
+      button.textContent = "Share";
+    }, 2_000);
+  } catch {
+    announce("Could not copy the link.");
+  }
+});
+
+document.addEventListener("click", async (event) => {
+  if (!(event.target instanceof Element)) {
+    return;
+  }
+  const button = event.target.closest("[data-mute-author]");
+  if (!button) {
+    return;
+  }
+
+  const author = button.dataset.muteAuthor;
+  if (!author) {
+    return;
+  }
+
+  button.disabled = true;
+  try {
+    const response = await postJson("/api/mute", { author, muted: true });
+    if (!response.ok) {
+      throw new Error("mute_failed");
+    }
+    button.textContent = "Author muted";
+    button.setAttribute("aria-label", `${author} muted`);
+    announce(`Muted ${author}.`);
+  } catch {
+    button.disabled = false;
+    announce("Could not mute author.");
+  }
+});
+
 const pairMint = document.querySelector("#pair-mint");
 const pairCode = document.querySelector("#pair-code");
 const copyPair = document.querySelector("#copy-pair");

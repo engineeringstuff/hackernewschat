@@ -284,6 +284,28 @@ test("ignores a new-comment marker for another story", async ({ context, page })
   await expect(page.locator(".comment-new")).toHaveCount(0);
 });
 
+test("share copies a comment permalink", async ({ browser }) => {
+  const context = await browser.newContext({
+    permissions: ["clipboard-read", "clipboard-write"]
+  });
+  const seed = await context.request.post("/api/dev/seed-item");
+  expect(seed.ok()).toBeTruthy();
+  const page = await context.newPage();
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "share", { configurable: true, value: undefined });
+  });
+  await page.goto("/item?id=4242");
+
+  const share = page.locator("#comment-4243 > .comment-meta > .share-button");
+  await expect(share).toBeVisible();
+  await share.click();
+  await expect(share).toHaveText("Copied");
+  const clipboard = await page.evaluate(() => navigator.clipboard.readText());
+  expect(clipboard).toContain("/item?id=4242#comment-4243");
+
+  await context.close();
+});
+
 test("comment controls stay hidden without JavaScript", async ({ browser }) => {
   const context = await browser.newContext({ javaScriptEnabled: false });
   const seed = await context.request.post("/api/dev/seed-item");

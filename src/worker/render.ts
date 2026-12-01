@@ -358,6 +358,15 @@ function renderComment(node: CommentNode, storyId: number, depth = 0): string {
         >vote on HN<span class="external-mark" aria-hidden="true">&nbsp;↗</span
         ><span class="sr-only"> (opens Hacker News)</span></a
       >
+      |
+      <button
+        type="button"
+        class="share-button"
+        data-share-path="/item?id=${storyId}#comment-${node.id}"
+        aria-label="Share comment by ${node.author ?? "unknown"}"
+      >
+        Share
+      </button>
     </div>
     <div id="comment-body-${node.id}" class="comment-body">
       <div class="comment-text">${body}</div>
@@ -461,6 +470,15 @@ export function renderItemPage(options: ItemPageOptions): string {
           >Vote on HN<span class="external-mark" aria-hidden="true">&nbsp;↗</span
           ><span class="sr-only"> (opens Hacker News)</span></a
         >
+        |
+        <button
+          type="button"
+          class="share-button"
+          data-share-path="/item?id=${options.storyId}"
+          aria-label="Share this story"
+        >
+          Share
+        </button>
       </p>
     </header>
     ${
