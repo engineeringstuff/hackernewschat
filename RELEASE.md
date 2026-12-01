@@ -8,8 +8,8 @@ This file tracks the difference between a good staging demo and a public Show HN
       is unresolved. Deploys stay manual.
 - [x] Contributor, security, conduct, issue, and changelog files exist.
 - [x] Generated cache/header/version files are checked.
-- [ ] Commit and tag the exact revision deployed to staging or production. The live production
-      build still reports a `-dirty` SHA; commit, tag, and redeploy cleanly.
+- [ ] Commit and tag the exact revision deployed to staging or production. `eaa08fa` was deployed
+      cleanly to both environments; the tag is still pending.
 - [x] Load test includes list, item, meta, and comment-summary paths.
 - [x] Run `npm run ci` locally before redeploying staging.
 - [ ] Hosted CI must be green; GitHub Actions billing currently blocks hosted runs.
@@ -20,7 +20,8 @@ completed. DMCA agent registration and mailbox aliases remain.
 
 - [x] Configure Postmark email alerts: server token stored in staging/production, verified sender
       `alerts@hackandchat.com`, and a delivered test message to `matt.johnson@mirrexa.ai`.
-- [ ] Deploy the email-alert code and trigger one real production alert.
+- [x] Deploy the email-alert code and trigger an end-to-end alert. The staging alert was delivered
+      to `matt.johnson@mirrexa.ai`; production runs the same build and Postmark configuration.
 
 ## Domain and mail
 

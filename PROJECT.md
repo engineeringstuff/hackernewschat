@@ -59,9 +59,9 @@ Read next:
 - `npm run check:domain` passes; `hello@`, `security@`, `abuse@`, and `dmca@hackandchat.com` are
   configured. Route `abuse@` and `dmca@` to `hello@` and confirm delivery.
 - Hosted CI currently fails before starting because of GitHub account billing/spending limits.
-- Production alerts use Postmark email (`POSTMARK_TOKEN`, `ALERT_EMAIL_TO`, `ALERT_EMAIL_FROM`) once
-  the current code is deployed; `ALERT_WEBHOOK_URL` is an optional fallback. The token and sender
-  are configured and a test message was delivered.
+- Production alerts use Postmark email (`POSTMARK_TOKEN`, `ALERT_EMAIL_TO`, `ALERT_EMAIL_FROM`);
+  `ALERT_WEBHOOK_URL` is an optional fallback. The token and sender are configured, and a staging
+  alert was delivered end-to-end to `matt.johnson@mirrexa.ai` after the clean `eaa08fa` deploy.
 - Real-provider Web Push delivery (including iOS/iPadOS installed PWA) remains manual validation.
   Real-browser Turnstile is complete.
 - DMCA agent registration/postal/telephone, mailbox aliases, and the public-launch go/no-go are
