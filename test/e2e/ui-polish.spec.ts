@@ -21,10 +21,24 @@ test("home explains the inbox", async ({ page }) => {
     "href",
     "/notifications"
   );
+  await expect(intro.getByRole("link", { name: "How it works" })).toHaveAttribute("href", "/about");
+  await expect(
+    page.locator(".site-notice").getByRole("link", { name: "Learn more" })
+  ).toHaveAttribute("href", "/about");
   await expect(
     page.locator(".footer-links").getByRole("link", { name: "Recover access" })
   ).toHaveAttribute("href", "/recover");
   await expect(page.locator('a[href="/waitlist"]')).toHaveCount(0);
+});
+
+test("about page explains the product", async ({ page }) => {
+  await page.goto("/about");
+
+  await expect(page.getByRole("heading", { name: "Hack and Chat" })).toBeVisible();
+  await expect(page.getByText("No password, no posting")).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "github.com/engineeringstuff/hackernewschat" })
+  ).toHaveAttribute("href", "https://github.com/engineeringstuff/hackernewschat");
 });
 
 test("footer links wrap in groups", async ({ page }) => {

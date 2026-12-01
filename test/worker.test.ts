@@ -56,7 +56,7 @@ describe("worker", () => {
 
     expect(body.ok).toBe(true);
     expect(body.environment).toBe("development");
-    expect(body.renderVersion).toBe("v74");
+    expect(body.renderVersion).toBe("v75");
     expect(body.push.configured).toBe(true);
     expect(body.push.keyPairValid).toBe(true);
     expect(body.buildSha).toBeNull();
@@ -311,8 +311,9 @@ describe("worker", () => {
     await expect(crossSite.json()).resolves.toEqual({ error: "csrf_origin_mismatch" });
   });
 
-  it("serves the privacy, terms, security, and DMCA pages", async () => {
+  it("serves the about, privacy, terms, security, and DMCA pages", async () => {
     const expected = {
+      "/about": "No password, no posting",
       "/privacy": "Privacy policy",
       "/terms": "Terms of use",
       "/security": "security@hackandchat.com",

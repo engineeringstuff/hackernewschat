@@ -31,6 +31,7 @@ import {
   renderErrorPage,
   renderItemPage,
   renderItemUnavailablePage,
+  renderAboutPage,
   renderListPage,
   renderNotFoundPage,
   renderNotImplementedPage
@@ -134,6 +135,8 @@ async function handleList(c: Context<AppEnv>, name: "topstories" | "newest"): Pr
 }
 
 pages.get("/", (c) => handleList(c, "topstories"));
+pages.get("/about", (c) => c.html(renderAboutPage()));
+
 pages.get("/news", (c) => handleList(c, "topstories"));
 pages.get("/newest", (c) => handleList(c, "newest"));
 

@@ -25,6 +25,11 @@ test("highlighted new comments have no WCAG A/AA violations", async ({ context, 
   await expectNoViolations(page);
 });
 
+test("about page has no WCAG A/AA violations", async ({ page }) => {
+  await page.goto("/about");
+  await expectNoViolations(page);
+});
+
 test("hovered links and keyboard focus remain accessible", async ({ page }) => {
   await page.goto("/");
 

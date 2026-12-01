@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { renderItemPage, renderListPage } from "../src/worker/render";
+import { renderAboutPage, renderItemPage, renderListPage } from "../src/worker/render";
 
 describe("renderListPage", () => {
   it("renders external links with noreferrer and rejects unsafe URLs", () => {
@@ -159,5 +159,16 @@ describe("renderListPage", () => {
     expect(html).toContain("https://news.ycombinator.com/vote?id=2&how=up&goto=item%3Fid%3D1#2");
     expect(html).toContain("Comments loaded (2)");
     expect(html).toContain("1 comment is not loaded here");
+  });
+});
+
+describe("renderAboutPage", () => {
+  it("explains the no-password flow and links to the source", () => {
+    const html = renderAboutPage();
+
+    expect(html).toContain("No password, no posting");
+    expect(html).toContain("No HN password is requested or stored.");
+    expect(html).toContain("https://github.com/engineeringstuff/hackernewschat");
+    expect(html).toContain('href="/privacy"');
   });
 });

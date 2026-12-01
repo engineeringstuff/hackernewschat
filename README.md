@@ -2,6 +2,7 @@
 
 **Live:** [hackandchat.com](https://hackandchat.com) · **Staging:**
 [test.hackandchat.com](https://test.hackandchat.com) ·
+[About](https://hackandchat.com/about) ·
 [Source on GitHub](https://github.com/engineeringstuff/hackernewschat) · MIT
 
 An unofficial, open-source Hacker News companion — reply notifications without a password. Hacker

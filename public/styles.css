@@ -1292,3 +1292,38 @@ html[data-reading="on"] .comment-text {
 .text-button[aria-disabled="true"] {
   cursor: not-allowed;
 }
+
+.about-sections {
+  display: grid;
+  gap: 1.5rem;
+  max-width: var(--reading-width);
+}
+
+.about-sections h2 {
+  font-size: 1.15rem;
+  margin: 0 0 0.35rem;
+}
+
+.about-sections p,
+.about-sections ul,
+.about-sections ol {
+  color: var(--muted);
+  margin: 0;
+}
+
+.about-sections ul,
+.about-sections ol {
+  padding-left: 1.25rem;
+}
+
+.about-steps {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.about-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 1.5rem;
+}
