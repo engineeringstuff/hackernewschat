@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.5
+
+- Add Postmark email alerts with a verified sender and end-to-end delivery coverage.
+- Migrate the operating entity to Mirrexa US LLC under Delaware law and record the legal approvals.
+- Add the About page, maker attribution, updated product copy, and expanded release documentation.
+- Ship story watches, sharing, author muting, collapsible threads, reading mode, settings, iOS PWA
+  guidance, and the cache/security hardening completed since 0.3.4.
+
 ## 0.3.4
 
 - Add aggregate, identifier-free live-polling latency/new-comment-age telemetry.

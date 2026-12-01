@@ -8,8 +8,7 @@ This file tracks the difference between a good staging demo and a public Show HN
       is unresolved. Deploys stay manual.
 - [x] Contributor, security, conduct, issue, and changelog files exist.
 - [x] Generated cache/header/version files are checked.
-- [ ] Commit and tag the exact revision deployed to staging or production. `eaa08fa` was deployed
-      cleanly to both environments; the tag is still pending.
+- [x] Commit and tag the exact revision deployed to staging or production: `v0.3.5`.
 - [x] Load test includes list, item, meta, and comment-summary paths.
 - [x] Run `npm run ci` locally before redeploying staging.
 - [ ] Hosted CI must be green; GitHub Actions billing currently blocks hosted runs.
