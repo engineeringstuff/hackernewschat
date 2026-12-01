@@ -56,7 +56,7 @@ describe("worker", () => {
 
     expect(body.ok).toBe(true);
     expect(body.environment).toBe("development");
-    expect(body.renderVersion).toBe("v72");
+    expect(body.renderVersion).toBe("v73");
     expect(body.push.configured).toBe(true);
     expect(body.push.keyPairValid).toBe(true);
     expect(body.buildSha).toBeNull();
@@ -94,7 +94,7 @@ describe("worker", () => {
     expect(redirectForHost(new URL("https://hackandchat.com/news"))).toBeNull();
   });
 
-  it("sets noindex only for staging", async () => {
+  it("sets staging-wide and production route-level noindex correctly", async () => {
     const app = createApp();
     const ctx = createExecutionContext();
     const staging = await app.fetch(
@@ -110,6 +110,13 @@ describe("worker", () => {
 
     expect(staging.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
     expect(production.headers.get("X-Robots-Tag")).toBeNull();
+
+    const privateProduction = await app.fetch(
+      new Request("https://example.com/notifications"),
+      { ...env, ENVIRONMENT: "production" } as typeof env,
+      ctx
+    );
+    expect(privateProduction.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
   });
 
   it("skips scheduled work when REDIRECT_TO is set", async () => {

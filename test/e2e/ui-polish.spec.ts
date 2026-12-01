@@ -256,6 +256,19 @@ test("remembers collapsed comments and replies", async ({ context, page }) => {
   await expect(page.locator("#comment-4243 .comment-replies").first()).toHaveAttribute("open", "");
 });
 
+test("syncs collapsed comments across tabs", async ({ context, page }) => {
+  const seed = await context.request.post("/api/dev/seed-item");
+  expect(seed.ok()).toBeTruthy();
+  const second = await context.newPage();
+  await page.goto("/item?id=4242");
+  await second.goto("/item?id=4242");
+
+  await page.locator("#comment-4243 > .comment-meta > .comment-toggle").click();
+  await expect(second.locator("#comment-4243 > .comment-body")).toBeHidden();
+
+  await second.close();
+});
+
 test("highlights new comments only after they are viewed", async ({ context, page }) => {
   const seed = await context.request.post("/api/dev/seed-item");
   expect(seed.ok()).toBeTruthy();
@@ -268,11 +281,11 @@ test("highlights new comments only after they are viewed", async ({ context, pag
   const pending = page.locator("#comment-4244");
   await expect(pending).toHaveClass(/comment-new/);
   await page.clock.fastForward(10_000);
-  await page.waitForTimeout(50);
   await expect(pending).toHaveClass(/comment-new/);
 
   await pending.scrollIntoViewIfNeeded();
-  await page.waitForTimeout(100);
+  await expect(pending).toHaveAttribute("data-highlight-viewed", "true");
+  await expect(pending.locator(".new-comment-label")).toHaveText("New comment.");
   await page.clock.fastForward(10_000);
   await expect(pending).not.toHaveClass(/comment-new/, { timeout: 5_000 });
 
@@ -313,6 +326,32 @@ test("ignores a new-comment marker for another story", async ({ context, page })
   await expect(page.locator(".comment-new")).toHaveCount(0);
 });
 
+test("uses native share for a story", async ({ browser }) => {
+  const context = await browser.newContext();
+  const seed = await context.request.post("/api/dev/seed-item");
+  expect(seed.ok()).toBeTruthy();
+  const page = await context.newPage();
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "share", {
+      configurable: true,
+      value: async (data: ShareData) => {
+        (window as unknown as { __shared?: ShareData }).__shared = data;
+      }
+    });
+  });
+  await page.goto("/item?id=4242");
+
+  const share = page.locator("header.page-heading .share-button");
+  await expect(share).toBeVisible();
+  await share.click();
+  const shared = await page.evaluate(
+    () => (window as unknown as { __shared?: { url?: string } }).__shared
+  );
+  expect(shared?.url).toContain("/item?id=4242");
+
+  await context.close();
+});
+
 test("share copies a comment permalink", async ({ browser }) => {
   const context = await browser.newContext({
     permissions: ["clipboard-read", "clipboard-write"]
@@ -330,7 +369,7 @@ test("share copies a comment permalink", async ({ browser }) => {
   await share.click();
   await expect(share).toHaveText("Copied");
   const clipboard = await page.evaluate(() => navigator.clipboard.readText());
-  expect(clipboard).toContain("/item?id=4242#comment-4243");
+  expect(clipboard).toContain("/item?id=4243");
 
   await context.close();
 });
@@ -344,6 +383,8 @@ test("comment controls stay hidden without JavaScript", async ({ browser }) => {
 
   await expect(page.locator("#comment-4243 > .comment-meta > .comment-toggle")).toBeHidden();
   await expect(page.locator("#comment-4243 > .comment-body")).toBeVisible();
+  await expect(page.locator("header.page-heading .share-button")).toBeHidden();
+  await expect(page.locator("#comment-4243 > .comment-meta > .share-button")).toBeHidden();
   await context.close();
 });
 

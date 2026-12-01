@@ -363,8 +363,9 @@ function renderComment(node: CommentNode, storyId: number, depth = 0): string {
       <button
         type="button"
         class="share-button"
-        data-share-path="/item?id=${storyId}#comment-${node.id}"
+        data-share-path="/item?id=${node.id}"
         aria-label="Share comment by ${node.author ?? "unknown"}"
+        hidden
       >
         Share
       </button>
@@ -477,6 +478,7 @@ export function renderItemPage(options: ItemPageOptions): string {
           class="share-button"
           data-share-path="/item?id=${options.storyId}"
           aria-label="Share this story"
+          hidden
         >
           Share
         </button>

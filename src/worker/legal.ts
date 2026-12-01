@@ -10,7 +10,7 @@ const CONTACT_URL = `mailto:${CONTACT_EMAIL}`;
 const SECURITY_URL = `mailto:${SECURITY_EMAIL}`;
 const ABUSE_URL = `mailto:${ABUSE_EMAIL}`;
 const DMCA_URL = `mailto:${DMCA_EMAIL}`;
-const LEGAL_UPDATED = "30 November 2026";
+const LEGAL_UPDATED = "1 December 2026";
 
 function legalPage(title: string, description: string, body: string, path: string): string {
   return documentShell({
@@ -42,19 +42,23 @@ export function renderPrivacyPage(path = "/privacy"): string {
         for a security or legal matter.
       </li>
       <li>
-        <strong>Local preferences.</strong> Your light/dark theme choice is stored in your browser's
-        local storage. If you start a verified username recovery, the pending recovery proof
-        (username, token, verification text, and recovery secret) is also stored locally for up to
-        25 hours so a reload can complete it; it is cleared on success or expiry. Use a private
-        browser profile on shared devices.
+        <strong>Local preferences.</strong> Your light/dark theme choice and collapsed comment/reply
+        state are stored in your browser's local storage. If you start a verified username recovery,
+        the pending recovery proof (username, token, verification text, and recovery secret) is also
+        stored locally for up to 25 hours so a reload can complete it; it is cleared on success or
+        expiry. Use a private browser profile on shared devices.
+      </li>
+      <li>
+        <strong>Account preferences.</strong> If you link a username, we store reply/story
+        notification choices, snippet preference, and muted authors in D1. These preferences are
+        retained with the linked username until you delete your account.
       </li>
       <li>
         <strong>Cookies.</strong> Hack and Chat does not use analytics or advertising cookies. If
         you link a username, we set strictly necessary <code>__Host-claim</code> and
         <code>__Host-csrf</code> cookies to keep you signed in and protect writes. Push
         subscriptions are created only if you opt in and include a push endpoint, encryption keys,
-        and a device identifier. UI preferences such as collapsed comments are stored locally in
-        your browser.
+        and a device identifier.
       </li>
       <li>
         <strong>Watched threads.</strong> If you watch a story, we store the story id and title, the
@@ -100,6 +104,7 @@ export function renderPrivacyPage(path = "/privacy"): string {
         Unverified links: deleted after 30 days without activity, or 7 days after the last device is
         removed.
       </li>
+      <li>Account preferences, including muted authors: retained until account deletion.</li>
       <li>
         Inbox notifications: 30 days undismissed, 7 days after dismissal; deleted-comment
         revalidation state: 30 days; linked comment/story mappings: 90 days.

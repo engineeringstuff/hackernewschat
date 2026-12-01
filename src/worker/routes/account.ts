@@ -358,7 +358,7 @@ account.post(
       mutes.delete(author);
     }
 
-    prefs.mutes = [...mutes].slice(0, 500);
+    prefs.mutes = [...mutes].slice(-500);
     await c.env.DB.prepare("UPDATE claims SET prefs_json = ? WHERE username = ?")
       .bind(serializePreferences(prefs), session.username)
       .run();

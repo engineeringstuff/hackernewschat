@@ -458,13 +458,20 @@ main {
 }
 
 .share-button {
+  align-items: center;
   background: none;
   border: 0;
   color: inherit;
   cursor: pointer;
+  display: inline-flex;
   font: inherit;
-  padding: 0;
+  min-height: 1.75rem;
+  padding: 0 0.25rem;
   text-decoration: underline;
+}
+
+.share-button[hidden] {
+  display: none;
 }
 
 .share-button:hover {
@@ -1275,4 +1282,13 @@ html[data-reading="on"] .comment-text {
   .comment-new {
     transition: none;
   }
+}
+
+.text-button[aria-disabled="true"],
+.text-button[aria-busy="true"] {
+  opacity: 0.65;
+}
+
+.text-button[aria-disabled="true"] {
+  cursor: not-allowed;
 }

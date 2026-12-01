@@ -56,9 +56,11 @@ test("mutes an author from the inbox", async ({ context, page }) => {
 
   const mute = page.locator('[data-mute-author="dev-author"]').first();
   await expect(mute).toBeVisible();
-  await mute.click();
+  await mute.focus();
+  await page.keyboard.press("Enter");
   await expect(mute).toHaveText("Author muted");
-  await expect(mute).toBeDisabled();
+  await expect(mute).toHaveAttribute("aria-disabled", "true");
+  await expect(mute).toBeFocused();
 
   await page.goto("/settings");
   await expect(page.locator('textarea[name="mutes"]')).toHaveValue(/dev-author/);

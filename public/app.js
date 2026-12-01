@@ -139,21 +139,32 @@ function rememberCommentState(set, id, remembered) {
 
 const commentState = readCommentState();
 const commentToggles = document.querySelectorAll(".comment-toggle");
+const replyDetails = document.querySelectorAll(".comment-replies");
+
+function applyCommentCollapse(toggle) {
+  const id = toggle.dataset.commentId;
+  const body = document.getElementById(toggle.getAttribute("aria-controls") ?? "");
+  if (!id || !body) {
+    return;
+  }
+  const collapsed = commentState.comments.has(id);
+  body.hidden = collapsed;
+  toggle.setAttribute("aria-expanded", String(!collapsed));
+  toggle.textContent = collapsed ? "+" : "−";
+  const author = toggle.dataset.author || "unknown";
+  toggle.setAttribute("aria-label", `${collapsed ? "Expand" : "Collapse"} comment by ${author}`);
+  toggle.title = collapsed ? "Expand comment" : "Collapse comment";
+}
+
+function applyReplyCollapse(details) {
+  const id = details.dataset.commentId;
+  details.open = !(id && commentState.replies.has(id));
+}
 
 if (commentToggles.length > 0) {
   commentToggles.forEach((toggle) => {
     toggle.hidden = false;
-    const id = toggle.dataset.commentId;
-    const body = document.getElementById(toggle.getAttribute("aria-controls") ?? "");
-    if (!id || !body || !commentState.comments.has(id)) {
-      return;
-    }
-    body.hidden = true;
-    toggle.setAttribute("aria-expanded", "false");
-    toggle.textContent = "+";
-    const author = toggle.dataset.author || "unknown";
-    toggle.setAttribute("aria-label", `Expand comment by ${author}`);
-    toggle.title = "Expand comment";
+    applyCommentCollapse(toggle);
   });
 
   document.addEventListener("click", (event) => {
@@ -185,15 +196,8 @@ if (commentToggles.length > 0) {
   });
 }
 
-const replyDetails = document.querySelectorAll(".comment-replies");
-
 if (replyDetails.length > 0) {
-  replyDetails.forEach((details) => {
-    const id = details.dataset.commentId;
-    if (id && commentState.replies.has(id)) {
-      details.open = false;
-    }
-  });
+  replyDetails.forEach(applyReplyCollapse);
 
   replyDetails.forEach((details) => {
     const summary = details.querySelector("summary");
@@ -202,12 +206,47 @@ if (replyDetails.length > 0) {
       return;
     }
     summary.addEventListener("click", () => {
-      window.requestAnimationFrame(() => {
-        rememberCommentState(commentState.replies, id, !details.open);
-        saveCommentState(commentState);
-      });
+      const nextOpen = !details.open;
+      rememberCommentState(commentState.replies, id, !nextOpen);
+      saveCommentState(commentState);
     });
   });
+}
+
+if (commentToggles.length > 0 || replyDetails.length > 0) {
+  window.addEventListener("storage", (event) => {
+    if (event.key !== COMMENT_STATE_KEY) {
+      return;
+    }
+    const next = readCommentState();
+    commentState.comments.clear();
+    next.comments.forEach((id) => commentState.comments.add(id));
+    commentState.replies.clear();
+    next.replies.forEach((id) => commentState.replies.add(id));
+    commentToggles.forEach((toggle) => applyCommentCollapse(toggle));
+    replyDetails.forEach((details) => applyReplyCollapse(details));
+  });
+}
+
+document.querySelectorAll("[data-share-path]").forEach((button) => {
+  button.hidden = false;
+});
+
+function addNewCommentLabel(comment) {
+  const meta = comment.querySelector(".comment-meta");
+  if (!meta || meta.querySelector(".new-comment-label")) {
+    return;
+  }
+  const label = document.createElement("span");
+  label.className = "sr-only new-comment-label";
+  label.textContent = "New comment. ";
+  meta.prepend(label);
+}
+
+function clearNewComment(comment) {
+  comment.classList.remove("comment-new");
+  delete comment.dataset.highlightViewed;
+  comment.querySelector(".new-comment-label")?.remove();
 }
 
 function markNewComments() {
@@ -238,13 +277,13 @@ function markNewComments() {
     return;
   }
 
-  comments.forEach((comment) => comment.classList.add("comment-new"));
+  comments.forEach((comment) => {
+    comment.classList.add("comment-new");
+    addNewCommentLabel(comment);
+  });
 
   if (!("IntersectionObserver" in window)) {
-    window.setTimeout(
-      () => comments.forEach((comment) => comment.classList.remove("comment-new")),
-      10_000
-    );
+    window.setTimeout(() => comments.forEach((comment) => clearNewComment(comment)), 10_000);
     return;
   }
 
@@ -256,7 +295,8 @@ function markNewComments() {
         }
         const comment = entry.target;
         observer.unobserve(comment);
-        window.setTimeout(() => comment.classList.remove("comment-new"), 10_000);
+        comment.dataset.highlightViewed = "true";
+        window.setTimeout(() => clearNewComment(comment), 10_000);
       });
     },
     { threshold: 0 }
@@ -910,6 +950,8 @@ document.addEventListener("click", async (event) => {
   }
 });
 
+const shareResetTimers = new WeakMap();
+
 document.addEventListener("click", async (event) => {
   if (!(event.target instanceof Element)) {
     return;
@@ -936,13 +978,24 @@ document.addEventListener("click", async (event) => {
     }
   }
 
+  const label = button.getAttribute("aria-label") || "Share";
   try {
     await navigator.clipboard.writeText(url);
+    const previous = shareResetTimers.get(button);
+    if (previous) {
+      window.clearTimeout(previous);
+    }
     button.textContent = "Copied";
+    button.setAttribute("aria-label", "Link copied.");
     announce("Link copied.");
-    window.setTimeout(() => {
-      button.textContent = "Share";
-    }, 2_000);
+    shareResetTimers.set(
+      button,
+      window.setTimeout(() => {
+        button.textContent = "Share";
+        button.setAttribute("aria-label", label);
+        shareResetTimers.delete(button);
+      }, 2_000)
+    );
   } catch {
     announce("Could not copy the link.");
   }
@@ -962,17 +1015,28 @@ document.addEventListener("click", async (event) => {
     return;
   }
 
-  button.disabled = true;
+  if (button.getAttribute("aria-disabled") === "true") {
+    return;
+  }
+
+  const label = button.getAttribute("aria-label") || "Mute author";
+  button.setAttribute("aria-disabled", "true");
+  button.setAttribute("aria-busy", "true");
+  button.textContent = "Muting…";
   try {
     const response = await postJson("/api/mute", { author, muted: true });
     if (!response.ok) {
       throw new Error("mute_failed");
     }
     button.textContent = "Author muted";
-    button.setAttribute("aria-label", `${author} muted`);
+    button.setAttribute("aria-label", `Author muted: ${author}`);
+    button.removeAttribute("aria-busy");
     announce(`Muted ${author}.`);
   } catch {
-    button.disabled = false;
+    button.removeAttribute("aria-busy");
+    button.removeAttribute("aria-disabled");
+    button.textContent = "Mute author";
+    button.setAttribute("aria-label", label);
     announce("Could not mute author.");
   }
 });

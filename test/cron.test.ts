@@ -72,7 +72,7 @@ describe("cron", () => {
       ).bind(now),
       env.DB.prepare(
         "INSERT INTO cursor (name, value) VALUES ('last_prune_at', ?) ON CONFLICT(name) DO UPDATE SET value = excluded.value"
-      ).bind(now)
+      ).bind(now - 7200)
     ]);
 
     const controller = createScheduledController({ cron: "* * * * *" });
@@ -94,7 +94,7 @@ describe("cron", () => {
     const prune = await env.DB.prepare(
       "SELECT value FROM cursor WHERE name = 'last_prune_at'"
     ).first<{ value: number }>();
-    expect(prune?.value).toBeGreaterThanOrEqual(now);
+    expect(prune?.value).toBeGreaterThan(now - 3600);
   });
 
   it("alerts on stale notification/prune cursors and DLQ growth", async () => {

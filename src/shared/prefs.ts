@@ -34,7 +34,7 @@ function normalizeMutes(value: unknown): string[] {
 
   return [
     ...new Set(value.map(normalizeMuteAuthor).filter((author): author is string => author !== null))
-  ].slice(0, MAX_MUTES);
+  ].slice(-MAX_MUTES);
 }
 
 export function parsePreferences(json: string | null | undefined): Preferences {

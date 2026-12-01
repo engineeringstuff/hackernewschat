@@ -14,7 +14,7 @@ https://github.com/engineeringstuff/hackernewschat.
 - Runtime: Node.js >= 22.12, npm 11.
 - Staging: `https://test.hackandchat.com`, with its own D1/R2/queues/DO, Turnstile, and secrets,
   separate from production.
-- Release: last tag `v0.3.4` (`8e5a1b7`); current code is `v70`. Production is live at
+- Release: last tag `v0.3.4` (`8e5a1b7`); current code is `v73`. Production is live at
   `https://hackandchat.com` and reports its exact `buildSha` at `/api/health`.
 - Production: `https://hackandchat.com`, with its own D1/R2/queues and Turnstile configuration.
 - CI runs locally (`npm run ci`); GitHub Actions is manual-only while hosted billing is unresolved.
@@ -175,8 +175,9 @@ Important semantics:
 - Private HTML/JSON must send `Cache-Control: no-store` and `Vary: Cookie`; use
   `src/worker/middleware.ts`. Private paths must not enter the service-worker cache.
 - Cache keys must include `ENVIRONMENT`. Staging and production share a Cloudflare zone; omitting the
-  environment leaks cached HTML/headers across environments. Staging must send
-  `X-Robots-Tag: noindex, nofollow`; production must not.
+  environment leaks cached HTML/headers across environments. Staging sends
+  `X-Robots-Tag: noindex, nofollow` environment-wide. Production is indexable by default, except
+  for routes that explicitly set noindex (item/thread/user, settings, notifications, and some APIs).
 - Session cookies are `__Host-` in remote environments; CSRF is a double-submit cookie. Origin checks
   guard state-changing requests.
 - Valid sessions mint a missing CSRF cookie on authenticated page loads. Do not reintroduce a
