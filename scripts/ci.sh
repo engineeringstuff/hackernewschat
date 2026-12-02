@@ -10,6 +10,7 @@ npm run wrangler:check
 npm run paths:check
 npm run lint
 npm run format:check
+node scripts/check-public.mjs
 npm run db:migrate:local
 npm run test:coverage
 npm run dry-run

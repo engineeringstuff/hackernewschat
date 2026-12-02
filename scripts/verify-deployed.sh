@@ -11,6 +11,9 @@ case "$environment" in
     ;;
 esac
 
+source "$(dirname "$0")/account.sh"
+require_cloudflare_account
+
 : "${BASE_URL:?Set BASE_URL to the deployed Worker origin}"
 
 node scripts/check-resources.mjs "$environment"

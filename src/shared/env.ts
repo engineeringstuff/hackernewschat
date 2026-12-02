@@ -7,6 +7,7 @@ export interface Env {
   TICKER: DurableObjectNamespace;
   ASSETS: Fetcher;
   ENVIRONMENT: string;
+  SITE_ORIGIN: string;
   TURNSTILE_SITE_KEY?: string;
   ALGOLIA_BASE_URL: string;
   FIREBASE_BASE_URL: string;

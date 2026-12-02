@@ -1,7 +1,7 @@
 {
   "name": "Hack and Chat",
   "short_name": "Hack & Chat",
-  "description": "Unofficial Hacker News companion — get notified on comment replies, and more.",
+  "description": "Your Hacker News replies, without the login. Live threads, reply notifications, story watches, and optional push — no HN password.",
   "id": "/",
   "start_url": "/",
   "scope": "/",

@@ -11,8 +11,12 @@ describe("html cache", () => {
 
   it("keeps / and /news as separate cache variants", async () => {
     await caches.default.delete(cacheKey(env.ENVIRONMENT, "snapshot", "topstories"));
-    await caches.default.delete(cacheKey(env.ENVIRONMENT, "html", "list:topstories:home", 1));
-    await caches.default.delete(cacheKey(env.ENVIRONMENT, "html", "list:topstories:news", 1));
+    await caches.default.delete(
+      cacheKey(env.ENVIRONMENT, "html", "https://example.com", "list:topstories:home", 1)
+    );
+    await caches.default.delete(
+      cacheKey(env.ENVIRONMENT, "html", "https://example.com", "list:topstories:news", 1)
+    );
 
     const items = [{ id: 1, title: "Story 1" }];
     await env.LISTS.put("lists/topstories.json", JSON.stringify({ generatedAt: 1, items }));
@@ -24,16 +28,35 @@ describe("html cache", () => {
 
     expect(home.status).toBe(200);
     expect(news.status).toBe(200);
-    expect(homeHtml).toContain('<link rel="canonical" href="/"');
-    expect(newsHtml).toContain('<link rel="canonical" href="/news"');
+    expect(homeHtml).toContain('<link rel="canonical" href="https://example.com/"');
+    expect(newsHtml).toContain('<link rel="canonical" href="https://example.com/"');
     expect(home.headers.get("etag")).not.toBe(news.headers.get("etag"));
+  });
+
+  it("scopes cached HTML to the development request origin", async () => {
+    const items = [{ id: 1, title: "Story 1" }];
+    for (const origin of ["https://a.example.com", "https://b.example.com"]) {
+      await caches.default.delete(
+        cacheKey(env.ENVIRONMENT, "html", origin, "list:topstories:home", 1)
+      );
+    }
+    await caches.default.delete(cacheKey(env.ENVIRONMENT, "snapshot", "topstories"));
+    await env.LISTS.put("lists/topstories.json", JSON.stringify({ generatedAt: 1, items }));
+
+    const first = await SELF.fetch("https://a.example.com/");
+    const second = await SELF.fetch("https://b.example.com/");
+
+    expect(await first.text()).toContain('<link rel="canonical" href="https://a.example.com/"');
+    expect(await second.text()).toContain('<link rel="canonical" href="https://b.example.com/"');
   });
 
   it("keeps the list ETag stable when only generatedAt changes", async () => {
     const items = [{ id: 1, title: "Story 1" }];
     const clear = async () => {
       await caches.default.delete(cacheKey(env.ENVIRONMENT, "snapshot", "topstories"));
-      await caches.default.delete(cacheKey(env.ENVIRONMENT, "html", "list:topstories:news", 1));
+      await caches.default.delete(
+        cacheKey(env.ENVIRONMENT, "html", "https://example.com", "list:topstories:news", 1)
+      );
     };
 
     await clear();
@@ -80,7 +103,9 @@ describe("html cache", () => {
 
   it("returns 304 for a matching list ETag", async () => {
     await caches.default.delete(cacheKey(env.ENVIRONMENT, "snapshot", "topstories"));
-    await caches.default.delete(cacheKey(env.ENVIRONMENT, "html", "list:topstories:news", 2));
+    await caches.default.delete(
+      cacheKey(env.ENVIRONMENT, "html", "https://example.com", "list:topstories:news", 2)
+    );
 
     const items = Array.from({ length: 31 }, (_, index) => ({
       id: index + 1,

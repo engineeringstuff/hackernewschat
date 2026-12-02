@@ -1,10 +1,16 @@
 const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
+const expectedAccountId = process.env.HACKANDCHAT_ACCOUNT_ID;
 const apiToken = process.env.CLOUDFLARE_API_TOKEN;
 const scriptName = process.env.SCRIPT_NAME ?? "hackernewschat-staging";
 const minutes = Number(process.env.METRICS_MINUTES ?? 60);
 
-if (!accountId || !apiToken) {
-  console.error("Set CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN.");
+if (!accountId || !expectedAccountId || !apiToken) {
+  console.error("Set CLOUDFLARE_ACCOUNT_ID, HACKANDCHAT_ACCOUNT_ID, and CLOUDFLARE_API_TOKEN.");
+  process.exit(1);
+}
+
+if (accountId !== expectedAccountId) {
+  console.error("CLOUDFLARE_ACCOUNT_ID must match HACKANDCHAT_ACCOUNT_ID.");
   process.exit(1);
 }
 

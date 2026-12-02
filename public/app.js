@@ -894,40 +894,85 @@ document.addEventListener("click", async (event) => {
   target.disabled = true;
   target.textContent = "Checking…";
 
-  try {
-    const response = await postJson("/api/verify/check", { token });
-    if (!response.ok) {
-      throw new Error("verification_failed");
-    }
+  const container = target.closest(".claim-card") ?? claimResult;
+  const clearError = () => container.querySelector(".verify-error")?.remove();
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const attempts = 6;
+  let pending = false;
 
-    if (claimEntry) {
-      claimEntry.hidden = true;
-    }
-    setClaimHeading("You're all set", "Profile verified", "Verification is complete.");
-
-    const card = claimCard(
-      "Profile verified",
-      "Your inbox is ready and push notifications are available."
-    );
-    const link = document.createElement("a");
-    link.className = "button-link";
-    link.href = "/notifications";
-    link.textContent = "Open inbox";
-    card.append(link);
-    claimResult.replaceChildren(card);
-    link.focus();
-    invalidateSessionUser();
-    refreshAuthAction();
-  } catch {
+  const fail = (message) => {
     target.disabled = false;
     target.textContent = "I have added it";
-    const card = target.closest(".claim-card") ?? claimResult;
-    card.querySelector(".verify-error")?.remove();
+    clearError();
     const error = document.createElement("p");
     error.className = "status-error verify-error";
-    error.textContent = "The verification text was not found in your profile.";
-    card.append(error);
-    announce("Verification failed.");
+    error.textContent = message;
+    container.append(error);
+    announce(message);
+  };
+
+  try {
+    for (let attempt = 0; attempt < attempts; attempt += 1) {
+      const response = await postJson("/api/verify/check", { token });
+      const data = await response.json().catch(() => ({}));
+
+      if (response.ok) {
+        if (claimEntry) {
+          claimEntry.hidden = true;
+        }
+        setClaimHeading("You're all set", "Profile verified", "Verification is complete.");
+
+        const card = claimCard(
+          "Profile verified",
+          "Your inbox is ready and push notifications are available."
+        );
+        const link = document.createElement("a");
+        link.className = "button-link";
+        link.href = "/notifications";
+        link.textContent = "Open inbox";
+        card.append(link);
+        claimResult.replaceChildren(card);
+        link.focus();
+        invalidateSessionUser();
+        refreshAuthAction();
+        return;
+      }
+
+      if (data.error === "verification_pending" && attempt < attempts - 1) {
+        if (!pending) {
+          pending = true;
+          announce("Hacker News can take up to a minute to publish your profile change.");
+        }
+        clearError();
+        const note = document.createElement("p");
+        note.className = "muted verify-error";
+        note.textContent =
+          "Hacker News can take up to a minute to publish your profile change. Checking again…";
+        container.append(note);
+        target.textContent = "Waiting for Hacker News…";
+        await wait(15_000);
+        if (!container.isConnected) {
+          return;
+        }
+        target.textContent = "Checking…";
+        continue;
+      }
+
+      if (data.error === "rate_limited") {
+        fail("Too many attempts. Wait a minute, then try again.");
+        return;
+      }
+
+      break;
+    }
+
+    fail(
+      pending
+        ? "Hacker News has not published the code yet. Wait a minute, then try again."
+        : "The verification text was not found in your profile."
+    );
+  } catch {
+    fail("Could not check verification. Try again.");
   }
 });
 

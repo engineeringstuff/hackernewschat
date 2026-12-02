@@ -1,8 +1,8 @@
 import { html } from "hono/html";
 import { HN_ORIGIN } from "../shared/config";
+import { webPageJsonLd } from "../shared/seo";
+import { CONTACT_EMAIL, SITE_NAME } from "../shared/site";
 import { documentShell } from "./render";
-
-const CONTACT_EMAIL = "hello@hackandchat.com";
 const SECURITY_EMAIL = "security@hackandchat.com";
 const ABUSE_EMAIL = "abuse@hackandchat.com";
 const DMCA_EMAIL = "dmca@hackandchat.com";
@@ -12,17 +12,25 @@ const ABUSE_URL = `mailto:${ABUSE_EMAIL}`;
 const DMCA_URL = `mailto:${DMCA_EMAIL}`;
 const LEGAL_UPDATED = "1 December 2026";
 
-function legalPage(title: string, description: string, body: string, path: string): string {
+function legalPage(
+  title: string,
+  description: string,
+  body: string,
+  path: string,
+  siteOrigin: string
+): string {
   return documentShell({
-    title: `${title} | Hack and Chat`,
+    title: `${title} | ${SITE_NAME}`,
     description,
     body,
     currentPath: path,
-    canonicalPath: path
+    canonicalPath: path,
+    siteOrigin,
+    jsonLd: webPageJsonLd(siteOrigin, path, title, description)
   });
 }
 
-export function renderPrivacyPage(path = "/privacy"): string {
+export function renderPrivacyPage(siteOrigin: string, path = "/privacy"): string {
   const body = html`<article class="legal-page">
     <h1>Privacy policy</h1>
     <p class="muted">Last updated ${LEGAL_UPDATED}</p>
@@ -152,11 +160,12 @@ export function renderPrivacyPage(path = "/privacy"): string {
     "Privacy policy",
     "Privacy policy for Hack and Chat, an unofficial Hacker News reader.",
     body,
-    path
+    path,
+    siteOrigin
   );
 }
 
-export function renderTermsPage(path = "/terms"): string {
+export function renderTermsPage(siteOrigin: string, path = "/terms"): string {
   const body = html`<article class="legal-page">
     <h1>Terms of use</h1>
     <p class="muted">Last updated ${LEGAL_UPDATED}</p>
@@ -248,11 +257,12 @@ export function renderTermsPage(path = "/terms"): string {
     "Terms of use",
     "Terms of use for Hack and Chat, an unofficial Hacker News reader.",
     body,
-    path
+    path,
+    siteOrigin
   );
 }
 
-export function renderSecurityPage(path = "/security"): string {
+export function renderSecurityPage(siteOrigin: string, path = "/security"): string {
   const body = html`<article class="legal-page">
     <h1>Security</h1>
     <p class="muted">Last updated ${LEGAL_UPDATED}</p>
@@ -290,11 +300,12 @@ export function renderSecurityPage(path = "/security"): string {
     "Security",
     "Security contact and vulnerability disclosure policy for Hack and Chat.",
     body,
-    path
+    path,
+    siteOrigin
   );
 }
 
-export function renderDmcaPage(path = "/dmca"): string {
+export function renderDmcaPage(siteOrigin: string, path = "/dmca"): string {
   const body = html`<article class="legal-page">
     <h1>DMCA and copyright</h1>
     <p class="muted">Last updated ${LEGAL_UPDATED}</p>
@@ -346,6 +357,7 @@ export function renderDmcaPage(path = "/dmca"): string {
     "DMCA and copyright",
     "Copyright and DMCA contact information for Hack and Chat.",
     body,
-    path
+    path,
+    siteOrigin
   );
 }

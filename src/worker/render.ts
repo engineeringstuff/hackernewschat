@@ -1,20 +1,33 @@
 import { html, raw } from "hono/html";
 import { HN_ORIGIN } from "../shared/config";
+import { webApplicationJsonLd, websiteJsonLd } from "../shared/seo";
+import {
+  absoluteUrl,
+  APP_DESCRIPTION,
+  DEFAULT_OG_IMAGE,
+  OG_IMAGE_ALT,
+  OG_IMAGE_HEIGHT,
+  OG_IMAGE_WIDTH,
+  SITE_DESCRIPTION,
+  SITE_NAME
+} from "../shared/site";
 import { relativeTime } from "../shared/time";
 import { PAGE_SIZE } from "../shared/lists";
 import type { ListSnapshot, StorySummary } from "../shared/lists";
 import type { AlgoliaItem, HnItem } from "../shared/hn";
 import type { CommentNode, CommentTree } from "./comments";
 
-const SITE_NAME = "Hack and Chat";
-
 interface DocumentOptions {
   title: string;
   description?: string;
+  ogTitle?: string;
   body: string;
   currentPath?: string;
   canonicalPath?: string;
   noindex?: boolean;
+  siteOrigin?: string;
+  ogType?: "website" | "article";
+  jsonLd?: Record<string, unknown>;
 }
 
 function navLink(
@@ -39,11 +52,18 @@ function navLink(
 }
 
 export function documentShell(options: DocumentOptions): string {
-  const description =
-    options.description ??
-    "Unofficial Hacker News companion — get notified on comment replies, and more.";
+  const description = options.description ?? SITE_DESCRIPTION;
   const currentPath = options.currentPath ?? "";
   const canonicalPath = options.canonicalPath;
+  const canonicalUrl =
+    canonicalPath && options.siteOrigin
+      ? absoluteUrl(options.siteOrigin, canonicalPath)
+      : canonicalPath;
+  const ogImage = options.siteOrigin
+    ? absoluteUrl(options.siteOrigin, DEFAULT_OG_IMAGE)
+    : undefined;
+  const ogType = options.ogType ?? "website";
+  const ogTitle = options.ogTitle ?? options.title;
 
   return html`<!doctype html>
     <html lang="en">
@@ -54,13 +74,31 @@ export function documentShell(options: DocumentOptions): string {
         <meta name="description" content="${description}" />
         ${options.noindex ? raw('<meta name="robots" content="noindex, nofollow" />') : ""}
         <meta property="og:site_name" content="${SITE_NAME}" />
-        <meta property="og:title" content="${options.title}" />
+        <meta property="og:title" content="${ogTitle}" />
         <meta property="og:description" content="${description}" />
-        <meta property="og:type" content="website" />
-        <meta name="twitter:card" content="summary" />
-        ${canonicalPath ? html`<link rel="canonical" href="${canonicalPath}" /><meta property="og:url" content="${canonicalPath}" />` : ""}
+        <meta property="og:type" content="${ogType}" />
+        <meta property="og:locale" content="en_US" />
+        <meta name="twitter:card" content="summary_large_image" />
+        ${
+          ogImage
+            ? html`<meta property="og:image" content="${ogImage}" />
+                <meta property="og:image:width" content="${OG_IMAGE_WIDTH}" />
+                <meta property="og:image:height" content="${OG_IMAGE_HEIGHT}" />
+                <meta property="og:image:alt" content="${OG_IMAGE_ALT}" />
+                <meta name="twitter:image" content="${ogImage}" />`
+            : ""
+        }
+        ${canonicalUrl ? html`<link rel="canonical" href="${canonicalUrl}" /><meta property="og:url" content="${canonicalUrl}" />` : ""}
+        ${
+          options.jsonLd
+            ? raw(
+                `<script type="application/ld+json">${JSON.stringify(options.jsonLd).replace(/</g, "\\u003c")}</script>`
+              )
+            : ""
+        }
         <link rel="manifest" href="/manifest.webmanifest" />
         <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+        <link rel="icon" href="/favicon.ico" sizes="any" />
         <link rel="icon" sizes="192x192" href="/icon-192.png" type="image/png" />
         <link rel="icon" sizes="32x32" href="/favicon-32.png" type="image/png" />
         <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
@@ -257,16 +295,14 @@ export interface ListPageOptions {
   page: number;
   snapshot: ListSnapshot | null;
   currentPath: string;
+  siteOrigin: string;
 }
 
-export function renderAboutPage(): string {
+export function renderAboutPage(siteOrigin: string): string {
   const body = html`<div class="about-page">
     <section class="page-heading">
       <p class="eyebrow">About</p>
-      <p class="muted">
-        An unofficial Hacker News companion — a private inbox and optional push for replies, without
-        your HN password.
-      </p>
+      <p class="muted">${APP_DESCRIPTION}</p>
     </section>
     <div class="about-sections">
       <section>
@@ -314,21 +350,34 @@ export function renderAboutPage(): string {
 
   return documentShell({
     title: `About | ${SITE_NAME}`,
+    description:
+      "How Hack and Chat links your public Hacker News username without a password, and sends reply, watch, and push notifications.",
     body,
     currentPath: "/about",
-    canonicalPath: "/about"
+    canonicalPath: "/about",
+    siteOrigin,
+    jsonLd: webApplicationJsonLd(siteOrigin)
   });
 }
 
 export function renderListPage(options: ListPageOptions): string {
   const heading = options.name === "newest" ? "Newest stories" : "Top stories";
   const paginationBase = options.name === "newest" ? "/newest" : "/news";
+  const isHome = options.currentPath === "/" && options.page === 1;
+  const title = isHome
+    ? `${SITE_NAME} — Hacker News replies, without the login`
+    : `${heading} | ${SITE_NAME}`;
+  const description = isHome
+    ? SITE_DESCRIPTION
+    : options.name === "newest"
+      ? "The newest Hacker News stories with live comment threads and reply notifications. Open discussions on Hack and Chat without an HN login."
+      : "Top Hacker News stories with live, collapsible comment threads and reply notifications. Open discussions on Hack and Chat without an HN login.";
   const canonicalPath =
-    options.currentPath === "/" && options.page === 1
-      ? "/"
-      : options.page === 1
-        ? paginationBase
-        : `${paginationBase}?p=${options.page}`;
+    options.page === 1
+      ? options.name === "newest"
+        ? "/newest"
+        : "/"
+      : `${paginationBase}?p=${options.page}`;
   const start = (options.page - 1) * PAGE_SIZE;
   const items = options.snapshot?.items.slice(start, start + PAGE_SIZE) ?? [];
   const totalPages = options.snapshot
@@ -336,7 +385,7 @@ export function renderListPage(options: ListPageOptions): string {
     : 1;
 
   const rows = items.map((item, index) => storyRow(item, start + index + 1)).join("");
-  const showIntro = options.currentPath === "/" && options.page === 1;
+  const showIntro = isHome;
 
   const body = html`<div class="list-page">
     <section class="page-heading">
@@ -368,10 +417,13 @@ export function renderListPage(options: ListPageOptions): string {
   </div>`.toString();
 
   return documentShell({
-    title: `${heading} | ${SITE_NAME}`,
+    title,
+    description,
     body,
     currentPath: options.currentPath,
-    canonicalPath
+    canonicalPath,
+    siteOrigin: options.siteOrigin,
+    jsonLd: isHome ? websiteJsonLd(options.siteOrigin) : undefined
   });
 }
 
@@ -444,7 +496,7 @@ function renderComment(node: CommentNode, storyId: number, depth = 0): string {
       <button
         type="button"
         class="share-button"
-        data-share-path="/item?id=${node.id}"
+        data-share-path="/item?id=${node.id}#comment-${node.id}"
         aria-label="Share comment by ${node.author ?? "unknown"}"
         hidden
       >
@@ -468,13 +520,14 @@ export interface ItemPageOptions {
   lastCommentId?: number;
   lastCommentCreatedAt?: number;
   currentPath: string;
+  siteOrigin: string;
 }
 
 export function renderItemPage(options: ItemPageOptions): string {
   const title = options.story?.title ?? options.tree.title ?? `Thread ${options.id}`;
   const author = options.story?.by ?? options.tree.author ?? "unknown";
   const points = options.story?.score ?? options.tree.points ?? 0;
-  const descendants = options.story?.descendants ?? 0;
+  const descendants = options.story?.descendants ?? options.comments.total;
   const age = options.story?.time ? relativeTime(options.story.time) : "";
   const isStoryPage = options.tree.type === "story";
   const notIndexed =
@@ -619,12 +672,18 @@ export function renderItemPage(options: ItemPageOptions): string {
     </section>
   </article>`.toString();
 
+  const description = `${title} — ${points} point${points === 1 ? "" : "s"}, ${descendants} comment${descendants === 1 ? "" : "s"}, by ${author} on Hacker News.`;
+
   return documentShell({
     title: `${title} | ${SITE_NAME}`,
+    description,
+    ogTitle: title,
     body,
     currentPath: options.currentPath,
-    canonicalPath: `/item?id=${options.id}`,
-    noindex: true
+    canonicalPath: `/item?id=${options.storyId}`,
+    noindex: true,
+    siteOrigin: options.siteOrigin,
+    ogType: "article"
   });
 }
 

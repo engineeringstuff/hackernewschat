@@ -9,6 +9,8 @@ import {
 } from "../src/worker/comments";
 import { renderItemPage } from "../src/worker/render";
 
+const SITE_ORIGIN = "https://hackandchat.com";
+
 function comment(id: number, parentId: number, overrides: Partial<AlgoliaItem> = {}): AlgoliaItem {
   return {
     id,
@@ -103,7 +105,8 @@ describe("live comment helpers", () => {
       comments: tree,
       liveEtag: '"etag"',
       lastCommentId: 2,
-      currentPath: "/item"
+      currentPath: "/item",
+      siteOrigin: SITE_ORIGIN
     });
 
     expect(html).toContain('data-story-id="1"');
@@ -123,7 +126,8 @@ describe("renderItemPage", () => {
       tree: storyTree,
       storyId: 1,
       comments: buildCommentTree(storyTree),
-      currentPath: "/item"
+      currentPath: "/item",
+      siteOrigin: SITE_ORIGIN
     });
 
     expect(storyHtml).toContain("10 comments are not loaded here.");
@@ -135,7 +139,8 @@ describe("renderItemPage", () => {
       tree: commentTree,
       storyId: 1,
       comments: buildCommentTree(commentTree),
-      currentPath: "/item"
+      currentPath: "/item",
+      siteOrigin: SITE_ORIGIN
     });
 
     expect(commentHtml).not.toContain("not loaded here");
@@ -155,7 +160,8 @@ describe("renderItemPage", () => {
       tree: story([]),
       storyId: 1,
       comments: deepTree,
-      currentPath: "/item"
+      currentPath: "/item",
+      siteOrigin: SITE_ORIGIN
     });
 
     expect(html).toContain("Continue this thread");
@@ -170,7 +176,8 @@ describe("renderItemPage", () => {
       tree: story([]),
       storyId: 1,
       comments: capped,
-      currentPath: "/item"
+      currentPath: "/item",
+      siteOrigin: SITE_ORIGIN
     });
 
     expect(html).toContain("too large to render fully");

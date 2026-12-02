@@ -380,7 +380,14 @@ claims.post("/verify/check", csrfTokenGuard, async (c) => {
     return c.json({ error: "missing_token" }, 400);
   }
 
-  if (!(await checkVerification(c.env, session.username, token, session.deviceId))) {
+  const result = await checkVerification(c.env, session.username, token, session.deviceId);
+
+  if (result === "pending") {
+    c.header("Cache-Control", "no-store");
+    return c.json({ error: "verification_pending", retryAfter: 15 }, 409);
+  }
+
+  if (result !== "ok") {
     return c.json({ error: "verification_not_found" }, 400);
   }
 

@@ -1,12 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { renderAboutPage, renderItemPage, renderListPage } from "../src/worker/render";
 
+const SITE_ORIGIN = "https://hackandchat.com";
+
 describe("renderListPage", () => {
   it("renders external links with noreferrer and rejects unsafe URLs", () => {
     const html = renderListPage({
       name: "topstories",
       page: 1,
       currentPath: "/",
+      siteOrigin: SITE_ORIGIN,
       snapshot: {
         generatedAt: 1,
         items: [
@@ -46,6 +49,7 @@ describe("renderListPage", () => {
       name: "topstories",
       page: 1,
       currentPath: "/",
+      siteOrigin: SITE_ORIGIN,
       snapshot: {
         generatedAt: 1,
         items: [
@@ -66,6 +70,7 @@ describe("renderListPage", () => {
       name: "topstories",
       page: 1,
       currentPath: "/",
+      siteOrigin: SITE_ORIGIN,
       snapshot: { generatedAt: 1, items: [] }
     });
 
@@ -83,6 +88,7 @@ describe("renderListPage", () => {
       name: "topstories",
       page: 1,
       currentPath: "/",
+      siteOrigin: SITE_ORIGIN,
       snapshot: { generatedAt: 1, items: [] }
     });
 
@@ -96,6 +102,7 @@ describe("renderListPage", () => {
       name: "topstories",
       page: 1,
       currentPath: "/",
+      siteOrigin: SITE_ORIGIN,
       snapshot: { generatedAt: 1, items: [] }
     });
 
@@ -141,7 +148,8 @@ describe("renderListPage", () => {
         total: 2,
         truncated: false
       },
-      currentPath: "/item"
+      currentPath: "/item",
+      siteOrigin: SITE_ORIGIN
     });
 
     expect(html).toContain('id="reading-toggle"');
@@ -151,7 +159,7 @@ describe("renderListPage", () => {
     expect(html).toContain('aria-controls="comment-body-2"');
     expect(html).toContain('id="comment-body-2"');
     expect(html).toContain('data-share-path="/item?id=1"');
-    expect(html).toContain('data-share-path="/item?id=2"');
+    expect(html).toContain('data-share-path="/item?id=2#comment-2"');
     expect(html).toContain('data-comment-id="2"');
     expect(html).toContain("Share comment by");
     expect(html).toContain("3 comments on HN");
@@ -166,12 +174,115 @@ describe("renderListPage", () => {
 
 describe("renderAboutPage", () => {
   it("explains the no-password flow and links to the source", () => {
-    const html = renderAboutPage();
+    const html = renderAboutPage(SITE_ORIGIN);
 
     expect(html).toContain("How linking works");
     expect(html).toContain("No password. No posting, voting, or submitting.");
     expect(html).toContain("Replies and voting stay on HN");
     expect(html).toContain("https://github.com/engineeringstuff/hackernewschat");
     expect(html).toContain('href="/privacy"');
+  });
+});
+
+describe("social metadata", () => {
+  it("emits absolute canonical and image tags for lists", () => {
+    const html = renderListPage({
+      name: "topstories",
+      page: 1,
+      currentPath: "/",
+      siteOrigin: SITE_ORIGIN,
+      snapshot: { generatedAt: 1, items: [] }
+    });
+
+    expect(html).toContain("<title>Hack and Chat — Hacker News replies, without the login</title>");
+    expect(html).toContain(
+      '<meta property="og:title" content="Hack and Chat — Hacker News replies, without the login" />'
+    );
+    expect(html).toContain("Live threads, reply notifications, story watches, and optional push");
+    expect(html).toContain('<link rel="canonical" href="https://hackandchat.com/" />');
+    expect(html).toContain('<meta property="og:url" content="https://hackandchat.com/" />');
+    expect(html).toContain(
+      '<meta property="og:image" content="https://hackandchat.com/og-image-v2.png" />'
+    );
+    expect(html).toContain('<meta property="og:image:width" content="1200" />');
+    expect(html).toContain('<meta property="og:image:height" content="630" />');
+    expect(html).toContain('<meta property="og:image:alt"');
+    expect(html).toContain(
+      '<meta name="twitter:image" content="https://hackandchat.com/og-image-v2.png" />'
+    );
+    expect(html).toContain('<meta name="twitter:card" content="summary_large_image" />');
+    expect(html).toContain('<meta property="og:locale" content="en_US" />');
+    expect(html).toContain('<meta property="og:type" content="website" />');
+  });
+
+  it("canonicalizes comment permalinks to the story and marks items as articles", () => {
+    const html = renderItemPage({
+      id: 2,
+      storyId: 1,
+      story: {
+        id: 1,
+        title: "Story",
+        by: "pg",
+        time: 1,
+        score: 1,
+        descendants: 0
+      },
+      tree: {
+        id: 2,
+        created_at_i: 1,
+        type: "comment",
+        author: "bob",
+        story_id: 1,
+        parent_id: 1,
+        children: []
+      },
+      comments: { nodes: [], total: 0, truncated: false },
+      currentPath: "/item",
+      siteOrigin: SITE_ORIGIN
+    });
+
+    expect(html).toContain("<title>Story | Hack and Chat</title>");
+    expect(html).toContain('<meta property="og:title" content="Story" />');
+    expect(html).toContain("Story — 1 point, 0 comments, by pg on Hacker News.");
+    expect(html).toContain('<link rel="canonical" href="https://hackandchat.com/item?id=1" />');
+    expect(html).toContain(
+      '<meta property="og:url" content="https://hackandchat.com/item?id=1" />'
+    );
+    expect(html).toContain('<meta property="og:type" content="article" />');
+    expect(html).not.toContain('canonical" href="https://hackandchat.com/item?id=2"');
+  });
+
+  it("canonicalizes the news tab to the home page", () => {
+    const html = renderListPage({
+      name: "topstories",
+      page: 1,
+      currentPath: "/news",
+      siteOrigin: SITE_ORIGIN,
+      snapshot: { generatedAt: 1, items: [] }
+    });
+
+    expect(html).toContain('<link rel="canonical" href="https://hackandchat.com/" />');
+  });
+
+  it("falls back to the loaded comment count when story metadata is missing", () => {
+    const html = renderItemPage({
+      id: 1,
+      storyId: 1,
+      story: null,
+      tree: {
+        id: 1,
+        created_at_i: 1,
+        type: "story",
+        author: "pg",
+        title: "Story",
+        children: []
+      },
+      comments: { nodes: [], total: 2, truncated: false },
+      currentPath: "/item",
+      siteOrigin: SITE_ORIGIN
+    });
+
+    expect(html).toContain("Story — 0 points, 2 comments, by pg on Hacker News.");
+    expect(html).toContain("2 comments on HN");
   });
 });

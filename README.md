@@ -132,6 +132,9 @@ The checked-in [`config/wrangler-resources.json`](config/wrangler-resources.json
 [`scripts/sync-wrangler.mjs`](scripts/sync-wrangler.mjs) contain environment-specific resource IDs
 and custom domains. Replace them before deploying your own instance.
 
+Export `HACKANDCHAT_ACCOUNT_ID` with the same value as `CLOUDFLARE_ACCOUNT_ID`; deployment and
+verification scripts refuse a mismatch.
+
 ```sh
 CLOUDFLARE_ACCOUNT_ID=... npm run provision -- staging
 # copy the returned D1 ID into config/wrangler-resources.json

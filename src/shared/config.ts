@@ -4,6 +4,7 @@ export const TTL = {
   listHtml: 120,
   itemHtml: 120,
   meta: 90,
+  seo: 3_600,
   tree: 120,
   stale: 86_400
 } as const;

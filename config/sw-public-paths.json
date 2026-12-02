@@ -15,8 +15,7 @@
     "/icon-512.png",
     "/favicon-32.png",
     "/apple-touch-icon.png",
-    "/offline",
-    "/robots.txt"
+    "/offline"
   ],
   "prefixes": ["/item"]
 }

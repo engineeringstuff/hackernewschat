@@ -39,8 +39,17 @@ import {
 import { pushConfigured, vapidKeyPairValid } from "../../shared/push";
 import { recordPushClick } from "../push";
 import { renderDmcaPage, renderPrivacyPage, renderSecurityPage, renderTermsPage } from "../legal";
+import { renderLlmsTxt, renderRobots, renderSitemap } from "../../shared/seo";
 
 export const pages = new Hono<AppEnv>();
+
+function siteOrigin(c: Context<AppEnv>): string {
+  if (c.env.ENVIRONMENT === "development") {
+    return new URL(c.req.url).origin;
+  }
+
+  return c.env.SITE_ORIGIN;
+}
 
 function parsePage(value: string | undefined): number | null {
   if (value === undefined) {
@@ -82,7 +91,8 @@ async function handleList(c: Context<AppEnv>, name: "topstories" | "newest"): Pr
   }
 
   const variant = listVariant(c.req.path, name);
-  const key = cacheKey(c.env.ENVIRONMENT, "html", `list:${name}:${variant}`, page);
+  const origin = siteOrigin(c);
+  const key = cacheKey(c.env.ENVIRONMENT, "html", origin, `list:${name}:${variant}`, page);
 
   return cachedResponse(
     key,
@@ -101,7 +111,8 @@ async function handleList(c: Context<AppEnv>, name: "topstories" | "newest"): Pr
             name,
             page,
             snapshot,
-            currentPath: c.req.path
+            currentPath: c.req.path,
+            siteOrigin: origin
           })
         );
       }
@@ -112,7 +123,7 @@ async function handleList(c: Context<AppEnv>, name: "topstories" | "newest"): Pr
       }
 
       const etag = await etagFor(
-        `${RENDER_VERSION}:${SANITIZER_VERSION}:list:${variant}:${page}:${JSON.stringify(snapshot.items)}`
+        `${RENDER_VERSION}:${SANITIZER_VERSION}:list:${origin}:${variant}:${page}:${JSON.stringify(snapshot.items)}`
       );
       c.header("ETag", etag);
 
@@ -126,7 +137,8 @@ async function handleList(c: Context<AppEnv>, name: "topstories" | "newest"): Pr
           name,
           page,
           snapshot,
-          currentPath: c.req.path
+          currentPath: c.req.path,
+          siteOrigin: origin
         })
       );
     },
@@ -135,7 +147,31 @@ async function handleList(c: Context<AppEnv>, name: "topstories" | "newest"): Pr
 }
 
 pages.get("/", (c) => handleList(c, "topstories"));
-pages.get("/about", (c) => c.html(renderAboutPage()));
+pages.get("/about", (c) => c.html(renderAboutPage(siteOrigin(c))));
+
+pages.get("/robots.txt", (c) =>
+  cachedResponse(cacheKey(c.env.ENVIRONMENT, "seo", siteOrigin(c), "robots"), TTL.seo, async () =>
+    c.body(renderRobots(siteOrigin(c)), 200, {
+      "Content-Type": "text/plain; charset=utf-8"
+    })
+  )
+);
+
+pages.get("/sitemap.xml", (c) =>
+  cachedResponse(cacheKey(c.env.ENVIRONMENT, "seo", siteOrigin(c), "sitemap"), TTL.seo, async () =>
+    c.body(renderSitemap(siteOrigin(c)), 200, {
+      "Content-Type": "application/xml; charset=utf-8"
+    })
+  )
+);
+
+pages.get("/llms.txt", (c) =>
+  cachedResponse(cacheKey(c.env.ENVIRONMENT, "seo", siteOrigin(c), "llms"), TTL.seo, async () =>
+    c.body(renderLlmsTxt(siteOrigin(c)), 200, {
+      "Content-Type": "text/plain; charset=utf-8"
+    })
+  )
+);
 
 pages.get("/news", (c) => handleList(c, "topstories"));
 pages.get("/newest", (c) => handleList(c, "newest"));
@@ -151,9 +187,10 @@ pages.get(
     }
 
     await recordPushClick(c);
+    const origin = siteOrigin(c);
 
     return cachedResponse(
-      cacheKey(c.env.ENVIRONMENT, "html", "item", id),
+      cacheKey(c.env.ENVIRONMENT, "html", origin, "item", id),
       TTL.itemHtml,
       async () => {
         let tree;
@@ -201,7 +238,7 @@ pages.get(
             }
           : null;
         const etag = await etagFor(
-          `${RENDER_VERSION}:${SANITIZER_VERSION}:item:${c.req.path}:${id}:${JSON.stringify(tree)}:${JSON.stringify(storyMeta)}`
+          `${RENDER_VERSION}:${SANITIZER_VERSION}:item:${origin}:${c.req.path}:${id}:${JSON.stringify(tree)}:${JSON.stringify(storyMeta)}`
         );
 
         c.header("ETag", etag);
@@ -225,7 +262,8 @@ pages.get(
             liveEtag,
             lastCommentId: lastCommentId(comments),
             lastCommentCreatedAt: lastCommentCreatedAt(comments),
-            currentPath: c.req.path
+            currentPath: c.req.path,
+            siteOrigin: origin
           })
         );
       },
@@ -243,10 +281,10 @@ pages.get("/reply", (c) => {
   return c.redirect(`${HN_ORIGIN}/reply?id=${id}`, 302);
 });
 
-pages.get("/privacy", (c) => c.html(renderPrivacyPage(c.req.path)));
-pages.get("/terms", (c) => c.html(renderTermsPage(c.req.path)));
-pages.get("/security", (c) => c.html(renderSecurityPage(c.req.path)));
-pages.get("/dmca", (c) => c.html(renderDmcaPage(c.req.path)));
+pages.get("/privacy", (c) => c.html(renderPrivacyPage(siteOrigin(c), c.req.path)));
+pages.get("/terms", (c) => c.html(renderTermsPage(siteOrigin(c), c.req.path)));
+pages.get("/security", (c) => c.html(renderSecurityPage(siteOrigin(c), c.req.path)));
+pages.get("/dmca", (c) => c.html(renderDmcaPage(siteOrigin(c), c.req.path)));
 
 pages.get("/waitlist", (c) =>
   c.html(

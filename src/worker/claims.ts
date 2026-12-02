@@ -150,12 +150,14 @@ export async function startVerification(
   return startProof(env, username, "verify", VERIFICATION_PROOF_TTL_SECONDS, deviceId);
 }
 
+export type VerificationResult = "ok" | "pending" | "invalid";
+
 export async function checkVerification(
   env: Env,
   username: string,
   token: string,
   deviceId: string
-): Promise<boolean> {
+): Promise<VerificationResult> {
   const tokenHash = await hashClaimToken(env, token);
   const now = Math.floor(Date.now() / 1000);
   const proof = await env.DB.prepare(
@@ -181,12 +183,12 @@ export async function checkVerification(
     proof.used_at ||
     proof.expires_at <= now
   ) {
-    return false;
+    return "invalid";
   }
 
   const user = await validateHnUser(env, username);
   if (!user?.about?.includes(`hackandchat-verify-${token}`)) {
-    return false;
+    return "pending";
   }
 
   await env.DB.batch([
@@ -194,7 +196,7 @@ export async function checkVerification(
     env.DB.prepare("UPDATE claims SET verified_at = ? WHERE username = ?").bind(now, username)
   ]);
 
-  return true;
+  return "ok";
 }
 
 export class RecoveryPendingError extends Error {}

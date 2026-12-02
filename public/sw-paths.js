@@ -14,7 +14,6 @@ export const PUBLIC_PATHS = new Set([
   "/icon-512.png",
   "/favicon-32.png",
   "/apple-touch-icon.png",
-  "/offline",
-  "/robots.txt"
+  "/offline"
 ]);
 export const PUBLIC_PREFIXES = ["/item"];

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-: "${CLOUDFLARE_ACCOUNT_ID:?Set CLOUDFLARE_ACCOUNT_ID}"
+source "$(dirname "$0")/account.sh"
+require_cloudflare_account
 environment="${1:-staging}"
 config="wrangler.${environment}.toml"
 database="hackernewschat-${environment}"

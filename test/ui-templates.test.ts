@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { renderClaimPage, renderInboxPage, renderPairPage } from "../src/worker/inbox";
 import { renderListPage } from "../src/worker/render";
 
+const SITE_ORIGIN = "https://hackandchat.com";
+
 describe("UI template affordances", () => {
   it("styles claim verification actions as secondary buttons", () => {
     const html = renderClaimPage({ username: "alice", verified: false });
@@ -101,6 +103,7 @@ describe("UI template affordances", () => {
       name: "topstories",
       page: 1,
       currentPath: "/",
+      siteOrigin: SITE_ORIGIN,
       snapshot: {
         generatedAt: 1,
         items: [

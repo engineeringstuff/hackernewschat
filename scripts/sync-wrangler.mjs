@@ -42,6 +42,7 @@ function render({
   redirectTo,
   crons = ["* * * * *"]
 }) {
+  const siteOrigin = customDomain ? `https://${customDomain}` : "http://127.0.0.1:8787";
   return `name = "${name}"
 main = "src/worker/index.ts"
 compatibility_date = "2026-11-25"
@@ -59,6 +60,7 @@ ALERT_EMAIL_TO = "matt.johnson@mirrexa.ai"
 ALERT_EMAIL_FROM = "alerts@hackandchat.com"
 POSTMARK_MESSAGE_STREAM = "outbound"
 ENVIRONMENT = "${environment}"
+SITE_ORIGIN = "${siteOrigin}"
 TURNSTILE_SITE_KEY = "${turnstileSiteKey ?? ""}"
 REDIRECT_TO = "${redirectTo ?? ""}"
 ALGOLIA_BASE_URL = "https://hn.algolia.com/api/v1"

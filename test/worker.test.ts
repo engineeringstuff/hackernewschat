@@ -7,6 +7,7 @@ import {
   waitOnExecutionContext
 } from "cloudflare:test";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { RENDER_VERSION } from "../src/shared/version";
 import worker from "../src/worker";
 import { createApp } from "../src/worker/app";
 import { redirectForHost } from "../src/worker/redirects";
@@ -56,7 +57,7 @@ describe("worker", () => {
 
     expect(body.ok).toBe(true);
     expect(body.environment).toBe("development");
-    expect(body.renderVersion).toBe("v82");
+    expect(body.renderVersion).toBe(RENDER_VERSION);
     expect(body.push.configured).toBe(true);
     expect(body.push.keyPairValid).toBe(true);
     expect(body.buildSha).toBeNull();

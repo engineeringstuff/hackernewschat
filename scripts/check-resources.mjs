@@ -41,6 +41,7 @@ for (const environment of targets) {
   const expected = `hackernewschat-${environment}`;
   const name = read(/^name\s*=\s*"([^"]+)"/m);
   const environmentValue = read(/^ENVIRONMENT\s*=\s*"([^"]+)"/m);
+  const siteOrigin = read(/^SITE_ORIGIN\s*=\s*"([^"]+)"/m);
   const databaseId = read(/^\s*database_id\s*=\s*"([^"]+)"/m);
   const databaseName = read(/^\s*database_name\s*=\s*"([^"]+)"/m);
   const bucket = read(/^\s*bucket_name\s*=\s*"([^"]+)"/m);
@@ -53,6 +54,19 @@ for (const environment of targets) {
 
   if (environmentValue !== environment) {
     fail(file, `expected ENVIRONMENT "${environment}", found "${environmentValue ?? "missing"}".`);
+  }
+
+  const serveDomain = [...text.matchAll(/^pattern\s*=\s*"([^"]+)"/gm)]
+    .map((match) => match[1])
+    .find((pattern) => !pattern.startsWith("www."));
+
+  if (!serveDomain) {
+    fail(file, "missing a custom-domain [[routes]] pattern.");
+  } else if (siteOrigin !== `https://${serveDomain}`) {
+    fail(
+      file,
+      `expected SITE_ORIGIN "https://${serveDomain}", found "${siteOrigin ?? "missing"}".`
+    );
   }
 
   if (!databaseId || zeroDatabaseId.test(databaseId)) {

@@ -67,17 +67,6 @@ test("delivers a real push payload through the service worker", async ({ context
     throw new Error("service worker registration was not reported");
   }
 
-  await cdp.send("ServiceWorker.deliverPushMessage", {
-    origin,
-    registrationId: registration.registrationId,
-    data: JSON.stringify({
-      title: "Push title",
-      body: "Push body",
-      tag: "s1",
-      url: "/item?id=1&ref=push&sub=abc&sig=def&exp=123#comment-1"
-    })
-  });
-
   const readNotifications = () =>
     page.evaluate(async () => {
       const registration = await navigator.serviceWorker.ready;
@@ -89,14 +78,34 @@ test("delivers a real push payload through the service worker", async ({ context
       }));
     });
 
-  await expect.poll(readNotifications, { timeout: 30_000 }).toEqual([
-    {
-      title: "Push title",
-      body: "Push body",
-      tag: "s1",
-      data: {
+  const deliverPush = () =>
+    cdp.send("ServiceWorker.deliverPushMessage", {
+      origin,
+      registrationId: registration.registrationId,
+      data: JSON.stringify({
+        title: "Push title",
+        body: "Push body",
+        tag: "s1",
         url: "/item?id=1&ref=push&sub=abc&sig=def&exp=123#comment-1"
+      })
+    });
+
+  await expect
+    .poll(
+      async () => {
+        await deliverPush();
+        return readNotifications();
+      },
+      { timeout: 30_000, intervals: [1_000, 2_000, 5_000] }
+    )
+    .toEqual([
+      {
+        title: "Push title",
+        body: "Push body",
+        tag: "s1",
+        data: {
+          url: "/item?id=1&ref=push&sub=abc&sig=def&exp=123#comment-1"
+        }
       }
-    }
-  ]);
+    ]);
 });

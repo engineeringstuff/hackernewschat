@@ -260,6 +260,53 @@ describe("M1 claims and inbox", () => {
     expect(remaining).toBeNull();
   });
 
+  it("reports pending until the HN profile publishes the verification text", async () => {
+    about = "";
+    installHnMock();
+
+    const claim = await SELF.fetch(`${origin}/api/claim`, {
+      method: "POST",
+      headers: {
+        origin,
+        "content-type": "application/json"
+      },
+      body: JSON.stringify({ username: "bob" })
+    });
+    expect(claim.status).toBe(200);
+    const data = (await claim.json()) as {
+      verification: { token: string; text: string };
+    };
+    expect(data.verification.text).toContain("hackandchat-verify-");
+
+    const { cookie, csrf } = cookiesFrom(claim);
+
+    const pending = await SELF.fetch(`${origin}/api/verify/check`, {
+      method: "POST",
+      headers: {
+        origin,
+        cookie,
+        "content-type": "application/json",
+        "x-csrf-token": csrf
+      },
+      body: JSON.stringify({ token: data.verification.token })
+    });
+    expect(pending.status).toBe(409);
+    await expect(pending.json()).resolves.toMatchObject({ error: "verification_pending" });
+
+    about = data.verification.text;
+    const verified = await SELF.fetch(`${origin}/api/verify/check`, {
+      method: "POST",
+      headers: {
+        origin,
+        cookie,
+        "content-type": "application/json",
+        "x-csrf-token": csrf
+      },
+      body: JSON.stringify({ token: data.verification.token })
+    });
+    expect(verified.status).toBe(200);
+  });
+
   it("recovers an unverified claim with a profile proof", async () => {
     about = "";
     installHnMock();
