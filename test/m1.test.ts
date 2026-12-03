@@ -702,6 +702,15 @@ describe("M1 claims and inbox", () => {
   it("exports and purges username-keyed rate events and comment-author cache", async () => {
     about = "";
     installHnMock();
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM topic_digest_items WHERE username = 'alice'"),
+      env.DB.prepare("DELETE FROM topic_digests WHERE username = 'alice'"),
+      env.DB.prepare("DELETE FROM topic_notified WHERE username = 'alice'"),
+      env.DB.prepare("DELETE FROM topic_pending WHERE username = 'alice'"),
+      env.DB.prepare("DELETE FROM topic_subscriptions WHERE username = 'alice'"),
+      env.DB.prepare("DELETE FROM topic_dlq WHERE username = 'alice'"),
+      env.DB.prepare("DELETE FROM topic_dlq WHERE story_id = 45")
+    ]);
     const claim = await SELF.fetch(`${origin}/api/claim`, {
       method: "POST",
       headers: { origin, "content-type": "application/json" },
@@ -739,6 +748,36 @@ describe("M1 claims and inbox", () => {
       ).bind(pushId, Math.floor(Date.now() / 1000))
     ]);
 
+    const topicDigest = await env.DB.prepare(
+      "INSERT INTO topic_digests (username, window_start, story_count, created_at) VALUES ('alice', 0, 1, ?) RETURNING id"
+    )
+      .bind(Math.floor(Date.now() / 1000))
+      .run<{ id: number }>();
+    const topicDigestId = topicDigest.results?.[0]?.id as number;
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO topic_subscriptions (username, topic_id) VALUES ('alice', 'ai')"),
+      env.DB.prepare(
+        "INSERT INTO topic_pending (username, story_id, topic_id, score, enqueued_at) VALUES ('alice', 42, 'ai', 0.9, ?)"
+      ).bind(Math.floor(Date.now() / 1000)),
+      env.DB.prepare(
+        "INSERT INTO topic_notified (username, story_id, notified_at) VALUES ('alice', 41, ?)"
+      ).bind(Math.floor(Date.now() / 1000)),
+      env.DB.prepare(
+        `INSERT INTO topic_digest_items
+           (digest_id, username, story_id, topic_id, topic_label, score, rank)
+         VALUES (?, 'alice', 43, 'ai', 'AI', 0.9, 0)`
+      ).bind(topicDigestId),
+      env.DB.prepare(
+        "INSERT INTO topic_dlq (story_id, topic_id, username, payload, attempts, created_at) VALUES (44, 'ai', 'alice', '{}', 1, ?)"
+      ).bind(Math.floor(Date.now() / 1000)),
+      env.DB.prepare(
+        "INSERT INTO topic_dlq (story_id, topic_id, username, payload, attempts, created_at) VALUES (45, 'ai', NULL, '{}', 1, ?)"
+      ).bind(Math.floor(Date.now() / 1000)),
+      env.DB.prepare("INSERT INTO topic_flush_due (username, due_at) VALUES ('alice', ?)").bind(
+        Math.floor(Date.now() / 1000)
+      )
+    ]);
+
     const exported = await SELF.fetch(`${origin}/api/account/export`, {
       headers: { cookie }
     });
@@ -749,6 +788,15 @@ describe("M1 claims and inbox", () => {
       pushSubs: Array<{ endpoint: string }>;
       pushDlq: Array<{ reason: string }>;
       pushClicks: Array<{ sig_hash: string }>;
+      topicSubscriptions: Array<{ topic_id: string }>;
+      topicPending: Array<{ story_id: number }>;
+      topicNotified: Array<{ story_id: number }>;
+      topicDigests: Array<{ id: number }>;
+      topicDigestItems: Array<{ story_id: number }>;
+      topicFlushDue: Array<{ username: string; due_at: number }>;
+      topicDlq: Array<{ story_id: number }>;
+      truncated: Record<string, boolean>;
+      topicExportLimit: number;
     };
     expect(data.rateEvents).toContainEqual(
       expect.objectContaining({ key: "pair:user:alice", n: 1 })
@@ -759,6 +807,46 @@ describe("M1 claims and inbox", () => {
     ).toBe(true);
     expect(data.pushDlq.some((row) => row.reason === "not_found")).toBe(true);
     expect(data.pushClicks.some((row) => row.sig_hash === "export-click")).toBe(true);
+    expect(data.topicSubscriptions.some((row) => row.topic_id === "ai")).toBe(true);
+    expect(data.topicPending.some((row) => row.story_id === 42)).toBe(true);
+    expect(data.topicNotified.some((row) => row.story_id === 41)).toBe(true);
+    expect(data.topicDigests.some((row) => row.id === topicDigestId)).toBe(true);
+    expect(data.topicDigestItems.some((row) => row.story_id === 43)).toBe(true);
+    expect(data.topicFlushDue.some((row) => row.username === "alice")).toBe(true);
+    expect(data.topicDlq.some((row) => row.story_id === 44)).toBe(true);
+    expect(data.topicDlq.some((row) => row.story_id === 45)).toBe(false);
+    expect(data.topicExportLimit).toBe(1000);
+    expect(data.truncated).toEqual({
+      topicSubscriptions: false,
+      topicPending: false,
+      topicNotified: false,
+      topicDigests: false,
+      topicDigestItems: false,
+      topicFlushDue: false,
+      topicDlq: false
+    });
+
+    await env.DB.batch(
+      Array.from({ length: 1000 }, (_, index) =>
+        env.DB.prepare(
+          "INSERT OR IGNORE INTO topic_subscriptions (username, topic_id, created_at) VALUES ('alice', ?, 1)"
+        ).bind(`bulk-${index}`)
+      )
+    );
+    await env.DB.prepare(
+      "INSERT OR IGNORE INTO topic_subscriptions (username, topic_id, created_at) VALUES ('alice', 'bulk-1000', 1)"
+    ).run();
+
+    const capped = await SELF.fetch(`${origin}/api/account/export`, {
+      headers: { cookie }
+    });
+    expect(capped.status).toBe(200);
+    const cappedData = (await capped.json()) as {
+      topicSubscriptions: Array<{ topic_id: string }>;
+      truncated: Record<string, boolean>;
+    };
+    expect(cappedData.topicSubscriptions).toHaveLength(1000);
+    expect(cappedData.truncated.topicSubscriptions).toBe(true);
 
     const purge = await SELF.fetch(`${origin}/api/account/purge`, {
       method: "POST",
@@ -785,11 +873,38 @@ describe("M1 claims and inbox", () => {
     const pushClick = await env.DB.prepare(
       "SELECT sig_hash FROM push_clicks WHERE sig_hash = 'export-click'"
     ).first();
+    const topicSubscription = await env.DB.prepare(
+      "SELECT topic_id FROM topic_subscriptions WHERE username = 'alice'"
+    ).first();
+    const topicPending = await env.DB.prepare(
+      "SELECT story_id FROM topic_pending WHERE username = 'alice'"
+    ).first();
+    const topicDigestRow = await env.DB.prepare(
+      "SELECT id FROM topic_digests WHERE username = 'alice'"
+    ).first();
+    const topicItem = await env.DB.prepare(
+      "SELECT story_id FROM topic_digest_items WHERE username = 'alice'"
+    ).first();
+    const topicFlushDueRow = await env.DB.prepare(
+      "SELECT username FROM topic_flush_due WHERE username = 'alice'"
+    ).first();
+    const topicDlqRow = await env.DB.prepare(
+      "SELECT story_id FROM topic_dlq WHERE username = 'alice'"
+    ).first();
     expect(rateEvent).toBeNull();
     expect(author).toBeNull();
     expect(push).toBeNull();
     expect(pushDlq).toBeNull();
     expect(pushClick).toBeNull();
+    expect(topicSubscription).toBeNull();
+    expect(topicPending).toBeNull();
+    expect(topicDigestRow).toBeNull();
+    expect(topicItem).toBeNull();
+    expect(topicFlushDueRow).toBeNull();
+    expect(topicDlqRow).toBeNull();
+    expect(
+      await env.DB.prepare("SELECT story_id FROM topic_dlq WHERE story_id = 45").first()
+    ).not.toBeNull();
   });
 
   it("mints a missing CSRF cookie for a valid session and protects backfill data", async () => {

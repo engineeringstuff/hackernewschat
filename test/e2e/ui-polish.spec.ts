@@ -16,12 +16,18 @@ test("home explains the inbox", async ({ page }) => {
   await page.goto("/");
 
   const intro = page.locator(".home-intro");
-  await expect(intro).toContainText("Hacker News replies by Web Push.");
-  await expect(intro.getByRole("link", { name: "Open your inbox" })).toHaveAttribute(
+  await expect(intro).toContainText("Your HN replies, without the login.");
+  await expect(intro).toContainText("No password, ads, or tracking");
+  await expect(intro.getByRole("link", { name: "Link your username" })).toHaveAttribute(
     "href",
-    "/notifications"
+    "/claim"
   );
+  await expect(
+    intro.getByRole("link", { name: "Already linked? Open your inbox" })
+  ).toHaveAttribute("href", "/notifications");
   await expect(intro.getByRole("link", { name: "How it works" })).toHaveAttribute("href", "/about");
+  await expect(page.locator("h1.sr-only")).toHaveText("Top stories");
+  await expect(page.getByText("Headlines open the original article")).toHaveCount(0);
   await expect(
     page.locator(".site-notice").getByRole("link", { name: "and more" })
   ).toHaveAttribute("href", "/about");
@@ -29,6 +35,37 @@ test("home explains the inbox", async ({ page }) => {
     page.locator(".footer-links").getByRole("link", { name: "Recover access" })
   ).toHaveAttribute("href", "/recover");
   await expect(page.locator('a[href="/waitlist"]')).toHaveCount(0);
+});
+
+test("home intro can be dismissed and stays dismissed", async ({ page }) => {
+  await page.goto("/");
+
+  const intro = page.locator(".home-intro");
+  await expect(intro).toBeVisible();
+  await page.getByRole("button", { name: "Dismiss introduction" }).click();
+  await expect(intro).toBeHidden();
+  await expect(page.locator(".story-list")).toBeVisible();
+
+  await page.reload();
+  await expect(intro).toBeHidden();
+  expect(await page.evaluate(() => localStorage.getItem("hackandchat:home-intro-dismissed"))).toBe(
+    "1"
+  );
+});
+
+test("site notice can be dismissed and stays dismissed", async ({ page }) => {
+  await page.goto("/");
+
+  const notice = page.locator(".site-notice");
+  await expect(notice).toBeVisible();
+  await page.getByRole("button", { name: "Dismiss site notice" }).click();
+  await expect(notice).toBeHidden();
+
+  await page.reload();
+  await expect(notice).toBeHidden();
+  expect(await page.evaluate(() => localStorage.getItem("hackandchat:site-notice-dismissed"))).toBe(
+    "1"
+  );
 });
 
 test("about page explains the product", async ({ page }) => {
@@ -210,12 +247,12 @@ test("top-level comments can be collapsed", async ({ context, page }) => {
   await expect(replies).toHaveAttribute("open", "");
   expect(
     await repliesSummary.evaluate((element) => getComputedStyle(element, "::before").content)
-  ).toContain("−");
+  ).toContain("▾");
   await repliesSummary.click();
   await expect(replies).not.toHaveAttribute("open");
   expect(
     await repliesSummary.evaluate((element) => getComputedStyle(element, "::before").content)
-  ).toContain("+");
+  ).toContain("▸");
   await repliesSummary.click();
   await expect(replies).toHaveAttribute("open", "");
 
@@ -226,13 +263,7 @@ test("top-level comments can be collapsed", async ({ context, page }) => {
   await expect(replies).toHaveAttribute("open");
 
   const nested = firstComment.locator(".comment").first();
-  const nestedToggle = nested.locator(".comment-toggle").first();
-  await expect(nestedToggle).toBeVisible();
-  await nestedToggle.focus();
-  await page.keyboard.press("Enter");
-  await expect(nested.locator(".comment-body").first()).toBeHidden();
-  await page.keyboard.press("Enter");
-  await expect(nested.locator(".comment-body").first()).toBeVisible();
+  await expect(nested.locator(".comment-toggle")).toHaveCount(0);
 
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
@@ -249,7 +280,7 @@ test("remembers collapsed comments and replies", async ({ context, page }) => {
   expect(seed.ok()).toBeTruthy();
   await page.goto("/item?id=4242");
 
-  const toggle = page.locator("#comment-4243 > .comment-meta > .comment-toggle");
+  const toggle = page.locator("#comment-4243 > .comment-meta .comment-toggle");
   const body = page.locator("#comment-4243 > .comment-body");
   const replies = page.locator("#comment-4243 .comment-replies").first();
   const summary = replies.locator("summary");
@@ -260,7 +291,7 @@ test("remembers collapsed comments and replies", async ({ context, page }) => {
   await expect(body).toBeHidden();
   await page.reload();
 
-  const reloadedToggle = page.locator("#comment-4243 > .comment-meta > .comment-toggle");
+  const reloadedToggle = page.locator("#comment-4243 > .comment-meta .comment-toggle");
   const reloadedBody = page.locator("#comment-4243 > .comment-body");
   await expect(reloadedToggle).toHaveAttribute("aria-expanded", "false");
   await expect(reloadedBody).toBeHidden();
@@ -280,7 +311,7 @@ test("syncs collapsed comments across tabs", async ({ context, page }) => {
   await page.goto("/item?id=4242");
   await second.goto("/item?id=4242");
 
-  await page.locator("#comment-4243 > .comment-meta > .comment-toggle").click();
+  await page.locator("#comment-4243 > .comment-meta .comment-toggle").click();
   await expect(second.locator("#comment-4243 > .comment-body")).toBeHidden();
 
   await second.close();
@@ -381,7 +412,7 @@ test("share copies a comment permalink", async ({ browser }) => {
   });
   await page.goto("/item?id=4242");
 
-  const share = page.locator("#comment-4243 > .comment-meta > .share-button");
+  const share = page.locator("#comment-4243 > .comment-meta .share-button");
   await expect(share).toBeVisible();
   await share.click();
   await expect(share).toHaveText("Copied");
@@ -398,10 +429,11 @@ test("comment controls stay hidden without JavaScript", async ({ browser }) => {
   const page = await context.newPage();
   await page.goto("/item?id=4242");
 
-  await expect(page.locator("#comment-4243 > .comment-meta > .comment-toggle")).toBeHidden();
+  await expect(page.locator("#comment-4243 > .comment-meta .comment-toggle")).toBeHidden();
   await expect(page.locator("#comment-4243 > .comment-body")).toBeVisible();
+  await expect(page.locator("#comment-4244 > .comment-meta .comment-toggle")).toHaveCount(0);
   await expect(page.locator("header.page-heading .share-button")).toBeHidden();
-  await expect(page.locator("#comment-4243 > .comment-meta > .share-button")).toBeHidden();
+  await expect(page.locator("#comment-4243 > .comment-meta .share-button")).toBeHidden();
   await context.close();
 });
 

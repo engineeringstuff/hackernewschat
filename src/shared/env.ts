@@ -27,6 +27,9 @@ export interface Env {
   BUILD_SHA?: string;
   TICK_HIT_CAP?: string;
   PUSH_TEST_DELAY_MS?: string;
+  TOPIC_CLASSIFY_ENABLED?: string;
+  TYPESAFE_API_KEY?: string;
+  HEALTH_TOKEN?: string;
   ITEM_RATE_LIMITER?: RateLimit;
   COMMENTS_RATE_LIMITER?: RateLimit;
   META_RATE_LIMITER?: RateLimit;

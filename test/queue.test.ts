@@ -1,7 +1,7 @@
 import { env } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PushMessage } from "../src/shared/queue";
-import { handleQueue } from "../src/worker/queue";
+import { handleQueue, pushPayloadData } from "../src/worker/queue";
 import { vapidFingerprint } from "../src/shared/push";
 
 function base64url(value: ArrayBuffer | Uint8Array): string {
@@ -57,6 +57,19 @@ function message(subscriptionId: number): PushMessage {
   };
 }
 
+function topicMessage(subscriptionId: number, digestId: number): PushMessage {
+  return {
+    ...message(subscriptionId),
+    kind: "topic",
+    digestId,
+    commentId: 0,
+    storyId: 0,
+    title: "1 new story in AI",
+    tag: `t${digestId}`,
+    url: `/notifications?filter=topics&digest=${digestId}#digest-${digestId}`
+  };
+}
+
 function batch(body: PushMessage, attempts = 1) {
   return {
     messages: [
@@ -71,12 +84,41 @@ function batch(body: PushMessage, attempts = 1) {
 }
 
 beforeEach(async () => {
-  await env.DB.prepare("DELETE FROM push_subs").run();
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM push_subs"),
+    env.DB.prepare("DELETE FROM topic_digest_items WHERE username = 'alice'"),
+    env.DB.prepare("DELETE FROM topic_digests WHERE username = 'alice'"),
+    env.DB.prepare("DELETE FROM topic_subscriptions WHERE username = 'alice'")
+  ]);
 });
 
 afterEach(() => {
   vi.unstubAllGlobals();
 });
+
+async function insertTopicDigest(readAt: number | null, subscribe: boolean): Promise<number> {
+  const digest = await env.DB.prepare(
+    `INSERT INTO topic_digests
+       (username, window_start, story_count, created_at, read_at, push_state)
+     VALUES ('alice', 0, 1, 1, ?, 'queued')
+     RETURNING id`
+  )
+    .bind(readAt)
+    .first<{ id: number }>();
+  await env.DB.prepare(
+    `INSERT INTO topic_digest_items
+       (digest_id, username, story_id, topic_id, topic_label, score, rank)
+     VALUES (?, 'alice', 1, 'ai', 'AI', 0.9, 0)`
+  )
+    .bind(digest?.id)
+    .run();
+  if (subscribe) {
+    await env.DB.prepare(
+      "INSERT OR IGNORE INTO topic_subscriptions (username, topic_id) VALUES ('alice', 'ai')"
+    ).run();
+  }
+  return digest?.id ?? 0;
+}
 
 describe("push queue", () => {
   it("sends an encrypted push and acknowledges success", async () => {
@@ -99,6 +141,81 @@ describe("push queue", () => {
     });
     expect(queued.messages[0]?.ack).toHaveBeenCalled();
     expect(queued.messages[0]?.retry).not.toHaveBeenCalled();
+  });
+
+  it("carries topic kind and digest id into the encrypted payload data", () => {
+    expect(
+      pushPayloadData({ ...message(1), kind: "topic", digestId: 55, tag: "t55" })
+    ).toMatchObject({
+      kind: "topic",
+      digestId: 55,
+      tag: "t55"
+    });
+
+    const reply = pushPayloadData(message(1));
+    expect(reply).not.toHaveProperty("kind");
+    expect(reply).not.toHaveProperty("digestId");
+  });
+
+  it("suppresses a topic push for a digest read after enqueue", async () => {
+    const id = await insertSubscription("https://fcm.googleapis.com/wp/topic-read");
+    const digestId = await insertTopicDigest(1, true);
+    const testEnv = await pushEnv();
+    const requests: string[] = [];
+    vi.stubGlobal("fetch", async (url: string) => {
+      requests.push(url);
+      return new Response("", { status: 201 });
+    });
+
+    const queued = batch(topicMessage(id, digestId));
+    await handleQueue(queued, testEnv as typeof env, {} as ExecutionContext);
+
+    expect(requests).toEqual([]);
+    expect(queued.messages[0]?.ack).toHaveBeenCalled();
+    expect(
+      await env.DB.prepare("SELECT push_state FROM topic_digests WHERE id = ?")
+        .bind(digestId)
+        .first<{ push_state: string }>()
+    ).toMatchObject({ push_state: "suppressed" });
+  });
+
+  it("suppresses a topic push after the user unsubscribes", async () => {
+    const id = await insertSubscription("https://fcm.googleapis.com/wp/topic-unsub");
+    const digestId = await insertTopicDigest(null, false);
+    const testEnv = await pushEnv();
+    const requests: string[] = [];
+    vi.stubGlobal("fetch", async (url: string) => {
+      requests.push(url);
+      return new Response("", { status: 201 });
+    });
+
+    const queued = batch(topicMessage(id, digestId));
+    await handleQueue(queued, testEnv as typeof env, {} as ExecutionContext);
+
+    expect(requests).toEqual([]);
+    expect(queued.messages[0]?.ack).toHaveBeenCalled();
+    expect(
+      await env.DB.prepare("SELECT push_state FROM topic_digests WHERE id = ?")
+        .bind(digestId)
+        .first<{ push_state: string }>()
+    ).toMatchObject({ push_state: "suppressed" });
+  });
+
+  it("sends a topic push while the digest is unread and subscribed", async () => {
+    const id = await insertSubscription("https://fcm.googleapis.com/wp/topic-live");
+    const digestId = await insertTopicDigest(null, true);
+    const testEnv = await pushEnv();
+    const requests: string[] = [];
+    vi.stubGlobal("fetch", async (url: string) => {
+      requests.push(url);
+      return new Response("", { status: 201 });
+    });
+
+    const queued = batch(topicMessage(id, digestId));
+    await handleQueue(queued, testEnv as typeof env, {} as ExecutionContext);
+
+    expect(requests).toEqual(["https://fcm.googleapis.com/wp/topic-live"]);
+    expect(queued.messages[0]?.ack).toHaveBeenCalled();
   });
 
   it("deletes a subscription on 410 Gone", async () => {

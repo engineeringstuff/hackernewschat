@@ -10,6 +10,7 @@ import {
   vapidFingerprint
 } from "../shared/push";
 import type { PushMessage } from "../shared/queue";
+import { suppressTopicPush, topicPushIsCurrent } from "./topics/push";
 
 interface StoredSubscription {
   id: number;
@@ -69,6 +70,22 @@ async function recordPushDlq(env: Env, message: PushMessage, reason: string): Pr
     .run();
 }
 
+export function pushPayloadData(body: PushMessage): Record<string, string | number> {
+  const data: Record<string, string | number> = {
+    title: body.title,
+    body: body.body ?? "",
+    tag: body.tag,
+    url: body.url
+  };
+  if (body.kind) {
+    data.kind = body.kind;
+  }
+  if (body.digestId !== undefined) {
+    data.digestId = body.digestId;
+  }
+  return data;
+}
+
 function retryAfterSeconds(response: Response): number {
   const raw = response.headers.get("retry-after");
   const seconds = raw ? Number(raw) : NaN;
@@ -106,6 +123,14 @@ async function processMessage(
       return;
     }
 
+    if (body.kind === "topic" && body.digestId !== undefined) {
+      if (!(await topicPushIsCurrent(env, body.username, body.digestId))) {
+        await suppressTopicPush(env, body.username, body.digestId);
+        message.ack();
+        return;
+      }
+    }
+
     if (subscription.vapid_fingerprint !== vapidFingerprintValue) {
       await disableSubscription(env, subscription.id);
       await alert(env, "push_vapid_rotated", { subscriptionId: subscription.id });
@@ -127,14 +152,11 @@ async function processMessage(
       return;
     }
 
+    const data = pushPayloadData(body);
+
     const payload = await buildPushPayload(
       {
-        data: {
-          title: body.title,
-          body: body.body ?? "",
-          tag: body.tag,
-          url: body.url
-        },
+        data,
         options: {
           ttl: 86_400,
           urgency: "normal"

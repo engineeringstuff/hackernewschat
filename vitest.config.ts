@@ -33,6 +33,7 @@ export default defineConfig(async () => {
             TOKEN_HMAC_SECRET: "test-token-secret",
             PAIRING_HMAC_SECRET: "test-pairing-secret",
             CLICK_HMAC_SECRET: "test-click-secret",
+            TYPESAFE_API_KEY: "test-key",
             VAPID_PUBLIC_KEY: vapidTestKeys.publicKey,
             VAPID_PRIVATE_KEY: vapidTestKeys.privateKey,
             VAPID_SUBJECT: "mailto:test@example.com"

@@ -142,6 +142,21 @@ if [[ "$sitemap" == *"<loc>${site_origin}/news</loc>"* ]]; then
   exit 1
 fi
 
+if [[ "${SKIP_INDEXNOW_CHECK:-0}" != "1" ]]; then
+  indexnow_key="$(
+    sed -n 's/^export const INDEXNOW_KEY = "\([^"]*\)".*/\1/p' src/shared/site.ts | head -1
+  )"
+  if [[ -z "$indexnow_key" ]]; then
+    echo "Could not read INDEXNOW_KEY from src/shared/site.ts" >&2
+    exit 1
+  fi
+  indexnow_body="$(curl --max-time 30 -fsS "${BASE_URL}/${indexnow_key}.txt")"
+  if [[ "$indexnow_body" != "$indexnow_key" ]]; then
+    echo "IndexNow key file did not match the configured key" >&2
+    exit 1
+  fi
+fi
+
 robots="$(curl --max-time 30 -fsS "${BASE_URL}/robots.txt")"
 case "$robots" in
   *"Sitemap: ${site_origin}/sitemap.xml"*) ;;

@@ -5,6 +5,8 @@ import { fetchItem, fetchTree, TreeTooLargeError } from "../../shared/hn";
 import { parsePositiveInt } from "../../shared/ids";
 import { MAX_LIST_ITEMS } from "../../shared/lists";
 import { pushConfigured, vapidFingerprint, vapidKeyPairValid } from "../../shared/push";
+import { TOPICS, TOPIC_MODEL, topicConfigRevision } from "../../shared/topics";
+import { loadTopicMetrics } from "../topics/metrics";
 import { RENDER_VERSION, SANITIZER_VERSION } from "../../shared/version";
 import { cacheKey, cachedJson, cachedResponse } from "../cache";
 import { DEV_ITEM_ID, devStory, devTree } from "../dev-fixtures";
@@ -29,6 +31,10 @@ api.get("/push/config", (c) => {
 api.get("/health", rateLimit("health", 120, 60_000), async (c) => {
   c.header("Cache-Control", "no-store");
   const pushConfig = pushConfigured(c.env);
+  const showDetails = Boolean(
+    c.env.HEALTH_TOKEN && c.req.header("x-health-token") === c.env.HEALTH_TOKEN
+  );
+  const topicMetrics = showDetails ? await loadTopicMetrics(c.env) : null;
   return c.json({
     ok: true,
     environment: c.env.ENVIRONMENT,
@@ -37,6 +43,28 @@ api.get("/health", rateLimit("health", 120, 60_000), async (c) => {
     push: {
       configured: pushConfig,
       keyPairValid: pushConfig ? await vapidKeyPairValid(c.env) : false
+    },
+    topics: {
+      enabled: c.env.TOPIC_CLASSIFY_ENABLED === "1",
+      keyPresent: Boolean(c.env.TYPESAFE_API_KEY),
+      taxonomy: TOPICS.length,
+      ...(showDetails && topicMetrics
+        ? {
+            lastClassificationAt: topicMetrics.lastClassificationAt,
+            scoreRevision: topicMetrics.scoreRevision,
+            jev: {
+              requests: topicMetrics.jevRequests,
+              inputTokens: topicMetrics.jevInputTokens,
+              outputTokens: topicMetrics.jevOutputTokens,
+              today: {
+                requests: topicMetrics.jevTodayRequests,
+                inputTokens: topicMetrics.jevTodayInputTokens,
+                outputTokens: topicMetrics.jevTodayOutputTokens
+              },
+              circuitOpenUntil: topicMetrics.circuitOpenUntil
+            }
+          }
+        : {})
     },
     buildSha: c.env.BUILD_SHA ?? null,
     now: Date.now()
@@ -61,6 +89,7 @@ api.post(
         signature?: unknown;
         storyId?: unknown;
         commentId?: unknown;
+        digestId?: unknown;
       }>()
       .catch(() => null);
     const subscriptionId = typeof body?.subscriptionId === "number" ? body.subscriptionId : null;
@@ -68,6 +97,7 @@ api.post(
     const signature = typeof body?.signature === "string" ? body.signature : null;
     const commentId = typeof body?.commentId === "number" ? body.commentId : null;
     const storyId = typeof body?.storyId === "number" && body.storyId > 0 ? body.storyId : null;
+    const digestId = typeof body?.digestId === "number" ? body.digestId : null;
 
     if (
       !Number.isSafeInteger(subscriptionId) ||
@@ -79,7 +109,9 @@ api.post(
       !signature ||
       !Number.isSafeInteger(commentId) ||
       commentId === null ||
-      commentId <= 0
+      commentId <= 0 ||
+      (digestId !== null &&
+        (!Number.isSafeInteger(digestId) || digestId <= 0 || digestId !== commentId))
     ) {
       return c.json({ error: "invalid_click" }, 400);
     }
@@ -89,7 +121,9 @@ api.post(
       expiresAt,
       signature,
       storyId,
-      commentId
+      commentId,
+      digestId: digestId ?? undefined,
+      kind: digestId ? "topic" : "reply"
     }).catch(() => false);
     return c.json({ ok });
   }
@@ -342,6 +376,114 @@ api.post("/dev/seed-item", async (c) => {
   );
 
   return c.json({ ok: true, id: DEV_ITEM_ID });
+});
+
+api.post("/dev/seed-topic", async (c) => {
+  if (c.env.ENVIRONMENT !== "development") {
+    return c.json({ error: "not_found" }, 404);
+  }
+
+  const requested = c.req.query("username") ?? "devuser";
+  const username = /^[a-z0-9-]{3,32}$/.test(requested) ? requested : "devuser";
+  const now = Math.floor(Date.now() / 1000);
+  const ai = TOPICS.find((topic) => topic.id === "ai");
+  if (!ai) {
+    return c.json({ error: "missing_topic" }, 500);
+  }
+
+  const existing = await c.env.LISTS.get("lists/topstories.json");
+  const snapshot = existing
+    ? ((await existing.json()) as {
+        generatedAt?: number;
+        items?: Array<{
+          id: number;
+          title: string;
+          url?: string;
+          by?: string;
+          score?: number;
+          descendants?: number;
+        }>;
+      })
+    : null;
+  const item = snapshot?.items?.[0] ?? {
+    id: 900001,
+    title: "AI E2E story",
+    url: "https://example.com/ai-e2e",
+    by: "pg",
+    score: 1,
+    descendants: 0
+  };
+  if (!snapshot?.items?.length) {
+    await c.env.LISTS.put(
+      "lists/topstories.json",
+      JSON.stringify({ generatedAt: now, items: [item] })
+    );
+    await caches.default.delete(cacheKey(c.env.ENVIRONMENT, "snapshot", "topstories"));
+  }
+
+  await c.env.DB.batch([
+    c.env.DB.prepare(
+      `INSERT INTO story_page1
+         (story_id, first_page1_at, is_page1, title, url, author, suppress_fanout)
+       VALUES (?, ?, 1, ?, ?, ?, 0)
+       ON CONFLICT(story_id) DO UPDATE SET
+         is_page1 = 1,
+         title = excluded.title,
+         url = excluded.url,
+         suppress_fanout = 0`
+    ).bind(item.id, now, item.title, item.url ?? null, item.by ?? "pg"),
+    c.env.DB.prepare(
+      `INSERT INTO story_topic_scores
+         (story_id, topic_id, score, model, topic_revision, classified_at)
+       VALUES (?, 'ai', 0.9, ?, ?, ?)
+       ON CONFLICT(story_id, topic_id) DO UPDATE SET
+         score = excluded.score,
+         model = excluded.model,
+         topic_revision = excluded.topic_revision,
+         classified_at = excluded.classified_at`
+    ).bind(item.id, TOPIC_MODEL, ai.revision, now),
+    c.env.DB.prepare(
+      "INSERT OR IGNORE INTO topic_subscriptions (username, topic_id) VALUES (?, 'ai')"
+    ).bind(username),
+    c.env.DB.prepare("DELETE FROM topic_digest_items WHERE username = ?").bind(username),
+    c.env.DB.prepare("DELETE FROM topic_digests WHERE username = ?").bind(username)
+  ]);
+
+  const digest = await c.env.DB.prepare(
+    `INSERT INTO topic_digests (username, window_start, story_count, created_at)
+     VALUES (?, ?, 1, ?) RETURNING id`
+  )
+    .bind(username, now, now)
+    .first<{ id: number }>();
+  await c.env.DB.prepare(
+    `INSERT INTO topic_digest_items
+       (digest_id, username, story_id, topic_id, topic_label, score,
+        story_title, story_url, story_author, rank)
+     VALUES (?, ?, ?, 'ai', 'AI', 0.9, ?, ?, ?, 0)`
+  )
+    .bind(digest?.id, username, item.id, item.title, item.url ?? null, item.by ?? "pg")
+    .run();
+
+  try {
+    const origin = new URL(c.req.url).origin;
+    const revision = topicConfigRevision(c.env);
+    await caches.default.delete(
+      cacheKey(c.env.ENVIRONMENT, "html", origin, "topics-index", 1, revision)
+    );
+    await caches.default.delete(
+      cacheKey(c.env.ENVIRONMENT, "html", origin, "topic:ai", 1, revision)
+    );
+    await caches.default.delete(
+      cacheKey(c.env.ENVIRONMENT, "html", origin, "list:topstories:home", 1, revision)
+    );
+    await caches.default.delete(
+      cacheKey(c.env.ENVIRONMENT, "html", origin, "list:topstories:news", 1, revision)
+    );
+  } catch {
+    // The dev seed remains usable if the optional cache purge cannot derive config.
+  }
+
+  return c.json({ ok: true, storyId: item.id, title: item.title, url: item.url ?? null });
 });
 
 api.post("/dev/seed-session", async (c) => {

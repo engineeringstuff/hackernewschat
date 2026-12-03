@@ -27,5 +27,5 @@ fi
 npx wrangler rollback --config "$config" --message "Manual rollback of ${environment}"
 
 if [[ -n "${BASE_URL:-}" ]]; then
-  EXPECTED_ENVIRONMENT="$environment" BASE_URL="$BASE_URL" bash scripts/smoke.sh
+  SKIP_INDEXNOW_CHECK=1 EXPECTED_ENVIRONMENT="$environment" BASE_URL="$BASE_URL" bash scripts/smoke.sh
 fi

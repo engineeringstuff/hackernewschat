@@ -1,0 +1,1 @@
+ALTER TABLE push_clicks ADD COLUMN kind TEXT NOT NULL DEFAULT 'reply';

@@ -7,7 +7,7 @@ import { documentShell } from "./render";
 
 const PAGE_SIZE = 30;
 
-export type InboxFilter = "all" | "unread" | "dismissed";
+export type InboxFilter = "all" | "unread" | "dismissed" | "topics";
 
 export interface NotificationRow {
   id: number;
@@ -25,18 +25,37 @@ export interface NotificationRow {
 }
 
 export async function getUnreadCount(env: Env, username: string): Promise<number> {
-  const row = await env.DB.prepare(
-    `SELECT COUNT(*) AS n
-       FROM notifications
-      WHERE username = ?
-        AND read_at IS NULL
-        AND dismissed_at IS NULL
-        AND deleted_at IS NULL`
-  )
-    .bind(username)
-    .first<{ n: number }>();
+  if (env.TOPIC_CLASSIFY_ENABLED !== "1") {
+    const row = await env.DB.prepare(
+      `SELECT COUNT(*) AS n FROM notifications
+        WHERE username = ?
+          AND read_at IS NULL
+          AND dismissed_at IS NULL
+          AND deleted_at IS NULL`
+    )
+      .bind(username)
+      .first<{ n: number }>();
+    return row?.n ?? 0;
+  }
 
-  return row?.n ?? 0;
+  const row = await env.DB.prepare(
+    `SELECT
+       (SELECT COUNT(*) FROM notifications
+         WHERE username = ?
+           AND read_at IS NULL
+           AND dismissed_at IS NULL
+           AND deleted_at IS NULL) AS notifications,
+       (SELECT COUNT(*) FROM topic_digests
+         WHERE username = ?
+           AND read_at IS NULL
+           AND dismissed_at IS NULL
+           AND deleted_at IS NULL
+           AND story_count > 0) AS topics`
+  )
+    .bind(username, username)
+    .first<{ notifications: number; topics: number }>();
+
+  return (row?.notifications ?? 0) + (row?.topics ?? 0);
 }
 
 export async function listNotifications(
@@ -71,6 +90,82 @@ export async function listNotifications(
 
   return {
     rows: pageRows,
+    hasMore,
+    nextBefore: pageRows[pageRows.length - 1]?.id ?? null
+  };
+}
+
+export interface TopicDigestRow {
+  id: number;
+  username: string;
+  window_start: number;
+  story_count: number;
+  created_at: number;
+  read_at: number | null;
+  dismissed_at: number | null;
+}
+
+export interface TopicDigestItem {
+  digest_id: number;
+  story_id: number;
+  topic_id: string;
+  topic_label: string | null;
+  score: number;
+  story_title: string | null;
+  story_url: string | null;
+  story_author: string | null;
+  rank: number;
+}
+
+export async function listTopicDigests(
+  env: Env,
+  username: string,
+  before: number | null = null
+): Promise<{
+  rows: TopicDigestRow[];
+  items: Map<number, TopicDigestItem[]>;
+  hasMore: boolean;
+  nextBefore: number | null;
+}> {
+  const cursor = before ? " AND id < ?" : "";
+  const binds = before ? [username, before] : [username];
+  const rows = await env.DB.prepare(
+    `SELECT id, username, window_start, story_count, created_at, read_at, dismissed_at
+       FROM topic_digests
+      WHERE username = ? AND deleted_at IS NULL AND story_count > 0${cursor}
+      ORDER BY id DESC
+      LIMIT ${PAGE_SIZE + 1}`
+  )
+    .bind(...binds)
+    .all<TopicDigestRow>();
+
+  const results = rows.results ?? [];
+  const hasMore = results.length > PAGE_SIZE;
+  const pageRows = hasMore ? results.slice(0, PAGE_SIZE) : results;
+  const items = new Map<number, TopicDigestItem[]>();
+
+  if (pageRows.length > 0) {
+    const placeholders = pageRows.map(() => "?").join(", ");
+    const itemRows = await env.DB.prepare(
+      `SELECT digest_id, story_id, topic_id, topic_label, score, story_title, story_url,
+              story_author, rank
+         FROM topic_digest_items
+        WHERE digest_id IN (${placeholders})
+        ORDER BY digest_id, rank`
+    )
+      .bind(...pageRows.map((row) => row.id))
+      .all<TopicDigestItem>();
+
+    for (const item of itemRows.results ?? []) {
+      const list = items.get(item.digest_id) ?? [];
+      list.push(item);
+      items.set(item.digest_id, list);
+    }
+  }
+
+  return {
+    rows: pageRows,
+    items,
     hasMore,
     nextBefore: pageRows[pageRows.length - 1]?.id ?? null
   };
@@ -184,6 +279,100 @@ function notificationRow(row: NotificationRow): string {
   </li>`.toString();
 }
 
+function safeStoryUrl(value: string | null): string | null {
+  if (!value) {
+    return null;
+  }
+  try {
+    const url = new URL(value);
+    return url.protocol === "http:" || url.protocol === "https:" ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+function topicDigestRow(row: TopicDigestRow, items: TopicDigestItem[], csrfToken: string): string {
+  const dismissed = row.dismissed_at !== null;
+  const unread = row.read_at === null && !dismissed;
+  const itemHtml = items
+    .map((item) => {
+      const safeUrl = safeStoryUrl(item.story_url);
+      const href = safeUrl ?? `/item?id=${item.story_id}`;
+      const label = item.topic_label || item.topic_id;
+      const match = `${Math.round(item.score * 100)}% match`;
+      return html`<li>
+        <a href="${href}" ${safeUrl ? raw(' rel="noreferrer"') : ""}
+          >${item.story_title || `Story ${item.story_id}`}</a
+        >
+        <a
+          class="topic-badge"
+          href="/topic/${item.topic_id}"
+          title="${label}: ${match}"
+          aria-label="${label}: ${match}"
+          >${label}</a
+        >
+      </li>`.toString();
+    })
+    .join("");
+  const digestTopics = new Map<string, string>();
+  for (const item of items) {
+    digestTopics.set(item.topic_id, item.topic_label || item.topic_id);
+  }
+  const unsubscribeHtml = [...digestTopics]
+    .map(([topicId, label]) =>
+      html`<form method="post" action="/notifications/topics/unsubscribe" class="topic-unsubscribe">
+        <input type="hidden" name="csrf" value="${csrfToken}" />
+        <input type="hidden" name="topic" value="${topicId}" />
+        <button type="submit" class="text-button">Unsubscribe from ${label}</button>
+      </form>`.toString()
+    )
+    .join("");
+
+  const action = (name: string, label: string, hidden: boolean) =>
+    html`<form method="post" action="/notifications/topics" class="inbox-bulk">
+      <input type="hidden" name="csrf" value="${csrfToken}" />
+      <input type="hidden" name="id" value="${row.id}" />
+      <button
+        type="submit"
+        name="action"
+        value="${name}"
+        class="text-button"
+        ${hidden ? raw(" hidden") : ""}
+      >
+        ${label}
+      </button>
+    </form>`.toString();
+
+  return html`<li
+    class="notification${unread ? " is-unread" : ""}${dismissed ? " is-dismissed" : ""}"
+    data-topic-digest-id="${row.id}"
+  >
+    <div class="notification-meta">
+      <strong>Topics</strong> · ${row.story_count} ${row.story_count === 1 ? "story" : "stories"} ·
+      ${relativeTime(row.created_at)}
+      ${
+        unread
+          ? html`<span class="unread-dot" aria-hidden="true"></span
+              ><span class="sr-only">Unread.</span>`
+          : ""
+      }
+      ${dismissed ? html`<span class="dismissed-badge">Dismissed</span>` : ""}
+    </div>
+    <ul class="topic-digest-items">
+      ${raw(itemHtml)}
+    </ul>
+    <div class="notification-actions">
+      ${raw(action("read", "Mark read", !unread))} ${raw(action("dismiss", "Dismiss", dismissed))}
+      ${raw(action("restore", "Restore", !dismissed))} ${raw(action("delete", "Delete", false))}
+      <a class="text-button" href="/settings#topic-subscriptions">Manage topics</a>
+    </div>
+    ${
+      digestTopics.size > 0
+        ? html`<div class="topic-unsubscribe-links">${raw(unsubscribeHtml)}</div>`
+        : ""
+    }
+  </li>`.toString();
+}
 export interface InboxPageOptions {
   username: string;
   filter: InboxFilter;
@@ -194,6 +383,7 @@ export interface InboxPageOptions {
   unread: number;
   csrfToken: string;
   verified: boolean;
+  topicsEnabled?: boolean;
 }
 
 export function renderInboxPage(options: InboxPageOptions): string {
@@ -210,6 +400,7 @@ export function renderInboxPage(options: InboxPageOptions): string {
       ${raw(filterLink("all", options.filter, "All"))}
       ${raw(filterLink("unread", options.filter, "Unread"))}
       ${raw(filterLink("dismissed", options.filter, "Dismissed"))}
+      ${raw(filterLink("topics", options.filter, "Topics"))}
     </nav>
     <div class="inbox-toolbar">
       <form method="post" action="/notifications/read-all" class="inbox-bulk">
@@ -263,7 +454,8 @@ export function renderInboxPage(options: InboxPageOptions): string {
     title: "Inbox | Hack and Chat",
     body,
     currentPath: "/notifications",
-    noindex: true
+    noindex: true,
+    topicsEnabled: options.topicsEnabled
   });
 }
 
@@ -410,10 +602,95 @@ export function renderClaimPage(
   </div>`.toString();
 
   return documentShell({
-    title: `${signedIn ? "Your linked username" : "Claim username"} | Hack and Chat`,
+    title: "Claim username | Hack and Chat",
     body,
     currentPath: "/claim",
     noindex: true
+  });
+}
+
+export interface TopicDigestPageOptions {
+  username: string;
+  filter: InboxFilter;
+  before: number | null;
+  rows: TopicDigestRow[];
+  items: Map<number, TopicDigestItem[]>;
+  hasMore: boolean;
+  nextBefore: number | null;
+  unread: number;
+  csrfToken: string;
+  verified: boolean;
+  topicsEnabled?: boolean;
+}
+
+export function renderTopicsPage(options: TopicDigestPageOptions): string {
+  const body = html`<section class="page-heading">
+      <p class="eyebrow">Signed in as ${options.username}</p>
+      <h1>Inbox</h1>
+      <p class="muted">
+        <span id="unread-count">${options.unread}</span> unread
+        ${options.unread === 1 ? "item" : "items"}.
+        ${options.verified ? "Profile verified." : html`<a href="/claim">Verify your profile</a> for push access.`}
+      </p>
+    </section>
+    <nav class="inbox-filters" aria-label="Inbox filters">
+      ${raw(filterLink("all", options.filter, "All"))}
+      ${raw(filterLink("unread", options.filter, "Unread"))}
+      ${raw(filterLink("dismissed", options.filter, "Dismissed"))}
+      ${raw(filterLink("topics", options.filter, "Topics"))}
+    </nav>
+    <div class="inbox-toolbar">
+      <a class="text-button" href="/settings">Settings</a>
+      <form method="post" action="/notifications/topics/dismiss-all" class="inbox-bulk">
+        <input type="hidden" name="csrf" value="${options.csrfToken}" />
+        <button type="submit" class="text-button">Dismiss all</button>
+      </form>
+      <form method="post" action="/logout" class="inbox-bulk">
+        <input type="hidden" name="csrf" value="${options.csrfToken}" />
+        <button type="submit" class="text-button">Sign out</button>
+      </form>
+    </div>
+    ${
+      options.rows.length > 0
+        ? html`<ul class="notification-list">
+            ${raw(
+              options.rows
+                .map((row) =>
+                  topicDigestRow(row, options.items.get(row.id) ?? [], options.csrfToken)
+                )
+                .join("")
+            )}
+          </ul>`
+        : html`<p class="notice">
+            No topic digests yet. Subscribe to topics in
+            <a href="/settings#topic-subscriptions">Settings</a>.
+          </p>`
+    }
+    ${
+      options.before || options.hasMore
+        ? html`<nav class="pagination" aria-label="Pagination">
+            ${
+              options.before
+                ? html`<a href="/notifications?filter=topics">Newer</a>`
+                : html`<span class="pagination-disabled">Newer</span>`
+            }
+            ${
+              options.hasMore && options.nextBefore
+                ? html`<a href="/notifications?filter=topics&before=${options.nextBefore}"
+                    >Older</a
+                  >`
+                : html`<span class="pagination-disabled">Older</span>`
+            }
+          </nav>`
+        : ""
+    }`.toString();
+
+  return documentShell({
+    title: "Topics inbox | Hack and Chat",
+    body,
+    currentPath: "/notifications",
+    noindex: true,
+    topicsEnabled: options.topicsEnabled
   });
 }
 

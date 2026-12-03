@@ -26,12 +26,37 @@ function commonSettings(text) {
 }
 
 const zeroDatabaseId = /^0{8}-0{4}-0{4}-0{4}-0{12}$/;
+const topicDefaults = JSON.parse(readFileSync("config/topic-defaults.json", "utf8"));
+const topicEnvKey = (key) =>
+  `TOPIC_${key.replace(/[A-Z]/g, (letter) => `_${letter}`).toUpperCase()}`;
 const ids = {};
 let failed = false;
 
 function fail(file, message) {
   console.error(`${file}: ${message}`);
   failed = true;
+}
+
+const healthThresholds = JSON.parse(readFileSync("config/health-thresholds.json", "utf8"));
+for (const key of [
+  "notifyLagSeconds",
+  "notifyPending",
+  "notifyDlq",
+  "watchPending",
+  "pushDlq",
+  "pruneStaleSeconds",
+  "topicQueue",
+  "topicFanout",
+  "topicPending",
+  "topicDlq",
+  "topicPushBacklog",
+  "topicClassifyFailures",
+  "topicClassificationStaleSeconds"
+]) {
+  const value = healthThresholds[key];
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
+    fail("config/health-thresholds.json", `invalid ${key}`);
+  }
 }
 
 for (const environment of targets) {
@@ -75,6 +100,20 @@ for (const environment of targets) {
 
   if (databaseName !== expected) {
     fail(file, `expected D1 database_name "${expected}", found "${databaseName ?? "missing"}".`);
+  }
+
+  const topicFlag = read(/^TOPIC_CLASSIFY_ENABLED\s*=\s*"([01])"/m);
+  if (topicFlag !== "0" && topicFlag !== "1") {
+    fail(file, `expected TOPIC_CLASSIFY_ENABLED "0" or "1", found "${topicFlag ?? "missing"}".`);
+  }
+  for (const [key, value] of Object.entries(topicDefaults)) {
+    const envKey = topicEnvKey(key);
+    const actual = read(new RegExp(`^${envKey}\\s*=\\s*"([^"]*)"`, "m"));
+    if (actual === undefined) {
+      fail(file, `missing ${envKey}.`);
+    } else if (actual !== String(value)) {
+      fail(file, `expected ${envKey} "${value}", found "${actual}".`);
+    }
   }
 
   if (bucket !== `hackernewschat-lists-${environment}`) {

@@ -10,7 +10,7 @@ const CONTACT_URL = `mailto:${CONTACT_EMAIL}`;
 const SECURITY_URL = `mailto:${SECURITY_EMAIL}`;
 const ABUSE_URL = `mailto:${ABUSE_EMAIL}`;
 const DMCA_URL = `mailto:${DMCA_EMAIL}`;
-const LEGAL_UPDATED = "1 December 2026";
+const LEGAL_UPDATED = "3 December 2026";
 
 function legalPage(
   title: string,
@@ -72,6 +72,12 @@ export function renderPrivacyPage(siteOrigin: string, path = "/privacy"): string
         watch start and expiry time, and short-lived deduplication state so we can send one batched
         notification for new comments. Watches expire after 7 days.
       </li>
+      <li>
+        <strong>Topics.</strong> When topic classification is enabled, we send public story titles
+        from page 1 to TypeSafe (Jev) to classify them; we do not send your username, push data, or
+        comments. If you subscribe, we store the topic IDs you choose with your linked username and
+        the resulting digest state.
+      </li>
     </ul>
 
     <h2>Why we use it</h2>
@@ -86,11 +92,11 @@ export function renderPrivacyPage(siteOrigin: string, path = "/privacy"): string
     <h2>Sharing and subprocessors</h2>
     <p>
       We use Cloudflare for hosting, storage, and operational logs; Hacker News/Firebase and Algolia
-      for public content retrieval; browser push services (including Google FCM, Mozilla, Apple, and
-      Microsoft) to deliver encrypted notifications; and our email provider for messages you send
-      us. We do not sell personal information or share it for cross-context behavioral advertising.
-      These providers may process data in other countries under their safeguards and data-processing
-      terms.
+      for public content retrieval; TypeSafe (Jev) for optional topic classification of public story
+      titles; browser push services (including Google FCM, Mozilla, Apple, and Microsoft) to deliver
+      encrypted notifications; and our email provider for messages you send us. We do not sell
+      personal information or share it for cross-context behavioral advertising. These providers may
+      process data in other countries under their safeguards and data-processing terms.
     </p>
 
     <h2>Retention</h2>
@@ -119,6 +125,12 @@ export function renderPrivacyPage(siteOrigin: string, path = "/privacy"): string
       <li>
         Watched threads: 7 days from watching; watch deduplication rows: 8 days; pending digests are
         deleted when delivered, unwatched, or expired.
+      </li>
+      <li>
+        Topic subscriptions: retained with the linked username until you unsubscribe or delete your
+        account. Topic digests: 30 days; topic delivery markers: 90 days; pending topic candidates:
+        24 hours; topic DLQ: 30 days. Topic classification scores are pruned after stories leave
+        page 1 and no longer have a pending notification.
       </li>
       <li>Abuse rate counters: 2 days; operational logs: up to 30 days as described above.</li>
     </ul>

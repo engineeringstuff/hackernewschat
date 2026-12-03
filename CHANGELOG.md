@@ -2,6 +2,15 @@
 
 ## 0.3.5
 
+- Add topic subscriptions: page-1 title classification, story badges, a Topics digest inbox, topic
+  push delivery/click attribution, topic retention/export/purge, and staging launch suppression.
+- Add clickable topic badges with score tooltips, a topic index and filtered topic pages, badges on
+  item/thread pages, digest unsubscribe links, and read-only topic analytics.
+- Add `npm run notify:status`, Jev usage/last-classification health signals, and secret-rotation and
+  D1 Time Travel drill runbooks.
+- Harden topic delivery: enforce digest gap/daily limits, defer circuit-open classifications,
+  terminalize skipped digest pushes, attribute fan-out DLQ rows, use bounded cache versions, and
+  cache/window topic stats.
 - Add Postmark email alerts with a verified sender and end-to-end delivery coverage.
 - Migrate the operating entity to Mirrexa US LLC under Delaware law and record the legal approvals.
 - Add the About page, maker attribution, updated product copy, and expanded release documentation.

@@ -15,7 +15,7 @@ https://github.com/engineeringstuff/hackernewschat.
 - Staging: `https://test.hackandchat.com`, with its own D1/R2/queues/DO, Turnstile, and secrets,
   separate from production. Deploy tooling requires `CLOUDFLARE_ACCOUNT_ID` and
   `HACKANDCHAT_ACCOUNT_ID` to match before touching remote resources.
-- Release: tag `v0.3.5`; current code is `v92`. Production is live at
+- Release: tag `v0.3.5`; current code is `v114`. Production is live at
   `https://hackandchat.com` and reports its exact `buildSha` at `/api/health`.
 - Production: `https://hackandchat.com`, with its own D1/R2/queues and Turnstile configuration.
 - CI runs locally (`npm run ci`); GitHub Actions is manual-only while hosted billing is unresolved.
@@ -27,6 +27,10 @@ Read next:
 - [`docs/archive/01. DECISIONS.md`](docs/archive/01.%20DECISIONS.md) — ADRs and rejected alternatives.
 - [`docs/07. OPERATIONS.md`](docs/07.%20OPERATIONS.md) — deployment, alerts, retention, runbook.
 - [`docs/05. LEGAL-GATES.md`](docs/05.%20LEGAL-GATES.md) — content, trademark, privacy gates.
+- [`docs/08. TOPICS-DESIGN.md`](docs/08.%20TOPICS-DESIGN.md) — topic subscriptions, badges, digest,
+  and analytics design.
+- [`docs/09. TOPICS-IMPLEMENTATION.md`](docs/09.%20TOPICS-IMPLEMENTATION.md) — topic state machines,
+  transition SQL, bounds, ops, and Jev spike.
 - [`AGENTS.md`](AGENTS.md) — repository-specific agent conventions.
 
 ## Current state
@@ -35,9 +39,10 @@ Read next:
 - Social unfurls: absolute canonical/`og:url`, a static 1200×630 OG image, story-specific
   descriptions, `og:type=article`, and comment permalinks that jump to the comment. `/item`
   remains `noindex`.
-- Technical SEO: `robots.txt`, origin-aware `sitemap.xml`, and `llms.txt` are Worker routes;
-  JSON-LD (`WebSite`/`Organization`, `WebApplication`, `WebPage`) is emitted on the indexable
-  pages.
+- Technical SEO: `robots.txt`, origin-aware `sitemap.xml`, `llms.txt`, and the IndexNow key file are
+  Worker routes; JSON-LD (`WebSite`/`Organization`, `WebApplication`, `WebPage`) is emitted on the
+  indexable pages. Production deploys submit the sitemap URLs to IndexNow; run
+  `BASE_URL=... npm run indexnow:submit` manually when needed.
 - Waitlist: retired. The public form is removed and `/waitlist` and `/api/waitlist` return 410.
 - Claims/inbox: implemented (claims, devices, verification/recovery, pairing, backfill, Ticker
   notifications, inbox, settings, retention).
@@ -50,11 +55,17 @@ Read next:
 - Live polling: implemented (90-second meta and 10-minute summary checks, incremental refresh,
   inactivity pause with refresh on focus, longer hidden-tab backoff, load-new affordance). HTML,
   item, and tree caches are 120 seconds; meta is 90 seconds.
-- Comment threads: every comment collapses independently, and “Replies” uses the same plus/minus
-  convention. Newly loaded comments are highlighted until viewed, then cleared after 10 seconds.
-  Collapsed comment and Replies state is remembered in local storage.
+- Comment threads: root comments have a `[−]`/`[+]` collapse control that hides the root and its
+  subtree; “Replies” uses a native chevron disclosure (`▾`/`▸`) to hide children at any depth. The
+  root toggle is JS-only, while the Replies disclosure works without JavaScript. Newly loaded
+  comments are highlighted until viewed, then cleared after 10 seconds. Collapsed comment and
+  Replies state is remembered in local storage.
 - Sharing and safety: stories/comments support native share with a copy-link fallback; inbox rows can
   mute an author using private preferences.
+- Topic subscriptions: implemented (17 topics, page-1 classification, per-topic thresholds,
+  clickable badges, topic index and filtered pages, item/thread badges, digest inbox, push/click
+  attribution, read-only topic stats, account export/purge, retention, and Jev usage/last-success
+  health metrics). Staging is enabled; production is disabled pending launch gates.
 - Public launch: not cleared. Counsel approved the legal pages and content re-display; Mirrexa US
   LLC and Delaware jurisdiction are confirmed; real-browser Turnstile is complete. Trademark, DMCA
   agent registration, mailbox aliases, real-provider push, and the launch go/no-go remain.
@@ -73,6 +84,10 @@ Read next:
   Real-browser Turnstile is complete.
 - DMCA agent registration/postal/telephone, mailbox aliases, and the public-launch go/no-go are
   outstanding.
+- Topic subscriptions: TypeSafe keys are configured in staging and production; validate real digest
+  push/click, run live calibration (`npm run calibrate`) and review per-topic recommendations,
+  complete the TypeSafe/Jev legal review, make a clean topic-only commit, run the remote Time Travel
+  restore drill, and obtain production approval.
 - See [`RELEASE.md`](RELEASE.md) for the full gate and [`docs/05. LEGAL-GATES.md`](docs/05.%20LEGAL-GATES.md)
   for legal context.
 
@@ -101,12 +116,16 @@ npm test -- test/m1.test.ts # one Vitest file
 npx playwright test test/e2e/m1-ui.spec.ts
 npm run test:e2e:install
 npm run push:status staging
+npm run notify:status staging
+npm run calibrate           # live Jev calibration; requires TYPESAFE_API_KEY in .dev.vars
 npm run check:domain
 npm run vapid:generate
 ```
 
-The Playwright config starts the dev server on port 9001. Development seed routes exist only when
-`ENVIRONMENT=development`; E2E tests use unique seeded usernames to avoid shared D1 state.
+The Playwright config starts the dev server on port 9001; `dev:test` enables topics with a test key.
+Development seed routes (`seed-session`, `seed-item`, and `seed-topic`) exist only when
+`ENVIRONMENT=development`; E2E tests use unique seeded usernames and the topic seed reuses the
+current list snapshot to avoid shared R2/D1 state.
 
 ## Architecture
 
@@ -130,9 +149,12 @@ Main entry points:
 - `src/worker/index.ts` — Worker export (fetch, queue, scheduled) and environment redirect guards.
 - `src/worker/redirects.ts` — `www`/configured-host redirects.
 - `src/worker/app.ts` — Hono composition, body limit, error handling.
-- `src/worker/routes/pages.ts` — SSR pages, `robots.txt`, `sitemap.xml`, and `llms.txt`.
-- `src/worker/routes/api.ts` — read APIs, live comment summary/incremental APIs, health,
-  development seed endpoints.
+- `src/worker/routes/pages.ts` — SSR pages (including `/topics`, `/topic/:id`, and `/topics/stats`),
+  `robots.txt`, `sitemap.xml`, `llms.txt`, and the IndexNow key file.
+- `src/worker/routes/api.ts` — read APIs, live comment summary/incremental APIs, health (basic
+  public payload plus `HEALTH_TOKEN`-gated detail), and development seed endpoints.
+- `src/worker/topics/*` — capture, Jev classification, badge lookup, fan-out, digest flush, push,
+  prune, read-only stats, Jev metrics, and the `runTopicTick` orchestrator.
 - `src/worker/routes/claims.ts` — claim/verify/pair/recover/backfill APIs.
 - `src/worker/routes/account.ts` — preferences, mute, devices, push, export, purge, logout.
 - `src/worker/identity.ts` — cookies, CSRF, idle expiry, device tokens.
@@ -156,7 +178,11 @@ D1 tables are defined in `migrations/`:
 - Watch: `watched_stories` (per-user story watch and expiry), `watch_pending` (15-minute digest
   aggregation), `watch_seen` (comment deduplication).
 - Push: `push_subs` (VAPID version/fingerprint, last click, disabled state), `push_clicks`
-  (single-use signature hashes), `push_dlq` (terminal delivery failures).
+  (single-use signature hashes and `kind`), `push_dlq` (terminal delivery failures).
+- Topics: `story_page1`, `story_topic_scores`, `topic_classification_failures`,
+  `topic_classify_queue`, `topic_fanout`, `topic_pending`, `topic_notified`,
+  `topic_digests`/`topic_digest_items`, `topic_dlq`, `topic_flush_leases`, `topic_flush_due`, and
+  `topic_jev_usage` (daily token/request aggregates).
 - Preferences: `claims.prefs_json` stores reply/story notification choices, snippet preference, and
   muted authors.
 - Limits/ops: `cap_seen`, `cap_counters` (including push-hour counters), `rate_events`, `cursor`.
@@ -182,7 +208,16 @@ Important semantics:
   digest after 15 minutes; the digest is deferred while a reply is pending and skipped if a reply
   notification for the latest comment already exists.
 - Muted authors are stored in `claims.prefs_json` and applied during notification ingestion.
-- Cursors are operational state (`heartbeat`, list refresh leases, notification cursor, prune time).
+- Topic classification is page-1-only and forward-only for new topics. Scores are stored per
+  `(story_id, topic_id)` for the current model/revision; per-topic thresholds override the global
+  defaults. `/topics`, `/topic/:id`, and item/thread badges are read-only filters.
+- Topic fan-out is enqueued once per story; the flush re-derives eligibility from subscriptions and
+  current scores, creates at most one digest per user/window, and uses `topic_notified` for
+  exactly-once delivery. Topic retention is pending 24h, digests 30d, notified 90d, DLQ 30d, and Jev
+  usage 90d. Classification DLQ rows are operational (`username = NULL`); fan-out DLQ rows carry the
+  cursor username.
+- Cursors are operational state (`heartbeat`, list refresh leases, notification cursor, prune time,
+  topic revision/Jev counters).
 - UI terminology: user-facing copy says “linked username” for a claim and “add a device” for
   pairing. Table, route, and API names remain `claim`/`pair`.
 
@@ -193,7 +228,14 @@ Important semantics:
 - Cache keys must include `ENVIRONMENT`. Staging and production share a Cloudflare zone; omitting the
   environment leaks cached HTML/headers across environments. Staging sends
   `X-Robots-Tag: noindex, nofollow` environment-wide. Production is indexable by default, except
-  for routes that explicitly set noindex (item/thread/user, settings, notifications, and some APIs).
+  for routes that explicitly set noindex (item/thread/user, settings, notifications, topic pages,
+  and some APIs).
+- Topic list/topic cache keys include the loaded config revision and refresh on the HTML TTL; item
+  keys use per-story score freshness, and ETags include label/rank data. Keep the score/config
+  revisions out of the hot path when adding new badge surfaces.
+- `/api/health` exposes detailed Jev usage only with `HEALTH_TOKEN` and an `x-health-token` header.
+  `/topics/stats` is verified-user-only and read-only. Core pages and unread counts must not query
+  topic tables when `TOPIC_CLASSIFY_ENABLED` is off.
 - Session cookies are `__Host-` in remote environments; CSRF is a double-submit cookie. Origin checks
   guard state-changing requests.
 - Valid sessions mint a missing CSRF cookie on authenticated page loads. Do not reintroduce a
@@ -216,10 +258,13 @@ Important semantics:
 
 ## Generated files and versioning
 
-- `wrangler*.toml` is generated from `config/wrangler-resources.json` by `npm run wrangler:sync`.
-  Each file also carries the per-environment `SITE_ORIGIN` used for absolute canonical/social
-  URLs. Staging and production never derive it from the request `Host`; local development uses
-  the request origin so `dev` and `dev:test` ports both render matching URLs.
+- `wrangler*.toml` is generated from `config/wrangler-resources.json` and the shared
+  `config/topic-defaults.json` by `npm run wrangler:sync`. Each file also carries the
+  per-environment `SITE_ORIGIN` used for absolute canonical/social URLs. Staging and production
+  never derive it from the request `Host`; local development uses the request origin so `dev` and
+  `dev:test` ports both render matching URLs.
+- `config/health-thresholds.json` is the shared alert threshold source for cron and
+  `npm run notify:status`; `npm run check:resources` validates its shape.
 - `public/_headers` is generated by `npm run headers:sync`.
 - `public/sw-paths.js` is generated by `npm run paths:sync`.
 - `public/sw-version.js` and the `sw-build` marker in `public/sw.js` are generated by
@@ -231,7 +276,7 @@ Important semantics:
 npm run paths:sync
 npm run version:sync
 npm run headers:sync
-npm run wrangler:sync   # only after editing config/wrangler-resources.json
+npm run wrangler:sync   # after editing config/wrangler-resources.json or topic-defaults.json
 npm run ci
 ```
 
@@ -263,6 +308,12 @@ apply remote migrations before deployment.
   manually during removal, and the KV binding and tooling were removed from the repository.
 - Watched threads are story-level only, not arbitrary comment subtrees. Digests are capped at four
   pushes per hour; excess digests remain in the inbox but do not push.
-- M3 browser coverage is improved: notificationclick/subscription-change handlers and server-backed
-  polling are tested, and `coverage:public` reports app.js coverage. Service-worker line coverage
-  remains unavailable; the app.js sample is not a CI threshold.
+- Topics are classified on page 1 only; topic pages show current page-1 matches. Per-topic delivery
+  modes (digest/off/immediate) and taxonomy admin editing are deferred; only per-topic subscriptions
+  and read-only `/topics/stats` exist. Live calibration and per-topic threshold review are pending a
+  local Jev key; Jev cost is exposed as requests/tokens, not dollars. Real-device digest push/click
+  and the remote D1 Time Travel drill remain manual release checks.
+- M3 browser coverage is improved: notificationclick/subscription-change handlers, server-backed
+  polling, and the topic pages/settings/digest/stats journey are tested, and `coverage:public`
+  reports app.js coverage. Service-worker line coverage remains unavailable; the app.js sample is
+  not a CI threshold.

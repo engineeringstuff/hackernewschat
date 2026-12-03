@@ -999,7 +999,23 @@ export async function isTickerIdle(env: Env): Promise<boolean> {
        EXISTS(SELECT 1 FROM notify_pending LIMIT 1) AS pending,
        EXISTS(SELECT 1 FROM watch_pending LIMIT 1) AS watch_pending,
        EXISTS(SELECT 1 FROM notifications WHERE deleted_at IS NULL LIMIT 1) AS notifications,
-       EXISTS(SELECT 1 FROM push_subs LIMIT 1) AS push`
+       EXISTS(SELECT 1 FROM push_subs LIMIT 1) AS push,
+       EXISTS(SELECT 1 FROM topic_classify_queue WHERE next_attempt_at <= unixepoch() LIMIT 1) AS topic,
+       EXISTS(SELECT 1 FROM topic_fanout WHERE next_attempt_at <= unixepoch() LIMIT 1) AS topic_fanout,
+       EXISTS(
+         SELECT 1 FROM topic_pending
+          WHERE deferred_until IS NULL OR deferred_until <= unixepoch()
+          LIMIT 1
+       ) AS topic_pending,
+       EXISTS(
+         SELECT 1 FROM topic_digests
+          WHERE push_state IN ('pending', 'failed')
+            AND next_push_attempt_at <= unixepoch()
+            AND read_at IS NULL
+            AND dismissed_at IS NULL
+            AND deleted_at IS NULL
+          LIMIT 1
+       ) AS topic_digest`
   ).first<{
     claims: number;
     watches: number;
@@ -1007,14 +1023,30 @@ export async function isTickerIdle(env: Env): Promise<boolean> {
     watch_pending: number;
     notifications: number;
     push: number;
+    topic: number;
+    topic_fanout: number;
+    topic_pending: number;
+    topic_digest: number;
   }>();
 
   if (!row) {
     return true;
   }
 
+  const topicWork =
+    env.TOPIC_CLASSIFY_ENABLED === "1"
+      ? row.topic + row.topic_fanout + row.topic_pending + row.topic_digest
+      : 0;
+
   return (
-    row.claims + row.watches + row.pending + row.watch_pending + row.notifications + row.push === 0
+    row.claims +
+      row.watches +
+      row.pending +
+      row.watch_pending +
+      row.notifications +
+      row.push +
+      topicWork ===
+    0
   );
 }
 

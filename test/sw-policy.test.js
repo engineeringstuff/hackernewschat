@@ -7,6 +7,7 @@ import {
   normalizePathname,
   notificationClickData,
   pickNotificationClient,
+  pushActions,
   readPushPayload
 } from "../public/sw-policy.js";
 
@@ -64,6 +65,12 @@ describe("service worker cache policy", () => {
     );
   });
 
+  it("labels the notification action for topic digests", () => {
+    expect(pushActions({ kind: "topic" })).toEqual([{ action: "open", title: "Open digest" }]);
+    expect(pushActions({ kind: "reply" })).toEqual([{ action: "open", title: "Open reply" }]);
+    expect(pushActions({})).toEqual([{ action: "open", title: "Open reply" }]);
+  });
+
   it("parses push payloads defensively", () => {
     expect(readPushPayload({ data: { json: () => ({ title: "Reply" }) } })).toEqual({
       title: "Reply"
@@ -101,6 +108,26 @@ it("extracts attributed click data and a clean target", () => {
   expect(notificationClickData("https://example.com/item?id=42", origin)).toEqual({
     target: "/item?id=42",
     click: null
+  });
+});
+
+it("extracts attributed topic digest click data", () => {
+  const origin = "https://example.com";
+  expect(
+    notificationClickData(
+      "https://example.com/notifications?filter=topics&ref=push&sub=7&sig=abc&exp=99&digest=55#digest-55",
+      origin
+    )
+  ).toEqual({
+    target: "/notifications?filter=topics#digest-55",
+    click: {
+      subscriptionId: 7,
+      expiresAt: 99,
+      signature: "abc",
+      storyId: 0,
+      commentId: 55,
+      digestId: 55
+    }
   });
 });
 

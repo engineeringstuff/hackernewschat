@@ -222,9 +222,11 @@ function clickPayload(
   subscriptionId: number,
   expiresAt: number,
   storyId: number | null,
-  commentId: number
+  commentId: number,
+  kind: "reply" | "topic" | null
 ): string {
-  return `${subscriptionId}:${expiresAt}:${storyId ?? 0}:${commentId}`;
+  const value = `${subscriptionId}:${expiresAt}:${storyId ?? 0}:${commentId}`;
+  return kind ? `${kind}:${value}` : value;
 }
 
 export async function signPushClick(
@@ -232,7 +234,8 @@ export async function signPushClick(
   subscriptionId: number,
   expiresAt: number,
   storyId: number | null,
-  commentId: number
+  commentId: number,
+  kind: "reply" | "topic" = "reply"
 ): Promise<string | null> {
   if (!env.CLICK_HMAC_SECRET) {
     return null;
@@ -240,7 +243,7 @@ export async function signPushClick(
 
   const signature = await hmac(
     env.CLICK_HMAC_SECRET,
-    clickPayload(subscriptionId, expiresAt, storyId, commentId)
+    clickPayload(subscriptionId, expiresAt, storyId, commentId, kind)
   );
   return toHex(signature as Uint8Array);
 }
@@ -252,7 +255,8 @@ export async function verifyPushClick(
   signature: string,
   storyId: number | null,
   commentId: number,
-  now = Math.floor(Date.now() / 1000)
+  now = Math.floor(Date.now() / 1000),
+  kind: "reply" | "topic" = "reply"
 ): Promise<boolean> {
   if (!env.CLICK_HMAC_SECRET || expiresAt <= now) {
     return false;
@@ -265,10 +269,24 @@ export async function verifyPushClick(
 
   const valid = await hmac(
     env.CLICK_HMAC_SECRET,
-    clickPayload(subscriptionId, expiresAt, storyId, commentId),
+    clickPayload(subscriptionId, expiresAt, storyId, commentId, kind),
     bytes
   );
-  return valid === true;
+  if (valid === true) {
+    return true;
+  }
+
+  if (kind === "reply") {
+    return (
+      (await hmac(
+        env.CLICK_HMAC_SECRET,
+        clickPayload(subscriptionId, expiresAt, storyId, commentId, null),
+        bytes
+      )) === true
+    );
+  }
+
+  return false;
 }
 
 export async function hashPushClickSignature(signature: string): Promise<string> {
@@ -284,7 +302,14 @@ export async function pushClickUrl(
   now = Math.floor(Date.now() / 1000)
 ): Promise<string | null> {
   const expiresAt = now + PUSH_CLICK_TTL_SECONDS;
-  const signature = await signPushClick(env, subscriptionId, expiresAt, storyId, commentId);
+  const signature = await signPushClick(
+    env,
+    subscriptionId,
+    expiresAt,
+    storyId,
+    commentId,
+    "reply"
+  );
   if (!signature) {
     return null;
   }
@@ -292,4 +317,19 @@ export async function pushClickUrl(
   const base = storyId ? `/item?id=${storyId}` : "/notifications";
   const separator = base.includes("?") ? "&" : "?";
   return `${base}${separator}ref=push&sub=${subscriptionId}&sig=${signature}&exp=${expiresAt}&comment=${commentId}#comment-${commentId}`;
+}
+
+export async function pushDigestClickUrl(
+  env: Env,
+  subscriptionId: number,
+  digestId: number,
+  now = Math.floor(Date.now() / 1000)
+): Promise<string | null> {
+  const expiresAt = now + PUSH_CLICK_TTL_SECONDS;
+  const signature = await signPushClick(env, subscriptionId, expiresAt, null, digestId, "topic");
+  if (!signature) {
+    return null;
+  }
+
+  return `/notifications?filter=topics&ref=push&sub=${subscriptionId}&sig=${signature}&exp=${expiresAt}&digest=${digestId}#digest-${digestId}`;
 }

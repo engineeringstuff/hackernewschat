@@ -7,6 +7,8 @@ npm run typecheck:e2e
 npm run version:check
 npm run headers:check
 npm run wrangler:check
+npm run check:resources
+for script in scripts/*.sh; do bash -n "$script"; done
 npm run paths:check
 npm run lint
 npm run format:check

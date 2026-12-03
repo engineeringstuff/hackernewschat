@@ -1,0 +1,15 @@
+{
+  "notifyLagSeconds": 900,
+  "notifyPending": 500,
+  "notifyDlq": 100,
+  "watchPending": 500,
+  "pushDlq": 0,
+  "pruneStaleSeconds": 7200,
+  "topicQueue": 500,
+  "topicFanout": 500,
+  "topicPending": 5000,
+  "topicDlq": 100,
+  "topicPushBacklog": 500,
+  "topicClassifyFailures": 100,
+  "topicClassificationStaleSeconds": 1800
+}

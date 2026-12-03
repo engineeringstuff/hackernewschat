@@ -1,0 +1,410 @@
+[
+  {
+    "title": "Creating Logic Using Waves: Photonic Gates [video]",
+    "expected": ["science", "hardware"]
+  },
+  {
+    "title": "Tiny UV light chip could help shrink quantum computers",
+    "expected": ["hardware", "science"]
+  },
+  {
+    "title": "The E-ink Computing Challenge",
+    "expected": ["hardware"]
+  },
+  {
+    "title": "Show HN: ArchLang – floor plans as code, compiled to SVG/DXF/PDF",
+    "expected": ["programming", "open-source"]
+  },
+  {
+    "title": "Show HN: Simulating a 1975 dungeon board game to fix its class balance",
+    "expected": ["gaming", "programming"]
+  },
+  {
+    "title": "Bickering Buildings: A Dialogue Between the Churches of Athens in 1854",
+    "expected": []
+  },
+  {
+    "title": "HTML esoterica – en-GB vs. en_GB",
+    "expected": ["web", "programming"]
+  },
+  {
+    "title": "The Michigan Left is a clever highway fix for cutting left-turn crashes",
+    "expected": []
+  },
+  {
+    "title": "Nvidia partners with SpaceX to launch datacenters into space",
+    "expected": ["space", "hardware"]
+  },
+  {
+    "title": "NSA advises immediate transition to post-quantum cryptography",
+    "expected": ["security", "policy"]
+  },
+  {
+    "title": "The end of freelance web development",
+    "expected": ["web"]
+  },
+  {
+    "title": "What to Make of the NSA Advisory",
+    "expected": ["security", "policy"]
+  },
+  {
+    "title": "Post Quantum WireGuard, WireGuard v2, ongoing AI discoveries, and so forth",
+    "expected": ["security", "ai"]
+  },
+  {
+    "title": "After a year of tinkering, my factory is finally running smoothly",
+    "expected": ["hardware"]
+  },
+  {
+    "title": "Why the NSA Wants You to Hurry",
+    "expected": ["security", "policy"]
+  },
+  {
+    "title": "Agent harnesses need their eBPF",
+    "expected": ["ai", "programming", "linux"]
+  },
+  {
+    "title": "Jiga (YC W21) Is Hiring Staff Product Manager to Make Manufacturing Great Again",
+    "expected": ["startups"]
+  },
+  {
+    "title": "Show HN: misa77 – Up to 3x faster decompression than zstd, with better ratios",
+    "expected": ["programming", "open-source"]
+  },
+  {
+    "title": "Anatomy of an AI Kill Chain",
+    "expected": ["ai", "security"]
+  },
+  {
+    "title": "Free weekly UK online supermarket shelf-price index (CC BY 4.0 CSV)",
+    "expected": ["open-source"]
+  },
+  {
+    "title": "Cloudflare will be fully post-quantum in 2027",
+    "expected": ["security"]
+  },
+  {
+    "title": "Show HN: HyScribe – A drop-in replacement for WordPress, written in Rust",
+    "expected": ["web", "programming", "open-source"]
+  },
+  {
+    "title": "Stop It. Just Stop It",
+    "expected": []
+  },
+  {
+    "title": "All Software Sucks",
+    "expected": ["programming"]
+  },
+  {
+    "title": "Transferring Human Thoughts into Qwen",
+    "expected": ["ai"]
+  },
+  {
+    "title": "Workers' share of economic pie has slid to less than 50%",
+    "expected": ["policy"]
+  },
+  {
+    "title": "What formal verification is in reality",
+    "expected": ["programming"]
+  },
+  {
+    "title": "Show HN: Nixorium – NixOS fleet management, in daily use in my school's labs",
+    "expected": ["linux", "open-source", "programming"]
+  },
+  {
+    "title": "Bayer's 'Feed a Bee' campaign was used to fight bee protections",
+    "expected": ["climate", "policy"]
+  },
+  {
+    "title": "1 in 3 Americans skip medical care in recent months due to cost, per Gallup poll",
+    "expected": ["health", "policy"]
+  },
+  {
+    "title": "Postgres 18 adds asynchronous I/O for sequential scans",
+    "expected": ["databases"]
+  },
+  {
+    "title": "SQLite is not a toy database",
+    "expected": ["databases"]
+  },
+  {
+    "title": "Building a hobby operating system in Rust",
+    "expected": ["programming"]
+  },
+  {
+    "title": "Linux 6.12 improves real-time scheduling",
+    "expected": ["linux"]
+  },
+  {
+    "title": "Apple announces M5 chips with faster neural engines",
+    "expected": ["apple", "hardware", "ai"]
+  },
+  {
+    "title": "Why we migrated from Kubernetes to systemd units",
+    "expected": ["linux", "programming"]
+  },
+  {
+    "title": "EU fines Meta over ad-targeting consent",
+    "expected": ["policy"]
+  },
+  {
+    "title": "Bitcoin ETF inflows hit record as halving approaches",
+    "expected": ["cryptocurrency"]
+  },
+  {
+    "title": "Ethereum's next upgrade cuts rollup costs",
+    "expected": ["cryptocurrency"]
+  },
+  {
+    "title": "A new malaria vaccine shows 90% efficacy in trial",
+    "expected": ["health", "science"]
+  },
+  {
+    "title": "Study links ultra-processed food to cardiovascular risk",
+    "expected": ["health", "science"]
+  },
+  {
+    "title": "Solar and wind now supply 40% of EU electricity",
+    "expected": ["climate"]
+  },
+  {
+    "title": "Heat pumps are outselling gas boilers in Norway",
+    "expected": ["climate"]
+  },
+  {
+    "title": "SpaceX Starship completes first orbital refueling test",
+    "expected": ["space"]
+  },
+  {
+    "title": "James Webb telescope spots water vapor around distant planet",
+    "expected": ["space", "science"]
+  },
+  {
+    "title": "A practical guide to WebAssembly components",
+    "expected": ["web", "programming"]
+  },
+  {
+    "title": "CSS anchor positioning lands in all major browsers",
+    "expected": ["web"]
+  },
+  {
+    "title": "Firefox rolls out vertical tabs and tab groups",
+    "expected": ["web"]
+  },
+  {
+    "title": "OpenSSL 3.5 ships post-quantum key exchange",
+    "expected": ["security", "open-source"]
+  },
+  {
+    "title": "Critical RCE in popular image library patched",
+    "expected": ["security"]
+  },
+  {
+    "title": "Show HN: Local-first note app with CRDT sync",
+    "expected": ["programming", "open-source", "web"]
+  },
+  {
+    "title": "The economics of open-source maintainership",
+    "expected": ["open-source", "startups"]
+  },
+  {
+    "title": "Why seed rounds are getting smaller",
+    "expected": ["startups"]
+  },
+  {
+    "title": "Show HN: A tiny game engine for fantasy consoles",
+    "expected": ["gaming", "programming"]
+  },
+  {
+    "title": "Nintendo sues emulator developer over piracy",
+    "expected": ["gaming", "policy"]
+  },
+  {
+    "title": "RISC-V servers are finally shipping in volume",
+    "expected": ["hardware", "linux"]
+  },
+  {
+    "title": "A look inside TSMC's 2nm process",
+    "expected": ["hardware", "science"]
+  },
+  {
+    "title": "AI agents are changing how we debug code",
+    "expected": ["ai", "programming"]
+  },
+  {
+    "title": "New study finds microplastics in human brains",
+    "expected": ["health", "science"]
+  },
+  {
+    "title": "The case for national digital ID",
+    "expected": ["policy", "security"]
+  },
+  {
+    "title": "The best coffee grinders for 2026",
+    "expected": []
+  },
+  {
+    "title": "A history of the pencil",
+    "expected": []
+  },
+  {
+    "title": "Postgres 19 preview brings faster vacuuming",
+    "expected": ["databases"]
+  },
+  {
+    "title": "DuckDB is eating the analytics workload",
+    "expected": ["databases"]
+  },
+  {
+    "title": "A deep dive into B-tree page splits",
+    "expected": ["databases", "programming"]
+  },
+  {
+    "title": "Writing a tiny compiler for a stack machine",
+    "expected": ["programming"]
+  },
+  {
+    "title": "The case for boring programming languages",
+    "expected": ["programming"]
+  },
+  {
+    "title": "Rust 1.90 stabilizes async closures",
+    "expected": ["programming", "open-source"]
+  },
+  {
+    "title": "Linux kernel 6.15 ships new scheduler tuning",
+    "expected": ["linux"]
+  },
+  {
+    "title": "Wayland 1.24 fixes fractional scaling",
+    "expected": ["linux", "web"]
+  },
+  {
+    "title": "A minimal Linux desktop in 100 packages",
+    "expected": ["linux", "open-source"]
+  },
+  {
+    "title": "Apple opens a repair program for older Macs",
+    "expected": ["apple", "policy"]
+  },
+  {
+    "title": "The M5 MacBook Air review",
+    "expected": ["apple", "hardware"]
+  },
+  {
+    "title": "Why ARM servers are finally winning",
+    "expected": ["hardware", "linux"]
+  },
+  {
+    "title": "Inside a modern SSD controller",
+    "expected": ["hardware"]
+  },
+  {
+    "title": "EU regulators open a probe into cloud licensing",
+    "expected": ["policy", "startups"]
+  },
+  {
+    "title": "The US passes a new online privacy bill",
+    "expected": ["policy", "security"]
+  },
+  {
+    "title": "A court rules on API copyrightability",
+    "expected": ["policy", "open-source"]
+  },
+  {
+    "title": "Bitcoin miners face new energy rules",
+    "expected": ["cryptocurrency", "climate"]
+  },
+  {
+    "title": "Solana outage sparks validator debate",
+    "expected": ["cryptocurrency"]
+  },
+  {
+    "title": "Stablecoin regulation reaches the Senate",
+    "expected": ["cryptocurrency", "policy"]
+  },
+  {
+    "title": "A new battery chemistry promises faster charging",
+    "expected": ["science", "climate"]
+  },
+  {
+    "title": "CRISPR trial treats a rare blood disorder",
+    "expected": ["health", "science"]
+  },
+  {
+    "title": "Sleep and memory: what the latest study shows",
+    "expected": ["health", "science"]
+  },
+  {
+    "title": "The rebound of nuclear power in Europe",
+    "expected": ["climate", "policy"]
+  },
+  {
+    "title": "A cheap sensor network for urban heat",
+    "expected": ["climate", "hardware"]
+  },
+  {
+    "title": "Ariane 6 completes its first commercial launch",
+    "expected": ["space"]
+  },
+  {
+    "title": "A lunar lander survives the night",
+    "expected": ["space", "science"]
+  },
+  {
+    "title": "How telescopes measure exoplanet atmospheres",
+    "expected": ["space", "science"]
+  },
+  {
+    "title": "The web is getting faster, not slower",
+    "expected": ["web"]
+  },
+  {
+    "title": "Browser vendors agree on a new storage API",
+    "expected": ["web", "policy"]
+  },
+  {
+    "title": "A practical guide to HTTP/3 debugging",
+    "expected": ["web", "programming"]
+  },
+  {
+    "title": "A supply-chain attack hits a popular npm package",
+    "expected": ["security", "open-source"]
+  },
+  {
+    "title": "Passkeys are finally replacing passwords",
+    "expected": ["security", "web"]
+  },
+  {
+    "title": "A bug in a TLS library exposes session keys",
+    "expected": ["security"]
+  },
+  {
+    "title": "Show HN: A self-hosted feed reader",
+    "expected": ["web", "open-source"]
+  },
+  {
+    "title": "Maintaining a database driver for a decade",
+    "expected": ["open-source", "databases"]
+  },
+  {
+    "title": "Why developer tools are becoming open source",
+    "expected": ["open-source", "startups"]
+  },
+  {
+    "title": "Seed investors are betting on smaller rounds",
+    "expected": ["startups"]
+  },
+  {
+    "title": "A postmortem of a failed startup acquisition",
+    "expected": ["startups"]
+  },
+  {
+    "title": "Speedrunning a classic platformer with TAS",
+    "expected": ["gaming"]
+  },
+  {
+    "title": "A studio explains its switch to Godot",
+    "expected": ["gaming", "open-source"]
+  }
+]

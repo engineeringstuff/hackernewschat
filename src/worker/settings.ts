@@ -29,6 +29,8 @@ export interface SettingsPageOptions {
   pushPublicKey?: string;
   pushSubscribed: boolean;
   securityAlerts?: Array<{ kind: string; createdAt: number }>;
+  topics?: Array<{ id: string; label: string; subscribed: boolean }>;
+  topicsEnabled?: boolean;
 }
 
 function checkbox(name: string, label: string, checked: boolean): string {
@@ -36,6 +38,69 @@ function checkbox(name: string, label: string, checked: boolean): string {
     <input type="checkbox" name="${name}" ${checked ? raw(" checked") : ""} />
     <span>${label}</span>
   </label>`.toString();
+}
+
+function topicCheckbox(topic: { id: string; label: string; subscribed: boolean }): string {
+  return html`<label class="checkbox-row">
+    <input
+      type="checkbox"
+      name="topic"
+      value="${topic.id}"
+      ${topic.subscribed ? raw(" checked") : ""}
+    />
+    <span>${topic.label}</span>
+  </label>`.toString();
+}
+
+export const TOPIC_GROUPS: ReadonlyArray<{ label: string; ids: readonly string[] }> = [
+  {
+    label: "Technology",
+    ids: [
+      "ai",
+      "programming",
+      "open-source",
+      "web",
+      "databases",
+      "linux",
+      "hardware",
+      "apple",
+      "security"
+    ]
+  },
+  { label: "Science & Space", ids: ["science", "space", "climate", "health"] },
+  { label: "Business & Policy", ids: ["startups", "policy", "cryptocurrency"] },
+  { label: "Culture", ids: ["gaming"] }
+];
+
+function topicGroupHtml(topics: SettingsPageOptions["topics"]): string {
+  const list = topics ?? [];
+  const byId = new Map(list.map((topic) => [topic.id, topic]));
+  const used = new Set<string>();
+  const groups = TOPIC_GROUPS.map((group) => {
+    const entries = group.ids
+      .map((id) => byId.get(id))
+      .filter((topic): topic is { id: string; label: string; subscribed: boolean } =>
+        Boolean(topic)
+      );
+    for (const topic of entries) {
+      used.add(topic.id);
+    }
+    return { label: group.label, entries };
+  }).filter((group) => group.entries.length > 0);
+
+  const rest = list.filter((topic) => !used.has(topic.id));
+  if (rest.length > 0) {
+    groups.push({ label: "More", entries: rest });
+  }
+
+  return groups
+    .map((group) =>
+      html`<fieldset class="topic-group">
+        <legend>${group.label}</legend>
+        ${raw(group.entries.map(topicCheckbox).join(""))}
+      </fieldset>`.toString()
+    )
+    .join("");
 }
 
 export function renderSettingsPage(options: SettingsPageOptions): string {
@@ -113,6 +178,26 @@ ${options.prefs.mutes.join("\n")}</textarea>
       </form>
       <p id="settings-prefs-status" class="muted" role="status" aria-live="polite"></p>
     </section>
+    ${
+      options.verified && options.topicsEnabled
+        ? html`<section class="settings-section" id="topic-subscriptions">
+            <h2>Topics</h2>
+            <p class="muted">
+              Get one digest when a story on page 1 matches a topic. Unsubscribe at any time.
+            </p>
+            ${
+              (options.topics ?? []).length > 0
+                ? html`<form method="post" action="/settings/topics" class="stack-form">
+                    <input type="hidden" name="csrf" value="${options.csrfToken}" />
+                    ${raw(topicGroupHtml(options.topics))}
+                    <button type="submit">Save topics</button>
+                  </form>`
+                : html`<p class="muted">No topics are available yet.</p>`
+            }
+            <p class="muted"><a href="/topics/stats">View topic stats</a></p>
+          </section>`
+        : ""
+    }
     <section class="settings-section">
       <h2>Push notifications</h2>
       <p class="muted">
@@ -266,6 +351,7 @@ ${options.prefs.mutes.join("\n")}</textarea>
     title: "Settings | Hack and Chat",
     body,
     currentPath: "/settings",
-    noindex: true
+    noindex: true,
+    topicsEnabled: options.topicsEnabled
   });
 }

@@ -1,0 +1,43 @@
+{
+  "request": {
+    "model": "jev-1.13.0",
+    "state": {
+      "title": "Show HN: I built a tiny Web Push service for Hacker News replies"
+    },
+    "questions": {
+      "ai": {
+        "type": "noul",
+        "instructions": "Is this story title primarily about artificial intelligence or machine learning?",
+        "criteria": {
+          "true": "The title is mainly about AI, machine learning, models, or agents.",
+          "false": "AI is not the main subject, or the title is about another field."
+        }
+      },
+      "security": {
+        "type": "noul",
+        "instructions": "Is this story title primarily about computer security?",
+        "criteria": {
+          "true": "The title is mainly about vulnerabilities, breaches, or security tooling.",
+          "false": "Security is not the main subject."
+        }
+      }
+    }
+  },
+  "response": {
+    "model": "jev-1.13.0",
+    "answers": {
+      "ai": {
+        "type": "noul",
+        "noul": 0.02
+      },
+      "security": {
+        "type": "noul",
+        "noul": 0.03
+      }
+    },
+    "usage": {
+      "input_tokens": 398,
+      "output_tokens": 36
+    }
+  }
+}

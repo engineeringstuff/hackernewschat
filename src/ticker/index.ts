@@ -1,6 +1,8 @@
 import { DurableObject } from "cloudflare:workers";
 import type { Env } from "../shared/env";
 import { errorMessage, log } from "../shared/log";
+import { loadTopicConfig } from "../shared/topics";
+import { runTopicTick } from "../worker/topics/worker";
 import { isTickerIdle, markNotificationIdle, runNotificationTick } from "./ingest";
 import { revalidateDeletedNotifications } from "./revalidate";
 
@@ -45,12 +47,26 @@ export class Ticker extends DurableObject<Env> {
     }
 
     try {
-      if (idle) {
-        await markNotificationIdle(this.env, Math.floor(Date.now() / 1000));
-      } else {
-        await runNotificationTick(this.env);
-        await revalidateDeletedNotifications(this.env);
+      try {
+        if (idle) {
+          await markNotificationIdle(this.env, Math.floor(Date.now() / 1000));
+        } else {
+          await runNotificationTick(this.env);
+          await revalidateDeletedNotifications(this.env);
+        }
+      } catch (error) {
+        log("error", "ticker_notification_failed", { error: errorMessage(error) });
       }
+
+      if (this.env.TOPIC_CLASSIFY_ENABLED === "1") {
+        try {
+          const topicConfig = loadTopicConfig(this.env);
+          await runTopicTick(this.env, topicConfig);
+        } catch (error) {
+          log("error", "topic_tick_failed", { error: errorMessage(error) });
+        }
+      }
+
       await this.tick();
     } catch (error) {
       log("error", "ticker_tick_failed", { error: errorMessage(error) });

@@ -11,9 +11,11 @@ import {
   SITE_DESCRIPTION,
   SITE_NAME
 } from "../shared/site";
-import { relativeTime } from "../shared/time";
+import { compactRelativeTime, relativeTime } from "../shared/time";
+import { RENDER_VERSION } from "../shared/version";
 import { PAGE_SIZE } from "../shared/lists";
 import type { ListSnapshot, StorySummary } from "../shared/lists";
+import type { TopicBadge } from "../shared/topics";
 import type { AlgoliaItem, HnItem } from "../shared/hn";
 import type { CommentNode, CommentTree } from "./comments";
 
@@ -25,6 +27,8 @@ interface DocumentOptions {
   currentPath?: string;
   canonicalPath?: string;
   noindex?: boolean;
+  homeIntro?: boolean;
+  topicsEnabled?: boolean;
   siteOrigin?: string;
   ogType?: "website" | "article";
   jsonLd?: Record<string, unknown>;
@@ -102,9 +106,15 @@ export function documentShell(options: DocumentOptions): string {
         <link rel="icon" sizes="192x192" href="/icon-192.png" type="image/png" />
         <link rel="icon" sizes="32x32" href="/favicon-32.png" type="image/png" />
         <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-        <script src="/theme-init.js"></script>
-        <script src="/reading-init.js"></script>
-        <link rel="stylesheet" href="/styles.css" />
+        <script src="/theme-init.js?v=${RENDER_VERSION}"></script>
+        <script src="/reading-init.js?v=${RENDER_VERSION}"></script>
+        <script src="/site-notice-init.js?v=${RENDER_VERSION}"></script>
+        ${
+          options.homeIntro
+            ? raw(`<script src="/home-intro-init.js?v=${RENDER_VERSION}"></script>`)
+            : ""
+        }
+        <link rel="stylesheet" href="/styles.css?v=${RENDER_VERSION}" />
         <meta id="theme-color" name="theme-color" content="#2dd4bf" />
       </head>
       <body>
@@ -114,6 +124,7 @@ export function documentShell(options: DocumentOptions): string {
           <nav aria-label="Primary">
             ${raw(navLink("/news", "Top", currentPath))}
             ${raw(navLink("/newest", "Newest", currentPath))}
+            ${options.topicsEnabled ? raw(navLink("/topics", "Topics", currentPath)) : ""}
             ${raw(navLink("/notifications", "Inbox", currentPath, false, true))}
             <a
               id="settings-link"
@@ -157,16 +168,36 @@ export function documentShell(options: DocumentOptions): string {
             </a>
           </div>
         </header>
-        <div class="site-notice">
+        <div class="site-notice" data-site-notice>
           <span
             >Unofficial Hacker News companion — get notified on comment replies,
             <a href="/about">and more</a>.</span
           >
+          <button
+            type="button"
+            class="site-notice-dismiss"
+            data-dismiss-site-notice
+            aria-label="Dismiss site notice"
+            title="Dismiss"
+          >
+            <span aria-hidden="true">×</span>
+          </button>
         </div>
-        <p id="ios-install" class="install-note muted" hidden>
-          To get push notifications on iPhone or iPad, add Hack and Chat to your Home Screen: tap
-          Share → Add to Home Screen, then open the installed app and enable push in Settings.
-        </p>
+        <div id="ios-install" class="install-note muted" hidden>
+          <p>
+            To get push notifications on iPhone or iPad, add Hack and Chat to your Home Screen: tap
+            Share → Add to Home Screen, then open the installed app and enable push in Settings.
+          </p>
+          <button
+            type="button"
+            class="install-note-dismiss"
+            data-dismiss-ios-install
+            aria-label="Dismiss install hint"
+            title="Dismiss"
+          >
+            <span aria-hidden="true">×</span>
+          </button>
+        </div>
         <p id="desktop-install" class="install-note muted" hidden></p>
         <main id="main" tabindex="-1">${raw(options.body)}</main>
         <div id="live-region" class="sr-only" aria-live="polite" aria-atomic="true"></div>
@@ -197,7 +228,7 @@ export function documentShell(options: DocumentOptions): string {
             </a>
           </p>
         </footer>
-        <script src="/app.js" defer></script>
+        <script src="/app.js?v=${RENDER_VERSION}" defer></script>
       </body>
     </html>`.toString();
 }
@@ -224,13 +255,28 @@ function storyHref(item: StorySummary): { href: string; external: boolean } {
   return { href: `/item?id=${item.id}`, external: false };
 }
 
-function storyRow(item: StorySummary, rank: number): string {
+function topicBadgeLink(badge: TopicBadge): string {
+  const match = badge.score !== undefined ? `${Math.round(badge.score * 100)}% match` : "";
+  const label = match ? `${badge.label}: ${match}` : `${badge.label} topic`;
+  return html`<a
+    class="topic-badge"
+    href="/topic/${badge.id}"
+    title="${label}"
+    aria-label="${label}"
+    >${badge.label}</a
+  >`.toString();
+}
+
+function storyRow(item: StorySummary, rank: number, badges?: readonly TopicBadge[]): string {
   const { href, external } = storyHref(item);
   const points = item.score ?? 0;
   const comments = item.descendants ?? 0;
   const author = item.by ?? "unknown";
   const age = item.time ? relativeTime(item.time) : "";
   const commentsLabel = comments > 0 ? `${comments} comments` : "discuss";
+  const badgeHtml = badges?.length
+    ? `<span class="topic-badges" aria-label="Topics">${badges.map(topicBadgeLink).join("")}</span>`
+    : "";
 
   let domain = "";
   if (external && item.url) {
@@ -254,6 +300,7 @@ function storyRow(item: StorySummary, rank: number): string {
             >`
           : ""
       }
+      ${raw(badgeHtml)}
       <p class="meta">
         ${points} ${points === 1 ? "point" : "points"} by ${author}${age ? ` ${age}` : ""} |
         <a
@@ -296,6 +343,8 @@ export interface ListPageOptions {
   snapshot: ListSnapshot | null;
   currentPath: string;
   siteOrigin: string;
+  topicsEnabled?: boolean;
+  topicLabels?: ReadonlyMap<number, readonly TopicBadge[]>;
 }
 
 export function renderAboutPage(siteOrigin: string): string {
@@ -382,23 +431,57 @@ export function renderListPage(options: ListPageOptions): string {
     ? Math.max(1, Math.ceil(options.snapshot.items.length / PAGE_SIZE))
     : 1;
 
-  const rows = items.map((item, index) => storyRow(item, start + index + 1)).join("");
+  const rows = items
+    .map((item, index) => storyRow(item, start + index + 1, options.topicLabels?.get(item.id)))
+    .join("");
   const showIntro = isHome;
 
   const body = html`<div class="list-page">
-    <section class="page-heading">
-      <h1>${heading}</h1>
-      <p class="muted">Headlines open the original article; comments open the discussion.</p>
-    </section>
+    <h1 class="sr-only">${heading}</h1>
     ${
       showIntro
-        ? html`<aside class="home-intro">
-            <p>
-              <strong>Hacker News replies by Web Push.</strong>
-              Private inbox, story watches, and live threads — no HN password.
-              <a href="/notifications">Open your inbox</a> ·
-              <a href="/claim">Link your username</a> ·
-              <a href="/about">How it works</a>
+        ? html`<aside class="home-intro" aria-labelledby="home-intro-title">
+            <div class="home-intro-top">
+              <div>
+                <h2 id="home-intro-title">Your HN replies, without the login.</h2>
+              </div>
+              <button
+                type="button"
+                class="home-intro-dismiss"
+                data-dismiss-home-intro
+                aria-label="Dismiss introduction"
+                title="Dismiss"
+              >
+                <span aria-hidden="true">×</span>
+              </button>
+            </div>
+            <ul class="home-intro-benefits">
+              <li>
+                <strong>Private inbox</strong>
+                <span>Replies and watched stories in one place.</span>
+              </li>
+              <li>
+                <strong>Optional push</strong>
+                <span>Desktop and installed mobile apps.</span>
+              </li>
+              <li>
+                <strong>Story watches</strong>
+                <span>Digests for up to 10 stories.</span>
+              </li>
+              <li>
+                <strong>Live threads</strong>
+                <span>Collapsible comments, new highlights.</span>
+              </li>
+            </ul>
+            <p class="home-intro-note">
+              No password, ads, or tracking — replies and votes stay on HN.
+            </p>
+            <p class="home-intro-actions">
+              <a class="button-link" href="/claim">Link your username</a>
+              <a class="button-link secondary" href="/about">How it works</a>
+            </p>
+            <p class="home-intro-already">
+              <a href="/notifications">Already linked? Open your inbox</a>
             </p>
           </aside>`
         : ""
@@ -420,8 +503,103 @@ export function renderListPage(options: ListPageOptions): string {
     body,
     currentPath: options.currentPath,
     canonicalPath,
+    homeIntro: showIntro,
+    topicsEnabled: options.topicsEnabled,
     siteOrigin: options.siteOrigin,
     jsonLd: isHome ? websiteJsonLd(options.siteOrigin) : undefined
+  });
+}
+
+export interface TopicsIndexPageOptions {
+  topics: readonly { id: string; label: string }[];
+  counts?: ReadonlyMap<string, number>;
+  siteOrigin: string;
+  currentPath?: string;
+}
+
+export function renderTopicsIndexPage(options: TopicsIndexPageOptions): string {
+  const items = options.topics
+    .map((topic) => {
+      const count = options.counts?.get(topic.id) ?? 0;
+      return html`<li>
+        <a class="topic-index-link" href="/topic/${topic.id}">
+          <span>${topic.label}</span>
+          <span class="muted">${count} page-1 ${count === 1 ? "story" : "stories"}</span>
+        </a>
+      </li>`.toString();
+    })
+    .join("");
+
+  const body = html`<div class="topic-page">
+    <section class="page-heading">
+      <p class="eyebrow">Topics</p>
+      <h1>Browse by topic</h1>
+      <p class="muted">
+        Stories are classified when they reach topstories page 1. Topic pages show the current
+        page-1 matches.
+      </p>
+    </section>
+    ${
+      options.topics.length > 0
+        ? html`<ul class="topic-index">
+            ${raw(items)}
+          </ul>`
+        : html`<p class="notice">No topics are available yet.</p>`
+    }
+    <p class="muted"><a href="/news">Back to top stories</a></p>
+  </div>`.toString();
+
+  return documentShell({
+    title: `Topics | ${SITE_NAME}`,
+    description: "Browse Hacker News page-1 stories by topic.",
+    body,
+    currentPath: options.currentPath ?? "/topics",
+    noindex: true,
+    topicsEnabled: true,
+    siteOrigin: options.siteOrigin
+  });
+}
+
+export interface TopicPageOptions {
+  topic: { id: string; label: string };
+  items: readonly StorySummary[];
+  topicLabels?: ReadonlyMap<number, readonly TopicBadge[]>;
+  ranks?: ReadonlyMap<number, number>;
+  siteOrigin: string;
+  currentPath?: string;
+}
+
+export function renderTopicPage(options: TopicPageOptions): string {
+  const rows = options.items
+    .map((item, index) =>
+      storyRow(item, options.ranks?.get(item.id) ?? index + 1, options.topicLabels?.get(item.id))
+    )
+    .join("");
+
+  const body = html`<div class="topic-page">
+    <p class="breadcrumb"><a href="/topics">← All topics</a> · <a href="/news">Top stories</a></p>
+    <section class="page-heading">
+      <p class="eyebrow">Topic</p>
+      <h1>${options.topic.label}</h1>
+      <p class="muted">Page-1 stories matched to ${options.topic.label}.</p>
+    </section>
+    ${
+      options.items.length > 0
+        ? html`<ol class="story-list">
+            ${raw(rows)}
+          </ol>`
+        : html`<p class="notice">No page-1 stories match this topic right now.</p>`
+    }
+  </div>`.toString();
+
+  return documentShell({
+    title: `${options.topic.label} | ${SITE_NAME}`,
+    description: `Hacker News page-1 stories matched to ${options.topic.label}.`,
+    body,
+    currentPath: options.currentPath ?? `/topic/${options.topic.id}`,
+    noindex: true,
+    topicsEnabled: true,
+    siteOrigin: options.siteOrigin
   });
 }
 
@@ -432,11 +610,8 @@ function renderComment(node: CommentNode, storyId: number, depth = 0): string {
       >`
     : html`<span class="muted">unknown</span>`;
   const body = node.deleted ? html`<p class="muted">[deleted]</p>` : raw(node.text);
-  const parent =
-    node.parentId !== null && node.parentId !== storyId
-      ? html` | <a href="/item?id=${node.parentId}">parent</a>`
-      : "";
   const firstChild = node.children[0];
+  const showToggle = depth === 0;
   const replies =
     node.children.length === 0 || !firstChild
       ? ""
@@ -457,49 +632,54 @@ function renderComment(node: CommentNode, storyId: number, depth = 0): string {
 
   return html`<li class="comment" id="comment-${node.id}">
     <div class="comment-meta">
-      <button
-        type="button"
-        class="comment-toggle"
-        data-comment-id="${node.id}"
-        data-author="${node.author ?? "unknown"}"
-        aria-expanded="true"
-        aria-controls="comment-body-${node.id}"
-        aria-label="Collapse comment by ${node.author ?? "unknown"}"
-        title="Collapse comment"
-        hidden
-      >
-        −
-      </button>
-      ${author} |
-      <a href="/item?id=${node.id}"
-        ><time datetime="${new Date(node.createdAt * 1000).toISOString()}"
-          >${relativeTime(node.createdAt)}</time
-        ></a
-      >
-      ${parent} |
-      <a href="/reply?id=${node.id}" rel="noreferrer"
-        >reply on HN<span class="external-mark" aria-hidden="true">&nbsp;↗</span
-        ><span class="sr-only"> (opens Hacker News)</span></a
-      >
-      |
-      <a
-        href="${HN_ORIGIN}/vote?id=${node.id}&how=up&goto=${encodeURIComponent(
-          `item?id=${storyId}`
-        )}#${node.id}"
-        rel="noreferrer"
-        >vote on HN<span class="external-mark" aria-hidden="true">&nbsp;↗</span
-        ><span class="sr-only"> (opens Hacker News)</span></a
-      >
-      |
-      <button
-        type="button"
-        class="share-button"
-        data-share-path="/item?id=${node.id}#comment-${node.id}"
-        aria-label="Share comment by ${node.author ?? "unknown"}"
-        hidden
-      >
-        Share
-      </button>
+      <span class="comment-meta-main">
+        ${
+          showToggle
+            ? html`<button
+                type="button"
+                class="comment-toggle"
+                data-comment-id="${node.id}"
+                data-author="${node.author ?? "unknown"}"
+                aria-expanded="true"
+                aria-controls="comment-body-${node.id}"
+                aria-label="Collapse comment by ${node.author ?? "unknown"}"
+                title="Collapse comment"
+                data-collapse-pending
+              >
+                [−]
+              </button>`
+            : ""
+        }
+        ${author}
+        <a href="/item?id=${node.id}" aria-label="${relativeTime(node.createdAt)}"
+          ><time datetime="${new Date(node.createdAt * 1000).toISOString()}"
+            >${compactRelativeTime(node.createdAt)}</time
+          ></a
+        >
+      </span>
+      <span class="comment-actions">
+        <a href="/reply?id=${node.id}" rel="noreferrer"
+          >reply<span class="external-mark" aria-hidden="true">&nbsp;↗</span
+          ><span class="sr-only"> on Hacker News</span></a
+        >
+        <a
+          href="${HN_ORIGIN}/vote?id=${node.id}&how=up&goto=${encodeURIComponent(
+            `item?id=${storyId}`
+          )}#${node.id}"
+          rel="noreferrer"
+          >vote<span class="external-mark" aria-hidden="true">&nbsp;↗</span
+          ><span class="sr-only"> on Hacker News</span></a
+        >
+        <button
+          type="button"
+          class="share-button"
+          data-share-path="/item?id=${node.id}#comment-${node.id}"
+          aria-label="Share comment by ${node.author ?? "unknown"}"
+          hidden
+        >
+          Share
+        </button>
+      </span>
     </div>
     <div id="comment-body-${node.id}" class="comment-body">
       <div class="comment-text">${body}</div>
@@ -519,6 +699,8 @@ export interface ItemPageOptions {
   lastCommentCreatedAt?: number;
   currentPath: string;
   siteOrigin: string;
+  topicsEnabled?: boolean;
+  topicLabels?: readonly TopicBadge[];
 }
 
 export function renderItemPage(options: ItemPageOptions): string {
@@ -583,37 +765,43 @@ export function renderItemPage(options: ItemPageOptions): string {
     </p>
     <header class="page-heading">
       <h1>${titleLink}</h1>
+      ${
+        options.topicLabels && options.topicLabels.length > 0
+          ? html`<div class="topic-badges" aria-label="Topics">
+              ${raw(options.topicLabels.map(topicBadgeLink).join(""))}
+            </div>`
+          : ""
+      }
       <p class="meta">
-        ${points} ${points === 1 ? "point" : "points"} by ${author}${age ? ` ${age}` : ""} |
+        <span
+          >${points} ${points === 1 ? "point" : "points"} by ${author}${age ? ` ${age}` : ""}</span
+        >
         ${
-          domain && externalUrl
-            ? html`<a href="${externalUrl}" rel="noreferrer">${domain}</a> | `
-            : ""
+          domain && externalUrl ? html`<a href="${externalUrl}" rel="noreferrer">${domain}</a>` : ""
         }
-        <a href="${hnUrl}" rel="noreferrer"
-          >${descendants} comments on HN<span class="external-mark" aria-hidden="true"
-            >&nbsp;↗</span
-          ></a
-        >
-        |
-        <a
-          href="${HN_ORIGIN}/vote?id=${options.storyId}&how=up&goto=${encodeURIComponent(
-            `item?id=${options.storyId}`
-          )}"
-          rel="noreferrer"
-          >Vote on HN<span class="external-mark" aria-hidden="true">&nbsp;↗</span
-          ><span class="sr-only"> (opens Hacker News)</span></a
-        >
-        |
-        <button
-          type="button"
-          class="share-button"
-          data-share-path="/item?id=${options.storyId}"
-          aria-label="Share this story"
-          hidden
-        >
-          Share
-        </button>
+        <span class="meta-actions">
+          <a href="${hnUrl}" rel="noreferrer"
+            >${descendants} comments<span class="external-mark" aria-hidden="true">&nbsp;↗</span
+            ><span class="sr-only"> (opens Hacker News)</span></a
+          >
+          <a
+            href="${HN_ORIGIN}/vote?id=${options.storyId}&how=up&goto=${encodeURIComponent(
+              `item?id=${options.storyId}`
+            )}"
+            rel="noreferrer"
+            >Vote<span class="external-mark" aria-hidden="true">&nbsp;↗</span
+            ><span class="sr-only"> (opens Hacker News)</span></a
+          >
+          <button
+            type="button"
+            class="share-button"
+            data-share-path="/item?id=${options.storyId}"
+            aria-label="Share this story"
+            hidden
+          >
+            Share
+          </button>
+        </span>
       </p>
     </header>
     ${
@@ -680,6 +868,7 @@ export function renderItemPage(options: ItemPageOptions): string {
     currentPath: options.currentPath,
     canonicalPath: `/item?id=${options.storyId}`,
     noindex: true,
+    topicsEnabled: options.topicsEnabled,
     siteOrigin: options.siteOrigin,
     ogType: "article"
   });

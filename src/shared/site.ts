@@ -8,6 +8,8 @@ export const CONTACT_EMAIL = "hello@hackandchat.com";
 export const OG_IMAGE_WIDTH = 1200;
 export const OG_IMAGE_HEIGHT = 630;
 export const OG_IMAGE_ALT = "Hack and Chat — Hacker News reply notifications, without the login.";
+export const INDEXNOW_KEY = "5d8d529ac3fd47e69a0bcd155c992e4b";
+export const INDEXNOW_KEY_PATH = `/${INDEXNOW_KEY}.txt`;
 
 export function absoluteUrl(origin: string, path: string): string {
   const base = new URL(origin);

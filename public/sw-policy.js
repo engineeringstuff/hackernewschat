@@ -73,7 +73,21 @@ export function notificationClickData(raw, origin) {
     const expiresAt = Number(url.searchParams.get("exp"));
     const signature = url.searchParams.get("sig");
     const commentId = Number((url.hash.match(/comment-(\d+)/) || [])[1] || 0);
+    const digestId = Number((url.hash.match(/digest-(\d+)/) || [])[1] || 0);
     const storyId = Number(url.searchParams.get("id") || 0);
+    if (subscriptionId > 0 && expiresAt > 0 && signature && digestId > 0) {
+      return {
+        target,
+        click: {
+          subscriptionId,
+          expiresAt,
+          signature,
+          storyId: 0,
+          commentId: digestId,
+          digestId
+        }
+      };
+    }
     if (subscriptionId > 0 && expiresAt > 0 && signature && commentId > 0) {
       return {
         target,
@@ -108,11 +122,15 @@ export function cleanNotificationTarget(raw, origin) {
     return "/notifications";
   }
 
-  for (const key of ["ref", "sub", "sig", "exp", "comment"]) {
+  for (const key of ["ref", "sub", "sig", "exp", "comment", "digest"]) {
     url.searchParams.delete(key);
   }
 
   return `${url.pathname}${url.search}${url.hash}`;
+}
+
+export function pushActions(payload) {
+  return [{ action: "open", title: payload.kind === "topic" ? "Open digest" : "Open reply" }];
 }
 
 export function readPushPayload(event) {

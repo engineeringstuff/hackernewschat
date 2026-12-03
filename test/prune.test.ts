@@ -21,6 +21,14 @@ beforeEach(async () => {
     env.DB.prepare("DELETE FROM pair_codes"),
     env.DB.prepare("DELETE FROM claim_tokens"),
     env.DB.prepare("DELETE FROM claims"),
+    env.DB.prepare("DELETE FROM topic_digest_items"),
+    env.DB.prepare("DELETE FROM topic_digests"),
+    env.DB.prepare("DELETE FROM topic_notified"),
+    env.DB.prepare("DELETE FROM topic_pending"),
+    env.DB.prepare("DELETE FROM topic_subscriptions"),
+    env.DB.prepare("DELETE FROM topic_flush_due"),
+    env.DB.prepare("DELETE FROM topic_flush_leases"),
+    env.DB.prepare("DELETE FROM topic_dlq"),
     env.DB.prepare("DELETE FROM rate_events"),
     env.DB.prepare("DELETE FROM cursor")
   ]);
@@ -318,5 +326,66 @@ describe("prune", () => {
     expect(await exists("claim_tokens", "token_hash", "u-keep")).toBe(true);
     expect(await exists("claims", "username", "unused")).toBe(false);
     expect(await exists("claims", "username", "vunused")).toBe(true);
+  });
+
+  it("releases topic state for idle unverified claims", async () => {
+    const now = 2_000_000_000;
+    await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO claims (username, created_at, notify_since, last_seen_at) VALUES ('topic-old', ?, ?, ?)"
+      ).bind(now - 40 * DAY, now - 40 * DAY, now - 40 * DAY),
+      env.DB.prepare(
+        "INSERT INTO topic_subscriptions (username, topic_id) VALUES ('topic-old', 'ai')"
+      ),
+      env.DB.prepare(
+        "INSERT INTO topic_pending (username, story_id, topic_id, score, enqueued_at) VALUES ('topic-old', 1, 'ai', 0.9, ?)"
+      ).bind(now),
+      env.DB.prepare(
+        "INSERT INTO topic_notified (username, story_id, notified_at) VALUES ('topic-old', 2, ?)"
+      ).bind(now),
+      env.DB.prepare(
+        "INSERT INTO topic_digests (username, window_start, story_count, created_at) VALUES ('topic-old', 0, 1, ?)"
+      ).bind(now),
+      env.DB.prepare(
+        `INSERT INTO topic_digest_items
+           (digest_id, username, story_id, topic_id, topic_label, score, rank)
+         VALUES (
+           (SELECT id FROM topic_digests WHERE username = 'topic-old'),
+           'topic-old', 3, 'ai', 'AI', 0.9, 0
+         )`
+      ),
+      env.DB.prepare(
+        "INSERT INTO topic_dlq (story_id, topic_id, username, payload, attempts, created_at) VALUES (4, 'ai', 'topic-old', '{}', 1, ?)"
+      ).bind(now),
+      env.DB.prepare(
+        "INSERT INTO topic_flush_leases (username, lease_until) VALUES ('topic-old', ?)"
+      ).bind(now + 60)
+    ]);
+
+    await prune(env, now);
+
+    const [claim, subscription, pending, digest, item, dlq, lease] = await Promise.all([
+      env.DB.prepare("SELECT username FROM claims WHERE username = 'topic-old'").first(),
+      env.DB.prepare(
+        "SELECT topic_id FROM topic_subscriptions WHERE username = 'topic-old'"
+      ).first(),
+      env.DB.prepare("SELECT story_id FROM topic_pending WHERE username = 'topic-old'").first(),
+      env.DB.prepare("SELECT id FROM topic_digests WHERE username = 'topic-old'").first(),
+      env.DB.prepare(
+        "SELECT story_id FROM topic_digest_items WHERE username = 'topic-old'"
+      ).first(),
+      env.DB.prepare("SELECT story_id FROM topic_dlq WHERE username = 'topic-old'").first(),
+      env.DB.prepare("SELECT username FROM topic_flush_leases WHERE username = 'topic-old'").first()
+    ]);
+
+    expect([claim, subscription, pending, digest, item, dlq, lease]).toEqual([
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]);
   });
 });

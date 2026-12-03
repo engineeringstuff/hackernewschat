@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { renderAboutPage, renderItemPage, renderListPage } from "../src/worker/render";
+import {
+  renderAboutPage,
+  renderItemPage,
+  renderListPage,
+  renderTopicPage,
+  renderTopicsIndexPage
+} from "../src/worker/render";
 
 const SITE_ORIGIN = "https://hackandchat.com";
 
@@ -75,12 +81,60 @@ describe("renderListPage", () => {
     });
 
     expect(html).toContain('class="home-intro"');
+    expect(html).toContain("Your HN replies, without the login.");
+    expect(html).toContain("data-dismiss-home-intro");
+    expect(html).toContain("home-intro-benefits");
+    expect(html).toContain("Replies and watched stories in one place.");
+    expect(html).toContain("No password, ads, or tracking");
+    expect(html).toContain("Already linked? Open your inbox");
     expect(html).toContain('href="https://github.com/engineeringstuff/hackernewschat"');
     expect(html).toContain("Source on GitHub");
     expect(html).toContain('href="/notifications"');
     expect(html).not.toContain('href="/waitlist"');
     expect(html).toContain('href="/recover"');
     expect(html).toContain('aria-label="Site links"');
+  });
+
+  it("keeps the list heading accessible without rendering the old intro copy", () => {
+    const html = renderListPage({
+      name: "topstories",
+      page: 1,
+      currentPath: "/",
+      siteOrigin: SITE_ORIGIN,
+      snapshot: { generatedAt: 1, items: [] }
+    });
+
+    expect(html).toContain('<h1 class="sr-only">Top stories</h1>');
+    expect(html).not.toContain("Headlines open the original article");
+    expect(html).toContain('src="/home-intro-init.js?v=');
+  });
+
+  it("renders a dismissible iOS install hint", () => {
+    const html = renderListPage({
+      name: "topstories",
+      page: 1,
+      currentPath: "/",
+      siteOrigin: SITE_ORIGIN,
+      snapshot: { generatedAt: 1, items: [] }
+    });
+
+    expect(html).toContain('id="ios-install"');
+    expect(html).toContain("data-dismiss-ios-install");
+    expect(html).toContain("Add to Home Screen");
+  });
+
+  it("renders a dismissible site notice", () => {
+    const html = renderListPage({
+      name: "topstories",
+      page: 1,
+      currentPath: "/",
+      siteOrigin: SITE_ORIGIN,
+      snapshot: { generatedAt: 1, items: [] }
+    });
+
+    expect(html).toContain("data-dismiss-site-notice");
+    expect(html).toContain('src="/site-notice-init.js?v=');
+    expect(html).toContain('href="/about"');
   });
 
   it("renders the login action by default in the header", () => {
@@ -142,7 +196,17 @@ describe("renderListPage", () => {
             createdAt: 1,
             text: "<p>Hello</p>",
             deleted: false,
-            children: []
+            children: [
+              {
+                id: 3,
+                parentId: 2,
+                author: "carol",
+                createdAt: 1,
+                text: "<p>Reply</p>",
+                deleted: false,
+                children: []
+              }
+            ]
           }
         ],
         total: 2,
@@ -156,19 +220,86 @@ describe("renderListPage", () => {
     expect(html).toContain('aria-pressed="false"');
     expect(html).toContain("Reading mode");
     expect(html).toContain('class="comment-toggle"');
+    expect(html).toContain("data-collapse-pending");
     expect(html).toContain('aria-controls="comment-body-2"');
     expect(html).toContain('id="comment-body-2"');
     expect(html).toContain('data-share-path="/item?id=1"');
     expect(html).toContain('data-share-path="/item?id=2#comment-2"');
     expect(html).toContain('data-comment-id="2"');
+    expect(html).not.toContain('data-comment-id="3"');
+    expect(html).not.toContain('aria-controls="comment-body-3"');
     expect(html).toContain("Share comment by");
-    expect(html).toContain("3 comments on HN");
-    expect(html).toContain("Vote on HN");
-    expect(html).toContain("vote on HN");
+    expect(html).toContain("3 comments");
+    expect(html).toContain(">Vote<span");
+    expect(html).toContain(">reply<span");
+    expect(html).toContain(">vote<span");
     expect(html).toContain("https://news.ycombinator.com/vote?id=1&how=up&goto=item%3Fid%3D1");
     expect(html).toContain("https://news.ycombinator.com/vote?id=2&how=up&goto=item%3Fid%3D1#2");
     expect(html).toContain("Comments loaded (2)");
     expect(html).toContain("1 comment is not loaded here");
+  });
+
+  it("keeps root comments collapsible without adding controls to nested comments", () => {
+    const html = renderItemPage({
+      id: 1,
+      storyId: 1,
+      story: {
+        id: 1,
+        title: "Story",
+        by: "pg",
+        time: 1,
+        score: 1,
+        descendants: 3
+      },
+      tree: {
+        id: 1,
+        created_at_i: 1,
+        type: "story",
+        author: "pg",
+        title: "Story",
+        children: []
+      },
+      comments: {
+        nodes: [
+          {
+            id: 2,
+            parentId: 1,
+            author: "root-leaf",
+            createdAt: 1,
+            text: "<p>Root leaf</p>",
+            deleted: false,
+            children: []
+          },
+          {
+            id: 3,
+            parentId: 1,
+            author: "root",
+            createdAt: 1,
+            text: "<p>Root</p>",
+            deleted: false,
+            children: [
+              {
+                id: 4,
+                parentId: 3,
+                author: "nested-leaf",
+                createdAt: 1,
+                text: "<p>Nested leaf</p>",
+                deleted: false,
+                children: []
+              }
+            ]
+          }
+        ],
+        total: 3,
+        truncated: false
+      },
+      currentPath: "/item",
+      siteOrigin: SITE_ORIGIN
+    });
+
+    expect(html).toContain('aria-controls="comment-body-2"');
+    expect(html).toContain('aria-controls="comment-body-3"');
+    expect(html).not.toContain('aria-controls="comment-body-4"');
   });
 });
 
@@ -283,6 +414,95 @@ describe("social metadata", () => {
     });
 
     expect(html).toContain("Story — 0 points, 2 comments, by pg on Hacker News.");
-    expect(html).toContain("2 comments on HN");
+    expect(html).toContain("2 comments");
+  });
+
+  it("renders clickable topic badges on item pages", () => {
+    const html = renderItemPage({
+      id: 1,
+      storyId: 1,
+      story: {
+        id: 1,
+        title: "Story",
+        by: "pg",
+        time: 1,
+        score: 1,
+        descendants: 0
+      },
+      tree: {
+        id: 1,
+        created_at_i: 1,
+        type: "story",
+        author: "pg",
+        title: "Story",
+        children: []
+      },
+      comments: { nodes: [], total: 0, truncated: false },
+      currentPath: "/item",
+      siteOrigin: SITE_ORIGIN,
+      topicsEnabled: true,
+      topicLabels: [{ id: "ai", label: "AI", score: 0.9 }]
+    });
+
+    expect(html).toContain('href="/topic/ai"');
+    expect(html).toContain('title="AI: 90% match"');
+    expect(html).toContain('href="/topics"');
+  });
+
+  it("renders topic badges for the provided labels", () => {
+    const html = renderListPage({
+      name: "topstories",
+      page: 1,
+      currentPath: "/",
+      siteOrigin: SITE_ORIGIN,
+      snapshot: {
+        generatedAt: 1,
+        items: [{ id: 1, title: "AI story", score: 10, by: "pg", descendants: 0 }]
+      },
+      topicsEnabled: true,
+      topicLabels: new Map([
+        [
+          1,
+          [
+            { id: "ai", label: "AI", score: 0.93 },
+            { id: "security", label: "Security", score: 0.81 }
+          ]
+        ]
+      ])
+    });
+
+    expect(html).toContain('aria-label="Topics"');
+    expect(html).toContain('class="topic-badge"');
+    expect(html).toContain('href="/topic/ai"');
+    expect(html).toContain('title="AI: 93% match"');
+    expect(html).toContain(">AI</a");
+    expect(html).toContain(">Security</a");
+    expect(html).toContain('href="/topics"');
+  });
+
+  it("renders the topic index and a filtered topic page", () => {
+    const index = renderTopicsIndexPage({
+      topics: [
+        { id: "ai", label: "AI" },
+        { id: "security", label: "Security" }
+      ],
+      counts: new Map([["ai", 2]]),
+      siteOrigin: SITE_ORIGIN
+    });
+    expect(index).toContain('href="/topic/ai"');
+    expect(index).toContain('href="/topic/security"');
+    expect(index).toContain("2 page-1 stories");
+
+    const page = renderTopicPage({
+      topic: { id: "ai", label: "AI" },
+      items: [{ id: 7, title: "AI story", score: 10, by: "pg", descendants: 2 }],
+      topicLabels: new Map([[7, [{ id: "ai", label: "AI", score: 0.9 }]]]),
+      ranks: new Map([[7, 12]]),
+      siteOrigin: SITE_ORIGIN
+    });
+    expect(page).toContain("AI story");
+    expect(page).toContain('class="rank">12.</span>');
+    expect(page).toContain('href="/topic/ai"');
+    expect(page).toContain('href="/topics"');
   });
 });

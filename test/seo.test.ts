@@ -10,7 +10,7 @@ import {
   webPageJsonLd,
   websiteJsonLd
 } from "../src/shared/seo";
-import { CONTACT_EMAIL } from "../src/shared/site";
+import { CONTACT_EMAIL, INDEXNOW_KEY, INDEXNOW_KEY_PATH } from "../src/shared/site";
 import { renderPrivacyPage } from "../src/worker/legal";
 import { renderAboutPage, renderListPage } from "../src/worker/render";
 
@@ -67,6 +67,23 @@ describe("sitemap.xml", () => {
     const body = await response.text();
     expect(body).toContain("<urlset");
     expect(body).toContain("<loc>https://example.com/</loc>");
+  });
+});
+
+describe("IndexNow", () => {
+  it("serves the key file at the root", async () => {
+    const response = await SELF.fetch(`https://example.com${INDEXNOW_KEY_PATH}`);
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toContain("text/plain");
+    expect(response.headers.get("cache-control")).toContain("public");
+    expect(await response.text()).toBe(INDEXNOW_KEY);
+  });
+
+  it("does not serve the key at an unrelated path", async () => {
+    const response = await SELF.fetch("https://example.com/indexnow.txt");
+
+    expect(response.status).toBe(404);
   });
 });
 

@@ -40,3 +40,11 @@ if [[ -n "${BASE_URL:-}" ]]; then
 else
   echo "Set BASE_URL to run the post-deploy smoke test."
 fi
+
+if [[ "$environment" == "production" && -n "${BASE_URL:-}" ]]; then
+  if BASE_URL="$BASE_URL" node scripts/indexnow-submit.mjs; then
+    echo "IndexNow submission complete."
+  else
+    echo "Warning: IndexNow submission failed; the deploy is still live." >&2
+  fi
+fi

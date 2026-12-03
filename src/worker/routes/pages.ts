@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import type { Context } from "hono";
-import { HN_ORIGIN, RATE_LIMITS, TTL } from "../../shared/config";
+import { HN_ORIGIN, RATE_LIMITS, TOPIC, TTL } from "../../shared/config";
 import { etagFor, etagMatches } from "../../shared/crypto";
 import type { AppEnv, Env } from "../../shared/env";
 import { fetchItem, fetchTree, TreeTooLargeError } from "../../shared/hn";
@@ -13,11 +13,13 @@ import { clearSessionCookies, constantTimeEqual, csrfCookieName, getSession } fr
 import {
   getUnreadCount,
   listNotifications,
+  listTopicDigests,
   renderClaimPage,
   renderInboxPage,
   renderInboxSignedOut,
   renderPairPage,
-  renderRecoverPage
+  renderRecoverPage,
+  renderTopicsPage
 } from "../inbox";
 import type { InboxFilter } from "../inbox";
 import { parsePreferences } from "../../shared/prefs";
@@ -34,12 +36,24 @@ import {
   renderAboutPage,
   renderListPage,
   renderNotFoundPage,
-  renderNotImplementedPage
+  renderNotImplementedPage,
+  renderTopicPage,
+  renderTopicsIndexPage
 } from "../render";
+import { loadTopicStats, renderTopicStatsPage } from "../topics/stats";
 import { pushConfigured, vapidKeyPairValid } from "../../shared/push";
 import { recordPushClick } from "../push";
 import { renderDmcaPage, renderPrivacyPage, renderSecurityPage, renderTermsPage } from "../legal";
 import { renderLlmsTxt, renderRobots, renderSitemap } from "../../shared/seo";
+import { INDEXNOW_KEY, INDEXNOW_KEY_PATH } from "../../shared/site";
+import {
+  TOPICS,
+  TOPIC_CONFIG_REVISION,
+  loadTopicConfig,
+  topicConfigRevision,
+  type TopicBadge
+} from "../../shared/topics";
+import { badgesForScores, type TopicScoreRow } from "../topics/badges";
 
 export const pages = new Hono<AppEnv>();
 
@@ -80,6 +94,103 @@ async function loadSnapshot(env: Env, name: "topstories" | "newest"): Promise<Li
   }
 }
 
+function readConfigRevision(env: Env): string {
+  try {
+    return topicConfigRevision(env);
+  } catch {
+    return TOPIC_CONFIG_REVISION;
+  }
+}
+
+async function readStoryTopicVersion(env: Env, storyId: number): Promise<string> {
+  if (env.TOPIC_CLASSIFY_ENABLED !== "1") {
+    return "0";
+  }
+
+  const configRevision = readConfigRevision(env);
+  const version = await cachedJson<string | null>(
+    cacheKey(env.ENVIRONMENT, "topic-version", storyId, configRevision),
+    60,
+    async () => {
+      try {
+        const row = await env.DB.prepare(
+          `SELECT COUNT(*) AS n, COALESCE(MAX(classified_at), 0) AS at
+             FROM story_topic_scores
+            WHERE story_id = ?`
+        )
+          .bind(storyId)
+          .first<{ n: number; at: number }>();
+        return `${configRevision}:${row?.at ?? 0}:${row?.n ?? 0}`;
+      } catch (error) {
+        log("warn", "topic_story_revision_read_failed", { storyId, error: errorMessage(error) });
+        return `${configRevision}:0:0`;
+      }
+    }
+  );
+  return version ?? `${configRevision}:0:0`;
+}
+
+async function loadTopicLabels(
+  env: Env,
+  name: "topstories" | "newest",
+  page: number,
+  snapshot: ListSnapshot
+): Promise<Map<number, TopicBadge[]>> {
+  if (env.TOPIC_CLASSIFY_ENABLED !== "1" || name !== "topstories" || page !== 1) {
+    return new Map();
+  }
+
+  let config;
+  try {
+    config = loadTopicConfig(env);
+  } catch (error) {
+    log("warn", "topic_badges_config_failed", { error: errorMessage(error) });
+    return new Map();
+  }
+
+  const ids = snapshot.items.slice(0, PAGE_SIZE).map((item) => item.id);
+  if (ids.length === 0) {
+    return new Map();
+  }
+
+  try {
+    const rows = await env.DB.prepare(
+      `SELECT story_id, topic_id, score, topic_revision, model
+         FROM story_topic_scores
+        WHERE story_id IN (SELECT json_extract(value, '$') FROM json_each(?))`
+    )
+      .bind(JSON.stringify(ids))
+      .all<TopicScoreRow>();
+
+    return badgesForScores(rows.results ?? [], TOPICS, config);
+  } catch (error) {
+    log("warn", "topic_labels_read_failed", { error: errorMessage(error) });
+    return new Map();
+  }
+}
+
+async function loadItemTopicLabels(env: Env, storyId: number): Promise<TopicBadge[]> {
+  if (env.TOPIC_CLASSIFY_ENABLED !== "1") {
+    return [];
+  }
+
+  try {
+    const config = loadTopicConfig(env);
+    const rows = await env.DB.prepare(
+      `SELECT story_id, topic_id, score, topic_revision, model
+         FROM story_topic_scores
+        WHERE story_id = ?`
+    )
+      .bind(storyId)
+      .all<TopicScoreRow>();
+
+    return badgesForScores(rows.results ?? [], TOPICS, config).get(storyId) ?? [];
+  } catch (error) {
+    log("warn", "topic_item_labels_failed", { storyId, error: errorMessage(error) });
+    return [];
+  }
+}
+
 async function handleList(c: Context<AppEnv>, name: "topstories" | "newest"): Promise<Response> {
   const page = parsePage(c.req.query("p"));
   if (page === null) {
@@ -92,7 +203,16 @@ async function handleList(c: Context<AppEnv>, name: "topstories" | "newest"): Pr
 
   const variant = listVariant(c.req.path, name);
   const origin = siteOrigin(c);
-  const key = cacheKey(c.env.ENVIRONMENT, "html", origin, `list:${name}:${variant}`, page);
+  const topicsEnabled = c.env.TOPIC_CLASSIFY_ENABLED === "1";
+  const topicVersion = name === "topstories" && page === 1 ? readConfigRevision(c.env) : "0";
+  const key = cacheKey(
+    c.env.ENVIRONMENT,
+    "html",
+    origin,
+    `list:${name}:${variant}`,
+    page,
+    topicVersion
+  );
 
   return cachedResponse(
     key,
@@ -112,7 +232,8 @@ async function handleList(c: Context<AppEnv>, name: "topstories" | "newest"): Pr
             page,
             snapshot,
             currentPath: c.req.path,
-            siteOrigin: origin
+            siteOrigin: origin,
+            topicsEnabled
           })
         );
       }
@@ -122,8 +243,14 @@ async function handleList(c: Context<AppEnv>, name: "topstories" | "newest"): Pr
         return c.html(renderNotFoundPage(c.req.path), 404);
       }
 
+      const topicLabels = await loadTopicLabels(c.env, name, page, snapshot);
+      const labelsVersion = JSON.stringify(
+        [...topicLabels.entries()]
+          .sort(([left], [right]) => left - right)
+          .map(([storyId, badges]) => [storyId, badges.map((badge) => [badge.id, badge.score])])
+      );
       const etag = await etagFor(
-        `${RENDER_VERSION}:${SANITIZER_VERSION}:list:${origin}:${variant}:${page}:${JSON.stringify(snapshot.items)}`
+        `${RENDER_VERSION}:${SANITIZER_VERSION}:list:${origin}:${variant}:${page}:${topicVersion}:${JSON.stringify(snapshot.items)}:${labelsVersion}`
       );
       c.header("ETag", etag);
 
@@ -138,7 +265,9 @@ async function handleList(c: Context<AppEnv>, name: "topstories" | "newest"): Pr
           page,
           snapshot,
           currentPath: c.req.path,
-          siteOrigin: origin
+          siteOrigin: origin,
+          topicsEnabled,
+          topicLabels
         })
       );
     },
@@ -148,6 +277,145 @@ async function handleList(c: Context<AppEnv>, name: "topstories" | "newest"): Pr
 
 pages.get("/", (c) => handleList(c, "topstories"));
 pages.get("/about", (c) => c.html(renderAboutPage(siteOrigin(c))));
+
+pages.get("/topics", noindex, async (c) => {
+  if (c.env.TOPIC_CLASSIFY_ENABLED !== "1") {
+    return c.html(renderNotFoundPage(c.req.path), 404);
+  }
+
+  const origin = siteOrigin(c);
+  const topicVersion = readConfigRevision(c.env);
+
+  return cachedResponse(
+    cacheKey(c.env.ENVIRONMENT, "html", origin, "topics-index", 1, topicVersion),
+    TTL.listHtml,
+    async () => {
+      const snapshot = await cachedJson<ListSnapshot | null>(
+        cacheKey(c.env.ENVIRONMENT, "snapshot", "topstories"),
+        TTL.listHtml,
+        () => loadSnapshot(c.env, "topstories")
+      );
+      const topicLabels = snapshot
+        ? await loadTopicLabels(c.env, "topstories", 1, snapshot)
+        : new Map<number, TopicBadge[]>();
+      const counts = new Map<string, number>();
+      for (const badges of topicLabels.values()) {
+        for (const badge of badges) {
+          counts.set(badge.id, (counts.get(badge.id) ?? 0) + 1);
+        }
+      }
+      const countsVersion = JSON.stringify(
+        [...counts.entries()].sort(([left], [right]) => left.localeCompare(right))
+      );
+      const etag = await etagFor(
+        `${RENDER_VERSION}:${SANITIZER_VERSION}:topics:${origin}:${topicVersion}:${countsVersion}`
+      );
+
+      c.header("ETag", etag);
+      if (etagMatches(c.req.raw, etag)) {
+        c.header("Cache-Control", `public, max-age=${TTL.listHtml}`);
+        return c.body(null, 304);
+      }
+
+      return c.html(
+        renderTopicsIndexPage({
+          topics: TOPICS.map((topic) => ({ id: topic.id, label: topic.label })),
+          counts,
+          siteOrigin: origin,
+          currentPath: c.req.path
+        })
+      );
+    },
+    c.req.raw
+  );
+});
+
+pages.get("/topic/:id", noindex, async (c) => {
+  if (c.env.TOPIC_CLASSIFY_ENABLED !== "1") {
+    return c.html(renderNotFoundPage(c.req.path), 404);
+  }
+
+  const topic = TOPICS.find((entry) => entry.id === c.req.param("id"));
+  if (!topic) {
+    return c.html(renderNotFoundPage(c.req.path), 404);
+  }
+
+  const origin = siteOrigin(c);
+  const topicVersion = readConfigRevision(c.env);
+
+  return cachedResponse(
+    cacheKey(c.env.ENVIRONMENT, "html", origin, `topic:${topic.id}`, 1, topicVersion),
+    TTL.listHtml,
+    async () => {
+      const snapshot = await cachedJson<ListSnapshot | null>(
+        cacheKey(c.env.ENVIRONMENT, "snapshot", "topstories"),
+        TTL.listHtml,
+        () => loadSnapshot(c.env, "topstories")
+      );
+      const topicLabels = snapshot
+        ? await loadTopicLabels(c.env, "topstories", 1, snapshot)
+        : new Map<number, TopicBadge[]>();
+      const pageItems = snapshot ? snapshot.items.slice(0, PAGE_SIZE) : [];
+      const ranks = new Map(pageItems.map((item, index) => [item.id, index + 1] as const));
+      const items = pageItems.filter((item) =>
+        topicLabels.get(item.id)?.some((badge) => badge.id === topic.id)
+      );
+      const renderedVersion = JSON.stringify(
+        items.map((item) => ({
+          id: item.id,
+          title: item.title,
+          url: item.url ?? null,
+          by: item.by ?? null,
+          score: item.score ?? null,
+          descendants: item.descendants ?? null,
+          rank: ranks.get(item.id) ?? null,
+          badges: topicLabels.get(item.id)?.map((badge) => [badge.id, badge.score]) ?? []
+        }))
+      );
+      const etag = await etagFor(
+        `${RENDER_VERSION}:${SANITIZER_VERSION}:topic:${origin}:${topic.id}:${topicVersion}:${renderedVersion}`
+      );
+
+      c.header("ETag", etag);
+      if (etagMatches(c.req.raw, etag)) {
+        c.header("Cache-Control", `public, max-age=${TTL.listHtml}`);
+        return c.body(null, 304);
+      }
+
+      return c.html(
+        renderTopicPage({
+          topic,
+          items,
+          topicLabels,
+          ranks,
+          siteOrigin: origin,
+          currentPath: c.req.path
+        })
+      );
+    },
+    c.req.raw
+  );
+});
+
+pages.get("/topics/stats", noindex, privateNoStore, async (c) => {
+  if (c.env.TOPIC_CLASSIFY_ENABLED !== "1") {
+    return c.html(renderNotFoundPage(c.req.path), 404);
+  }
+
+  const session = await getSession(c);
+  if (!session || session.verifiedAt === null) {
+    return c.redirect("/claim", 303);
+  }
+
+  const stats = await loadTopicStats(c.env);
+  return c.html(
+    renderTopicStatsPage({
+      stats,
+      siteOrigin: siteOrigin(c),
+      currentPath: c.req.path
+    })
+  );
+});
 
 pages.get("/robots.txt", (c) =>
   cachedResponse(cacheKey(c.env.ENVIRONMENT, "seo", siteOrigin(c), "robots"), TTL.seo, async () =>
@@ -163,6 +431,13 @@ pages.get("/sitemap.xml", (c) =>
       "Content-Type": "application/xml; charset=utf-8"
     })
   )
+);
+
+pages.get(INDEXNOW_KEY_PATH, (c) =>
+  c.body(INDEXNOW_KEY, 200, {
+    "Content-Type": "text/plain; charset=utf-8",
+    "Cache-Control": "public, max-age=86400"
+  })
 );
 
 pages.get("/llms.txt", (c) =>
@@ -188,9 +463,11 @@ pages.get(
 
     await recordPushClick(c);
     const origin = siteOrigin(c);
+    const topicsEnabled = c.env.TOPIC_CLASSIFY_ENABLED === "1";
+    const topicVersion = await readStoryTopicVersion(c.env, id);
 
     return cachedResponse(
-      cacheKey(c.env.ENVIRONMENT, "html", origin, "item", id),
+      cacheKey(c.env.ENVIRONMENT, "html", origin, "item", id, topicVersion),
       TTL.itemHtml,
       async () => {
         let tree;
@@ -237,8 +514,10 @@ pages.get(
               type: story.type ?? null
             }
           : null;
+        const topicLabels = await loadItemTopicLabels(c.env, headerId);
+        const labelsVersion = JSON.stringify(topicLabels.map((badge) => [badge.id, badge.score]));
         const etag = await etagFor(
-          `${RENDER_VERSION}:${SANITIZER_VERSION}:item:${origin}:${c.req.path}:${id}:${JSON.stringify(tree)}:${JSON.stringify(storyMeta)}`
+          `${RENDER_VERSION}:${SANITIZER_VERSION}:item:${origin}:${c.req.path}:${id}:${topicVersion}:${labelsVersion}:${JSON.stringify(tree)}:${JSON.stringify(storyMeta)}`
         );
 
         c.header("ETag", etag);
@@ -263,7 +542,9 @@ pages.get(
             lastCommentId: lastCommentId(comments),
             lastCommentCreatedAt: lastCommentCreatedAt(comments),
             currentPath: c.req.path,
-            siteOrigin: origin
+            siteOrigin: origin,
+            topicsEnabled,
+            topicLabels
           })
         );
       },
@@ -398,6 +679,13 @@ pages.get("/settings", noindex, privateNoStore, async (c) => {
         .bind(session.username, now)
         .all<{ story_id: number; story_title: string | null; expires_at: number }>()
     ]);
+  const topicSubscriptions =
+    c.env.TOPIC_CLASSIFY_ENABLED === "1"
+      ? await c.env.DB.prepare("SELECT topic_id FROM topic_subscriptions WHERE username = ?")
+          .bind(session.username)
+          .all<{ topic_id: string }>()
+      : { results: [] as Array<{ topic_id: string }> };
+  const subscribedTopics = new Set((topicSubscriptions.results ?? []).map((row) => row.topic_id));
   return c.html(
     renderSettingsPage({
       username: session.username,
@@ -428,7 +716,13 @@ pages.get("/settings", noindex, privateNoStore, async (c) => {
       securityAlerts: (securityAlerts.results ?? []).map((alert) => ({
         kind: alert.kind,
         createdAt: alert.created_at
-      }))
+      })),
+      topics: TOPICS.map((topic) => ({
+        id: topic.id,
+        label: topic.label,
+        subscribed: subscribedTopics.has(topic.id)
+      })),
+      topicsEnabled: c.env.TOPIC_CLASSIFY_ENABLED === "1"
     })
   );
 });
@@ -463,6 +757,47 @@ pages.post("/watch/remove", noindex, privateNoStore, csrfGuard, async (c) => {
   return c.redirect("/settings#watched-threads", 303);
 });
 
+pages.post("/settings/topics", noindex, privateNoStore, csrfGuard, async (c) => {
+  const session = await getSession(c);
+  if (!session || session.verifiedAt === null) {
+    return c.redirect("/claim", 303);
+  }
+  if (c.env.TOPIC_CLASSIFY_ENABLED !== "1") {
+    return c.redirect("/settings", 303);
+  }
+
+  const form = await c.req.raw.formData().catch(() => null);
+  const cookie = getCookie(c, csrfCookieName(c.env)) ?? "";
+  const supplied = form?.get("csrf");
+  if (!form || typeof supplied !== "string" || !cookie || !constantTimeEqual(cookie, supplied)) {
+    return c.text("Invalid CSRF token", 403);
+  }
+
+  const valid = new Set(TOPICS.map((topic) => topic.id));
+  let maxSubscriptions: number;
+  try {
+    maxSubscriptions = loadTopicConfig(c.env).maxSubscriptionsPerUser;
+  } catch {
+    maxSubscriptions = TOPIC.maxSubscriptionsPerUser;
+  }
+  const selected = [
+    ...new Set(form.getAll("topic").filter((value): value is string => typeof value === "string"))
+  ]
+    .filter((id) => valid.has(id))
+    .slice(0, maxSubscriptions);
+
+  await c.env.DB.batch([
+    c.env.DB.prepare("DELETE FROM topic_subscriptions WHERE username = ?").bind(session.username),
+    ...selected.map((topicId) =>
+      c.env.DB.prepare(
+        "INSERT OR IGNORE INTO topic_subscriptions (username, topic_id) VALUES (?, ?)"
+      ).bind(session.username, topicId)
+    )
+  ]);
+
+  return c.redirect("/settings#topic-subscriptions", 303);
+});
+
 pages.get("/notifications", noindex, privateNoStore, async (c) => {
   await recordPushClick(c);
   const session = await getSession(c);
@@ -472,13 +807,43 @@ pages.get("/notifications", noindex, privateNoStore, async (c) => {
 
   const requestedFilter = c.req.query("filter");
   const filter: InboxFilter =
-    requestedFilter === "unread" || requestedFilter === "dismissed" ? requestedFilter : "all";
+    requestedFilter === "unread" || requestedFilter === "dismissed" || requestedFilter === "topics"
+      ? requestedFilter
+      : "all";
   const before = parsePositiveInt(c.req.query("before"));
+  const csrfToken = session.csrf;
+
+  if (filter === "topics" && c.env.TOPIC_CLASSIFY_ENABLED !== "1") {
+    return c.redirect("/notifications", 303);
+  }
+
+  if (filter === "topics") {
+    const [{ rows, items, hasMore, nextBefore }, unread] = await Promise.all([
+      listTopicDigests(c.env, session.username, before),
+      getUnreadCount(c.env, session.username)
+    ]);
+
+    return c.html(
+      renderTopicsPage({
+        username: session.username,
+        filter,
+        before,
+        rows,
+        items,
+        hasMore,
+        nextBefore,
+        unread,
+        csrfToken,
+        verified: session.verifiedAt !== null,
+        topicsEnabled: c.env.TOPIC_CLASSIFY_ENABLED === "1"
+      })
+    );
+  }
+
   const [{ rows, hasMore, nextBefore }, unread] = await Promise.all([
     listNotifications(c.env, session.username, filter, before),
     getUnreadCount(c.env, session.username)
   ]);
-  const csrfToken = session.csrf;
 
   return c.html(
     renderInboxPage({
@@ -490,7 +855,8 @@ pages.get("/notifications", noindex, privateNoStore, async (c) => {
       nextBefore,
       unread,
       csrfToken,
-      verified: session.verifiedAt !== null
+      verified: session.verifiedAt !== null,
+      topicsEnabled: c.env.TOPIC_CLASSIFY_ENABLED === "1"
     })
   );
 });
@@ -509,13 +875,126 @@ pages.post("/notifications/read-all", noindex, privateNoStore, csrfGuard, async 
     return c.json({ error: "csrf_token_mismatch" }, 403);
   }
 
+  const now = Math.floor(Date.now() / 1000);
+  await c.env.DB.batch([
+    c.env.DB.prepare(
+      "UPDATE notifications SET read_at = ? WHERE username = ? AND read_at IS NULL AND dismissed_at IS NULL AND deleted_at IS NULL"
+    ).bind(now, session.username),
+    c.env.DB.prepare(
+      `UPDATE topic_digests
+          SET read_at = COALESCE(read_at, ?)
+        WHERE username = ?
+          AND read_at IS NULL
+          AND dismissed_at IS NULL
+          AND deleted_at IS NULL
+          AND story_count > 0`
+    ).bind(now, session.username)
+  ]);
+
+  return c.redirect("/notifications", 303);
+});
+
+pages.post("/notifications/topics", noindex, privateNoStore, csrfGuard, async (c) => {
+  const session = await getSession(c);
+  if (!session) {
+    return c.redirect("/notifications?filter=topics", 303);
+  }
+
+  const form = await c.req.raw.formData().catch(() => null);
+  const cookie = getCookie(c, csrfCookieName(c.env)) ?? "";
+  const supplied = form?.get("csrf");
+  if (!form || typeof supplied !== "string" || !cookie || !constantTimeEqual(cookie, supplied)) {
+    return c.text("Invalid CSRF token", 403);
+  }
+
+  const idValue = form.get("id");
+  const id = parsePositiveInt(typeof idValue === "string" ? idValue : undefined);
+  const action = form.get("action");
+  if (
+    !id ||
+    (action !== "read" && action !== "dismiss" && action !== "restore" && action !== "delete")
+  ) {
+    return c.redirect("/notifications?filter=topics", 303);
+  }
+
+  const now = Math.floor(Date.now() / 1000);
+  if (action === "read") {
+    await c.env.DB.prepare(
+      "UPDATE topic_digests SET read_at = COALESCE(read_at, ?) WHERE id = ? AND username = ? AND deleted_at IS NULL"
+    )
+      .bind(now, id, session.username)
+      .run();
+  } else if (action === "dismiss") {
+    await c.env.DB.prepare(
+      "UPDATE topic_digests SET dismissed_at = ? WHERE id = ? AND username = ? AND deleted_at IS NULL"
+    )
+      .bind(now, id, session.username)
+      .run();
+  } else if (action === "delete") {
+    await c.env.DB.prepare(
+      "UPDATE topic_digests SET deleted_at = ? WHERE id = ? AND username = ? AND deleted_at IS NULL"
+    )
+      .bind(now, id, session.username)
+      .run();
+  } else {
+    await c.env.DB.prepare(
+      "UPDATE topic_digests SET dismissed_at = NULL WHERE id = ? AND username = ? AND deleted_at IS NULL"
+    )
+      .bind(id, session.username)
+      .run();
+  }
+
+  return c.redirect("/notifications?filter=topics", 303);
+});
+
+pages.post("/notifications/topics/dismiss-all", noindex, privateNoStore, csrfGuard, async (c) => {
+  const session = await getSession(c);
+  if (!session) {
+    return c.redirect("/notifications?filter=topics", 303);
+  }
+
+  const form = await c.req.raw.formData().catch(() => null);
+  const cookie = getCookie(c, csrfCookieName(c.env)) ?? "";
+  const supplied = form?.get("csrf");
+  if (!form || typeof supplied !== "string" || !cookie || !constantTimeEqual(cookie, supplied)) {
+    return c.text("Invalid CSRF token", 403);
+  }
+
   await c.env.DB.prepare(
-    "UPDATE notifications SET read_at = ? WHERE username = ? AND read_at IS NULL AND dismissed_at IS NULL AND deleted_at IS NULL"
+    `UPDATE topic_digests
+        SET dismissed_at = ?
+      WHERE username = ?
+        AND dismissed_at IS NULL
+        AND deleted_at IS NULL
+        AND story_count > 0`
   )
     .bind(Math.floor(Date.now() / 1000), session.username)
     .run();
 
-  return c.redirect("/notifications", 303);
+  return c.redirect("/notifications?filter=topics", 303);
+});
+
+pages.post("/notifications/topics/unsubscribe", noindex, privateNoStore, csrfGuard, async (c) => {
+  const session = await getSession(c);
+  if (!session) {
+    return c.redirect("/claim", 303);
+  }
+
+  const form = await c.req.raw.formData().catch(() => null);
+  const cookie = getCookie(c, csrfCookieName(c.env)) ?? "";
+  const supplied = form?.get("csrf");
+  if (!form || typeof supplied !== "string" || !cookie || !constantTimeEqual(cookie, supplied)) {
+    return c.text("Invalid CSRF token", 403);
+  }
+
+  const topicId = form.get("topic");
+  if (typeof topicId === "string" && TOPICS.some((topic) => topic.id === topicId)) {
+    await c.env.DB.prepare("DELETE FROM topic_subscriptions WHERE username = ? AND topic_id = ?")
+      .bind(session.username, topicId)
+      .run();
+  }
+
+  return c.redirect("/notifications?filter=topics", 303);
 });
 
 pages.get("/user", noindex, (c) =>

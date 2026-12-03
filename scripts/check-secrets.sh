@@ -36,6 +36,13 @@ for var in ALERT_EMAIL_TO ALERT_EMAIL_FROM; do
   fi
 done
 
+topic_enabled="$(sed -n 's/^[[:space:]]*TOPIC_CLASSIFY_ENABLED[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "$config" | head -1)"
+if [[ "$topic_enabled" == "1" ]] &&
+  ! printf '%s' "$list" | grep -q "\"name\"[[:space:]]*:[[:space:]]*\"TYPESAFE_API_KEY\""; then
+  echo "${config}: TOPIC_CLASSIFY_ENABLED is set but TYPESAFE_API_KEY is missing" >&2
+  missing=1
+fi
+
 if [[ "$missing" -ne 0 ]]; then
   exit 1
 fi

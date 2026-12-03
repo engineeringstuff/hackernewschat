@@ -85,6 +85,36 @@ if (readingToggle) {
   });
 }
 
+const SITE_NOTICE_KEY = "hackandchat:site-notice-dismissed";
+const siteNoticeDismiss = document.querySelector("[data-dismiss-site-notice]");
+
+if (siteNoticeDismiss) {
+  siteNoticeDismiss.addEventListener("click", () => {
+    document.documentElement.dataset.siteNotice = "dismissed";
+    try {
+      localStorage.setItem(SITE_NOTICE_KEY, "1");
+    } catch {
+      // Dismissal remains session-only.
+    }
+    document.querySelector("#main")?.focus({ preventScroll: true });
+  });
+}
+
+const HOME_INTRO_KEY = "hackandchat:home-intro-dismissed";
+const homeIntroDismiss = document.querySelector("[data-dismiss-home-intro]");
+
+if (homeIntroDismiss) {
+  homeIntroDismiss.addEventListener("click", () => {
+    document.documentElement.dataset.homeIntro = "dismissed";
+    try {
+      localStorage.setItem(HOME_INTRO_KEY, "1");
+    } catch {
+      // Dismissal remains session-only.
+    }
+    document.querySelector("#main")?.focus({ preventScroll: true });
+  });
+}
+
 const COMMENT_STATE_KEY = "hackandchat:comment-state";
 const COMMENT_STATE_LIMIT = 1_000;
 
@@ -150,7 +180,7 @@ function applyCommentCollapse(toggle) {
   const collapsed = commentState.comments.has(id);
   body.hidden = collapsed;
   toggle.setAttribute("aria-expanded", String(!collapsed));
-  toggle.textContent = collapsed ? "+" : "−";
+  toggle.textContent = collapsed ? "[+]" : "[−]";
   const author = toggle.dataset.author || "unknown";
   toggle.setAttribute("aria-label", `${collapsed ? "Expand" : "Collapse"} comment by ${author}`);
   toggle.title = collapsed ? "Expand comment" : "Collapse comment";
@@ -163,7 +193,7 @@ function applyReplyCollapse(details) {
 
 if (commentToggles.length > 0) {
   commentToggles.forEach((toggle) => {
-    toggle.hidden = false;
+    toggle.removeAttribute("data-collapse-pending");
     applyCommentCollapse(toggle);
   });
 
@@ -184,7 +214,7 @@ if (commentToggles.length > 0) {
     const expanding = body.hidden;
     body.hidden = !expanding;
     toggle.setAttribute("aria-expanded", String(expanding));
-    toggle.textContent = expanding ? "−" : "+";
+    toggle.textContent = expanding ? "[−]" : "[+]";
     const author = toggle.dataset.author || "unknown";
     toggle.setAttribute("aria-label", `${expanding ? "Collapse" : "Expand"} comment by ${author}`);
     toggle.title = expanding ? "Collapse comment" : "Expand comment";
@@ -520,6 +550,7 @@ installButton?.addEventListener("click", async () => {
   installButton.hidden = true;
 });
 
+const IOS_INSTALL_KEY = "hackandchat:ios-install-dismissed";
 const iosInstall = document.querySelector("#ios-install");
 const isIos =
   /iPad|iPhone|iPod/.test(navigator.userAgent) ||
@@ -527,8 +558,30 @@ const isIos =
 const standalone =
   window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
 
-if (iosInstall && isIos && !standalone) {
+let iosInstallDismissed = false;
+try {
+  iosInstallDismissed = localStorage.getItem(IOS_INSTALL_KEY) === "1";
+} catch {
+  // Show the hint when storage is unavailable.
+}
+
+if (iosInstall && isIos && !standalone && !iosInstallDismissed) {
   iosInstall.hidden = false;
+}
+
+const iosInstallDismiss = document.querySelector("[data-dismiss-ios-install]");
+if (iosInstallDismiss) {
+  iosInstallDismiss.addEventListener("click", () => {
+    if (iosInstall) {
+      iosInstall.hidden = true;
+    }
+    try {
+      localStorage.setItem(IOS_INSTALL_KEY, "1");
+    } catch {
+      // Dismissal remains session-only.
+    }
+    document.querySelector("#main")?.focus({ preventScroll: true });
+  });
 }
 
 const desktopInstall = document.querySelector("#desktop-install");

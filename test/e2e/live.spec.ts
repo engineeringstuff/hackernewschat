@@ -44,7 +44,7 @@ test("shows a load-new-comments affordance from meta polling", async ({ context,
   await expect(page.locator("#live-comments")).toContainText("1 new comment.");
   await expect(page.getByRole("button", { name: "Load new comments" })).toBeVisible();
 
-  await page.getByRole("button", { name: "Dismiss" }).click();
+  await page.getByRole("button", { name: "Dismiss comment update" }).click();
   await expect(page.locator("#live-comments")).toBeHidden();
 
   descendants = 4;

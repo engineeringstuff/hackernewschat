@@ -6,46 +6,29 @@ require_cloudflare_account
 environment="${1:-staging}"
 config="wrangler.${environment}.toml"
 database="hackernewschat-${environment}"
+topics_enabled="$(sed -n 's/^TOPIC_CLASSIFY_ENABLED = "\([^"]*\)".*/\1/p' "$config" | head -1)"
 
-npx wrangler d1 execute "$database" \
+main_json="$(npx wrangler d1 execute "$database" \
   --remote \
   --config "$config" \
   --json \
-  --command "SELECT name, value FROM cursor WHERE name IN ('heartbeat','notify_last_success','notify_tail_at','last_prune_at'); SELECT COUNT(*) AS pending FROM notify_pending; SELECT COUNT(*) AS dlq FROM notify_dlq; SELECT COUNT(*) AS notifications FROM notifications; SELECT COUNT(*) AS watch_pending FROM watch_pending; SELECT COUNT(*) AS push_active FROM push_subs WHERE disabled_at IS NULL; SELECT COUNT(*) AS push_disabled FROM push_subs WHERE disabled_at IS NOT NULL; SELECT COALESCE(SUM(suppressed),0) AS push_suppressed FROM cap_counters WHERE kind IN ('push_hour','push_watch_hour') AND scope_id = strftime('%Y-%m-%dT%H','now'); SELECT COUNT(*) AS push_dlq FROM push_dlq;" |
-  node -e '
-let input = "";
-process.stdin.on("data", (chunk) => {
-  input += chunk;
-});
-process.stdin.on("end", () => {
-  const payload = JSON.parse(input);
-  const now = Math.floor(Date.now() / 1000);
-  const cursors = Object.fromEntries(
-    (payload?.[0]?.results ?? []).map((row) => [row.name, Number(row.value)])
-  );
-  const lag = cursors.notify_last_success
-    ? now - cursors.notify_last_success
-    : null;
-  const failures = [];
-  if (lag !== null && lag > 900) failures.push(`notification lag ${lag}s`);
-  if ((payload?.[1]?.results?.[0]?.pending ?? 0) > 500) failures.push("pending > 500");
-  if ((payload?.[2]?.results?.[0]?.dlq ?? 0) > 100) failures.push("notification DLQ > 100");
-  if ((payload?.[4]?.results?.[0]?.watch_pending ?? 0) > 500) failures.push("watch pending > 500");
-  if ((payload?.[8]?.results?.[0]?.push_dlq ?? 0) > 0) failures.push("push DLQ > 0");
-  if (cursors.last_prune_at && now - cursors.last_prune_at > 7200) failures.push("prune stale");
-  console.log(JSON.stringify({
-    cursors,
-    notifyLagSeconds: lag,
-    pending: payload?.[1]?.results?.[0]?.pending ?? null,
-    dlq: payload?.[2]?.results?.[0]?.dlq ?? null,
-    notifications: payload?.[3]?.results?.[0]?.notifications ?? null,
-    watchPending: payload?.[4]?.results?.[0]?.watch_pending ?? null,
-    pushActive: payload?.[5]?.results?.[0]?.push_active ?? null,
-    pushDisabled: payload?.[6]?.results?.[0]?.push_disabled ?? null,
-    pushSuppressedThisHour: payload?.[7]?.results?.[0]?.push_suppressed ?? null,
-    pushDlq: payload?.[8]?.results?.[0]?.push_dlq ?? null,
-    failures
-  }, null, 2));
-  if (failures.length > 0) process.exitCode = 1;
-});
-'
+  --command "SELECT name, value FROM cursor WHERE name IN ('heartbeat','notify_last_success','notify_tail_at','last_prune_at','topics_revision','topic_jev_requests','topic_jev_input_tokens','topic_jev_output_tokens','topic_jev_last_success_at','topic_jev_open_until'); SELECT COUNT(*) AS pending FROM notify_pending; SELECT COUNT(*) AS dlq FROM notify_dlq; SELECT COUNT(*) AS notifications FROM notifications; SELECT COUNT(*) AS watch_pending FROM watch_pending; SELECT COUNT(*) AS push_active FROM push_subs WHERE disabled_at IS NULL; SELECT COUNT(*) AS push_disabled FROM push_subs WHERE disabled_at IS NOT NULL; SELECT COALESCE(SUM(suppressed),0) AS push_suppressed FROM cap_counters WHERE kind IN ('push_hour','push_watch_hour','push_topic_hour') AND scope_id = strftime('%Y-%m-%dT%H','now'); SELECT COUNT(*) AS push_dlq FROM push_dlq;")"
+
+topic_json=""
+daily_json=""
+if [[ "$topics_enabled" == "1" ]]; then
+  topic_json="$(npx wrangler d1 execute "$database" \
+    --remote \
+    --config "$config" \
+    --json \
+    --command "SELECT COUNT(*) AS topic_queue FROM topic_classify_queue; SELECT COUNT(*) AS topic_fanout FROM topic_fanout; SELECT COUNT(*) AS topic_pending FROM topic_pending; SELECT COUNT(*) AS topic_dlq FROM topic_dlq; SELECT COUNT(*) AS topic_push_pending FROM topic_digests WHERE push_state IN ('pending','failed'); SELECT COUNT(*) AS topic_failures FROM topic_classification_failures; SELECT COUNT(*) AS topic_auth FROM topic_classification_failures WHERE last_error LIKE 'Jev HTTP 401%' OR last_error LIKE 'Jev HTTP 403%';" \
+    2>/dev/null || true)"
+  daily_json="$(npx wrangler d1 execute "$database" \
+    --remote \
+    --config "$config" \
+    --json \
+    --command "SELECT requests, input_tokens, output_tokens FROM topic_jev_usage WHERE day = strftime('%Y-%m-%d','now');" \
+    2>/dev/null || true)"
+fi
+
+printf '%s' "$main_json" | TOPICS_ENABLED="$topics_enabled" TOPIC_JSON="$topic_json" DAILY_JSON="$daily_json" node scripts/notify-status-report.mjs

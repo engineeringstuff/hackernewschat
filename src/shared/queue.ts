@@ -1,3 +1,5 @@
+export type PushKind = "reply" | "watch" | "topic";
+
 export interface PushMessage {
   notificationId: number;
   username: string;
@@ -10,4 +12,6 @@ export interface PushMessage {
   url: string;
   tag: string;
   createdAt: number;
+  kind?: PushKind;
+  digestId?: number;
 }

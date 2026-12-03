@@ -82,7 +82,8 @@ async function buildListSnapshot(
 export async function refreshListSnapshots(
   env: Env,
   limit = MAX_LIST_ITEMS,
-  names: readonly ListName[] = ["topstories", "newest"]
+  names: readonly ListName[] = ["topstories", "newest"],
+  onSnapshot?: (name: ListName, snapshot: ListSnapshot) => Promise<void> | void
 ): Promise<Record<ListName, number>> {
   const counts: Record<ListName, number> = {
     topstories: 0,
@@ -117,6 +118,15 @@ export async function refreshListSnapshots(
       }
 
       counts[name] = snapshot.items.length;
+
+      try {
+        await onSnapshot?.(name, snapshot);
+      } catch (error) {
+        log("error", "list_snapshot_callback_failed", {
+          name,
+          error: errorMessage(error)
+        });
+      }
     } catch (error) {
       log("error", "list_snapshot_failed", {
         name,

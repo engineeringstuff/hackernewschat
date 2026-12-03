@@ -25,7 +25,13 @@ export default tseslint.config(
     }
   },
   {
-    files: ["public/app.js", "public/theme-init.js", "public/reading-init.js"],
+    files: [
+      "public/app.js",
+      "public/theme-init.js",
+      "public/reading-init.js",
+      "public/site-notice-init.js",
+      "public/home-intro-init.js"
+    ],
     languageOptions: {
       globals: globals.browser
     }

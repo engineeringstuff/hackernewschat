@@ -20,16 +20,23 @@ const USER_TABLES = [
   "watched_stories",
   "watch_pending",
   "watch_seen",
+  "topic_digest_items",
+  "topic_digests",
+  "topic_notified",
+  "topic_pending",
+  "topic_subscriptions",
+  "topic_flush_leases",
+  "topic_flush_due",
+  "topic_dlq",
   "claims"
 ];
 
 async function releaseClaims(env: Env, usernames: string[]): Promise<void> {
   for (let index = 0; index < usernames.length; index += 50) {
     const batch = usernames.slice(index, index + 50);
-    const statements = batch.flatMap((username) =>
-      USER_TABLES.map((table) =>
-        env.DB.prepare(`DELETE FROM ${table} WHERE username = ?`).bind(username)
-      )
+    const placeholders = batch.map(() => "?").join(", ");
+    const statements = USER_TABLES.map((table) =>
+      env.DB.prepare(`DELETE FROM ${table} WHERE username IN (${placeholders})`).bind(...batch)
     );
     await env.DB.batch(statements);
   }
@@ -50,7 +57,7 @@ export async function prune(env: Env, now = Math.floor(Date.now() / 1000)): Prom
       new Date((now - 30 * DAY) * 1000).toISOString().slice(0, 10)
     ),
     env.DB.prepare(
-      "DELETE FROM cap_counters WHERE kind IN ('push_hour', 'push_test_hour', 'push_watch_hour') AND day < ?"
+      "DELETE FROM cap_counters WHERE kind IN ('push_hour', 'push_test_hour', 'push_watch_hour', 'push_topic_hour') AND day < ?"
     ).bind(new Date((now - 2 * DAY) * 1000).toISOString().slice(0, 10)),
     env.DB.prepare(
       "UPDATE push_subs SET disabled_at = ? WHERE disabled_at IS NULL AND COALESCE(last_used_at, created_at) < ?"

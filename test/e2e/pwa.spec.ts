@@ -19,6 +19,32 @@ test("shows the iOS install hint for iPad", async ({ browser }) => {
   await context.close();
 });
 
+test("iOS install hint can be dismissed and stays dismissed", async ({ browser }) => {
+  const context = await browser.newContext({
+    userAgent:
+      "Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
+    viewport: {
+      width: 1024,
+      height: 768
+    }
+  });
+  const page = await context.newPage();
+
+  await page.goto("/");
+  const hint = page.locator("#ios-install");
+  await expect(hint).toBeVisible();
+  await page.getByRole("button", { name: "Dismiss install hint" }).click();
+  await expect(hint).toBeHidden();
+
+  await page.reload();
+  await expect(hint).toBeHidden();
+  expect(await page.evaluate(() => localStorage.getItem("hackandchat:ios-install-dismissed"))).toBe(
+    "1"
+  );
+
+  await context.close();
+});
+
 test("tells iOS users to install before enabling push", async ({ browser }) => {
   const context = await browser.newContext({
     userAgent:

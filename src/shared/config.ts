@@ -1,3 +1,5 @@
+import topicDefaults from "../../config/topic-defaults.json";
+
 export const HN_ORIGIN = "https://news.ycombinator.com";
 
 export const TTL = {
@@ -41,6 +43,8 @@ export const WATCH = {
   batchSeconds: 15 * 60,
   flushLimit: 50
 } as const;
+
+export const TOPIC = topicDefaults;
 
 export const RATE_LIMITS = {
   item: { limit: 60, windowMs: 60_000 },

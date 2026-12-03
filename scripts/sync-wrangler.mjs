@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 
 const resources = JSON.parse(readFileSync("config/wrangler-resources.json", "utf8"));
+const topicDefaults = JSON.parse(readFileSync("config/topic-defaults.json", "utf8"));
 
 const environments = [
   {
@@ -8,7 +9,9 @@ const environments = [
     name: "hackernewschat",
     environment: "development",
     suffix: "",
-    databaseId: "00000000-0000-0000-0000-000000000000"
+    databaseId: "00000000-0000-0000-0000-000000000000",
+    topicClassifyEnabled: "0",
+    topicDefaults: topicDefaults
   },
   {
     file: "wrangler.staging.toml",
@@ -17,6 +20,8 @@ const environments = [
     suffix: "-staging",
     databaseId: resources.staging.databaseId,
     turnstileSiteKey: resources.staging.turnstileSiteKey ?? "",
+    topicClassifyEnabled: resources.staging.topicClassifyEnabled ?? "0",
+    topicDefaults: topicDefaults,
     customDomain: "test.hackandchat.com"
   },
   {
@@ -26,6 +31,8 @@ const environments = [
     suffix: "-production",
     databaseId: resources.production.databaseId,
     turnstileSiteKey: resources.production.turnstileSiteKey ?? "",
+    topicClassifyEnabled: resources.production.topicClassifyEnabled ?? "0",
+    topicDefaults: topicDefaults,
     customDomain: "hackandchat.com",
     wwwDomain: "www.hackandchat.com"
   }
@@ -37,12 +44,20 @@ function render({
   suffix,
   databaseId,
   turnstileSiteKey,
+  topicClassifyEnabled,
+  topicDefaults = {},
   customDomain,
   wwwDomain,
   redirectTo,
   crons = ["* * * * *"]
 }) {
   const siteOrigin = customDomain ? `https://${customDomain}` : "http://127.0.0.1:8787";
+  const topicVars = Object.entries(topicDefaults)
+    .map(
+      ([key, value]) =>
+        `TOPIC_${key.replace(/[A-Z]/g, (letter) => `_${letter}`).toUpperCase()} = "${value}"`
+    )
+    .join("\n");
   return `name = "${name}"
 main = "src/worker/index.ts"
 compatibility_date = "2026-11-25"
@@ -63,6 +78,8 @@ ENVIRONMENT = "${environment}"
 SITE_ORIGIN = "${siteOrigin}"
 TURNSTILE_SITE_KEY = "${turnstileSiteKey ?? ""}"
 REDIRECT_TO = "${redirectTo ?? ""}"
+TOPIC_CLASSIFY_ENABLED = "${topicClassifyEnabled ?? "0"}"
+${topicVars}
 ALGOLIA_BASE_URL = "https://hn.algolia.com/api/v1"
 FIREBASE_BASE_URL = "https://hacker-news.firebaseio.com/v0"
 

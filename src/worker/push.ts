@@ -11,9 +11,12 @@ export interface PushClick {
   signature: string;
   storyId: number | null;
   commentId: number;
+  digestId?: number;
+  kind?: "reply" | "topic";
 }
 
 export async function applyPushClick(env: Env, click: PushClick): Promise<boolean> {
+  const kind = click.kind ?? (click.digestId ? "topic" : "reply");
   if (
     !(await verifyPushClick(
       env,
@@ -21,7 +24,9 @@ export async function applyPushClick(env: Env, click: PushClick): Promise<boolea
       click.expiresAt,
       click.signature,
       click.storyId,
-      click.commentId
+      click.commentId,
+      Math.floor(Date.now() / 1000),
+      kind
     ))
   ) {
     return false;
@@ -37,9 +42,9 @@ export async function applyPushClick(env: Env, click: PushClick): Promise<boolea
   const now = Math.floor(Date.now() / 1000);
   const sigHash = await hashPushClickSignature(click.signature);
   const consumed = await env.DB.prepare(
-    "INSERT INTO push_clicks (sig_hash, subscription_id, used_at) VALUES (?, ?, ?) ON CONFLICT(sig_hash) DO NOTHING"
+    "INSERT INTO push_clicks (sig_hash, subscription_id, used_at, kind) VALUES (?, ?, ?, ?) ON CONFLICT(sig_hash) DO NOTHING"
   )
-    .bind(sigHash, click.subscriptionId, now)
+    .bind(sigHash, click.subscriptionId, now, kind)
     .run();
   if ((consumed.meta.changes ?? 0) === 0) {
     return false;
@@ -54,6 +59,18 @@ export async function applyPushClick(env: Env, click: PushClick): Promise<boolea
     ).bind(now, click.subscriptionId)
   ]);
 
+  if (click.digestId) {
+    await env.DB.prepare(
+      `UPDATE topic_digests
+          SET read_at = COALESCE(read_at, ?)
+        WHERE id = ?
+          AND username = (SELECT username FROM push_subs WHERE id = ?)
+          AND deleted_at IS NULL`
+    )
+      .bind(now, click.digestId, click.subscriptionId)
+      .run();
+  }
+
   return true;
 }
 
@@ -65,7 +82,8 @@ export async function recordPushClick(c: Context<AppEnv>): Promise<void> {
   const subscriptionId = parsePositiveInt(c.req.query("sub"));
   const expiresAt = parsePositiveInt(c.req.query("exp"));
   const signature = c.req.query("sig");
-  const commentId = parsePositiveInt(c.req.query("comment"));
+  const digestId = parsePositiveInt(c.req.query("digest"));
+  const commentId = digestId ?? parsePositiveInt(c.req.query("comment"));
   if (subscriptionId === null || expiresAt === null || !signature || commentId === null) {
     return;
   }
@@ -75,8 +93,10 @@ export async function recordPushClick(c: Context<AppEnv>): Promise<void> {
       subscriptionId,
       expiresAt,
       signature,
-      storyId: parsePositiveInt(c.req.query("id")),
-      commentId
+      storyId: digestId ? null : parsePositiveInt(c.req.query("id")),
+      commentId,
+      digestId: digestId ?? undefined,
+      kind: digestId ? "topic" : "reply"
     });
   } catch (error) {
     log("warn", "push_click_failed", {

@@ -19,6 +19,8 @@ import { getUnreadCount } from "../inbox";
 import { rateLimit } from "../rate-limit";
 import { csrfGuard, csrfTokenGuard, privateNoStore } from "../middleware";
 
+const TOPIC_EXPORT_LIMIT = 1000;
+
 export const account = new Hono<AppEnv>();
 
 account.use("*", privateNoStore, csrfGuard, async (c, next) => {
@@ -513,7 +515,14 @@ account.get("/account/export", async (c) => {
     pushSubs,
     pushDlq,
     pushClicks,
-    watchedStories
+    watchedStories,
+    topicSubscriptions,
+    topicPending,
+    topicNotified,
+    topicDigests,
+    topicDigestItems,
+    topicFlushDue,
+    topicDlq
   ] = await Promise.all([
     c.env.DB.prepare(
       "SELECT username, created_at, notify_since, last_seen_at, verified_at, prefs_json FROM claims WHERE username = ?"
@@ -566,7 +575,7 @@ account.get("/account/export", async (c) => {
       .bind(session.username)
       .all(),
     c.env.DB.prepare(
-      `SELECT sig_hash, subscription_id, used_at
+      `SELECT sig_hash, subscription_id, used_at, kind
          FROM push_clicks
         WHERE subscription_id IN (SELECT id FROM push_subs WHERE username = ?)`
     )
@@ -576,8 +585,69 @@ account.get("/account/export", async (c) => {
       "SELECT story_id, story_title, created_at, expires_at FROM watched_stories WHERE username = ?"
     )
       .bind(session.username)
+      .all(),
+    c.env.DB.prepare(
+      `SELECT topic_id, created_at FROM topic_subscriptions WHERE username = ? LIMIT ${TOPIC_EXPORT_LIMIT + 1}`
+    )
+      .bind(session.username)
+      .all(),
+    c.env.DB.prepare(
+      `SELECT story_id, topic_id, score, story_title, story_url, story_author, enqueued_at,
+              deferred_until
+         FROM topic_pending WHERE username = ? LIMIT ${TOPIC_EXPORT_LIMIT + 1}`
+    )
+      .bind(session.username)
+      .all(),
+    c.env.DB.prepare(
+      `SELECT story_id, notified_at FROM topic_notified WHERE username = ?
+        LIMIT ${TOPIC_EXPORT_LIMIT + 1}`
+    )
+      .bind(session.username)
+      .all(),
+    c.env.DB.prepare(
+      `SELECT id, window_start, story_count, created_at, push_state, push_handled_at,
+              push_attempts, next_push_attempt_at, read_at, dismissed_at, deleted_at
+         FROM topic_digests WHERE username = ? ORDER BY created_at DESC LIMIT ${TOPIC_EXPORT_LIMIT + 1}`
+    )
+      .bind(session.username)
+      .all(),
+    c.env.DB.prepare(
+      `SELECT digest_id, story_id, topic_id, topic_label, score, story_title, story_url,
+              story_author, rank
+         FROM topic_digest_items WHERE username = ? LIMIT ${TOPIC_EXPORT_LIMIT + 1}`
+    )
+      .bind(session.username)
+      .all(),
+    c.env.DB.prepare(
+      `SELECT username, due_at FROM topic_flush_due WHERE username = ?
+        LIMIT ${TOPIC_EXPORT_LIMIT + 1}`
+    )
+      .bind(session.username)
+      .all(),
+    c.env.DB.prepare(
+      // Topic DLQ is operational. Fan-out rows carry the affected username cursor;
+      // classification rows use NULL and are pruned by topic retention instead.
+      `SELECT story_id, topic_id, payload, attempts, created_at FROM topic_dlq
+        WHERE username = ? ORDER BY created_at DESC LIMIT ${TOPIC_EXPORT_LIMIT + 1}`
+    )
+      .bind(session.username)
       .all()
   ]);
+
+  const bounded = (rows: unknown[] | undefined) => {
+    const values = rows ?? [];
+    return {
+      rows: values.slice(0, TOPIC_EXPORT_LIMIT),
+      truncated: values.length > TOPIC_EXPORT_LIMIT
+    };
+  };
+  const topicSubscriptionsExport = bounded(topicSubscriptions.results);
+  const topicPendingExport = bounded(topicPending.results);
+  const topicNotifiedExport = bounded(topicNotified.results);
+  const topicDigestsExport = bounded(topicDigests.results);
+  const topicDigestItemsExport = bounded(topicDigestItems.results);
+  const topicFlushDueExport = bounded(topicFlushDue.results);
+  const topicDlqExport = bounded(topicDlq.results);
 
   c.header("Content-Disposition", `attachment; filename="hackandchat-${session.username}.json"`);
 
@@ -596,7 +666,24 @@ account.get("/account/export", async (c) => {
     pushSubs: pushSubs.results ?? [],
     pushDlq: pushDlq.results ?? [],
     pushClicks: pushClicks.results ?? [],
-    watchedStories: watchedStories.results ?? []
+    watchedStories: watchedStories.results ?? [],
+    topicSubscriptions: topicSubscriptionsExport.rows,
+    topicPending: topicPendingExport.rows,
+    topicNotified: topicNotifiedExport.rows,
+    topicDigests: topicDigestsExport.rows,
+    topicDigestItems: topicDigestItemsExport.rows,
+    topicFlushDue: topicFlushDueExport.rows,
+    topicDlq: topicDlqExport.rows,
+    truncated: {
+      topicSubscriptions: topicSubscriptionsExport.truncated,
+      topicPending: topicPendingExport.truncated,
+      topicNotified: topicNotifiedExport.truncated,
+      topicDigests: topicDigestsExport.truncated,
+      topicDigestItems: topicDigestItemsExport.truncated,
+      topicFlushDue: topicFlushDueExport.truncated,
+      topicDlq: topicDlqExport.truncated
+    },
+    topicExportLimit: TOPIC_EXPORT_LIMIT
   });
 });
 
@@ -623,6 +710,14 @@ account.post("/account/purge", async (c) => {
     "watched_stories",
     "watch_pending",
     "watch_seen",
+    "topic_digest_items",
+    "topic_digests",
+    "topic_notified",
+    "topic_pending",
+    "topic_subscriptions",
+    "topic_flush_leases",
+    "topic_flush_due",
+    "topic_dlq",
     "claims"
   ];
 

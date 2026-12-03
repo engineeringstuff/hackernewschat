@@ -1,10 +1,11 @@
-// sw-build: v92-s1 policy-d334d149cadaada9
+// sw-build: v114-s1 policy-c26dd2ee8e750bc9
 import {
   isCacheable,
   isNavigationRequest,
   isPublicRequest,
   notificationClickData,
   pickNotificationClient,
+  pushActions,
   readPushPayload
 } from "./sw-policy.js";
 import { APP_VERSION } from "./sw-version.js";
@@ -134,7 +135,7 @@ self.addEventListener("push", (event) => {
     body: payload.body || "",
     tag: payload.tag,
     renotify: false,
-    actions: [{ action: "open", title: "Open reply" }],
+    actions: pushActions(payload),
     data: {
       url: payload.url
     }

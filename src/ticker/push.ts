@@ -1,4 +1,5 @@
 import type { Env } from "../shared/env";
+import { TOPIC } from "../shared/config";
 import { errorMessage, log } from "../shared/log";
 import type { Preferences } from "../shared/prefs";
 import {
@@ -6,11 +7,15 @@ import {
   PUSH_MAX_SUBSCRIPTIONS_PER_USER,
   PUSH_WATCH_HOURLY_LIMIT,
   pushClickUrl,
+  pushDigestClickUrl,
   pushConfigured,
   vapidFingerprint,
   vapidKeyPairValid
 } from "../shared/push";
-import type { PushMessage } from "../shared/queue";
+import type { PushKind, PushMessage } from "../shared/queue";
+
+export type PushEnqueueStatus =
+  "enqueued" | "suppressed" | "no_subscriptions" | "not_configured" | "failed";
 
 interface PushEnqueueOptions {
   username: string;
@@ -22,8 +27,12 @@ interface PushEnqueueOptions {
   snippet: string | null;
   prefs: Preferences;
   now: number;
-  kind?: "reply" | "watch";
+  kind?: PushKind;
+  digestId?: number;
   count?: number;
+  title?: string;
+  body?: string;
+  pushHourlyLimit?: number;
 }
 
 function dayKey(timestamp: number): string {
@@ -34,15 +43,18 @@ function hourKey(timestamp: number): string {
   return new Date(timestamp * 1000).toISOString().slice(0, 13);
 }
 
-export async function enqueuePush(env: Env, options: PushEnqueueOptions): Promise<void> {
+export async function enqueuePush(
+  env: Env,
+  options: PushEnqueueOptions
+): Promise<PushEnqueueStatus> {
   if (!pushConfigured(env) || !(await vapidKeyPairValid(env))) {
-    return;
+    return "not_configured";
   }
 
   try {
     const fingerprint = await vapidFingerprint(env);
     if (!fingerprint) {
-      return;
+      return "not_configured";
     }
     const subscriptions = await env.DB.prepare(
       "SELECT id FROM push_subs WHERE username = ? AND disabled_at IS NULL AND vapid_fingerprint = ? ORDER BY id LIMIT ?"
@@ -50,13 +62,22 @@ export async function enqueuePush(env: Env, options: PushEnqueueOptions): Promis
       .bind(options.username, fingerprint, PUSH_MAX_SUBSCRIPTIONS_PER_USER)
       .all<{ id: number }>();
     if (!subscriptions.results?.length) {
-      return;
+      return "no_subscriptions";
+    }
+
+    const isWatch = options.kind === "watch";
+    const isTopic = options.kind === "topic";
+    if (isTopic && !options.digestId) {
+      return "failed";
     }
 
     const hour = hourKey(options.now);
-    const isWatch = options.kind === "watch";
-    const capKind = isWatch ? "push_watch_hour" : "push_hour";
-    const capLimit = isWatch ? PUSH_WATCH_HOURLY_LIMIT : PUSH_HOURLY_LIMIT;
+    const capKind = isTopic ? "push_topic_hour" : isWatch ? "push_watch_hour" : "push_hour";
+    const capLimit = isTopic
+      ? (options.pushHourlyLimit ?? TOPIC.pushHourlyLimit)
+      : isWatch
+        ? PUSH_WATCH_HOURLY_LIMIT
+        : PUSH_HOURLY_LIMIT;
     const cap = await env.DB.prepare(
       `INSERT INTO cap_counters (username, kind, scope_id, day, n, suppressed)
        VALUES (?, ?, ?, ?, 1, 0)
@@ -74,26 +95,31 @@ export async function enqueuePush(env: Env, options: PushEnqueueOptions): Promis
       )
         .bind(options.username, capKind, hour, dayKey(options.now))
         .run();
-      return;
+      return "suppressed";
     }
 
-    const body = options.prefs.pushSnippets ? (options.snippet ?? undefined) : undefined;
+    const body =
+      options.body ?? (options.prefs.pushSnippets ? (options.snippet ?? undefined) : undefined);
     const storyContext = options.storyTitle ? ` on ${options.storyTitle.slice(0, 60)}` : "";
     const count = options.count ?? 1;
     const title =
-      options.kind === "watch"
+      options.title ??
+      (isWatch
         ? `${count} new ${count === 1 ? "comment" : "comments"}${storyContext || " in a watched thread"}`
-        : `New reply from ${options.author}${storyContext}`;
+        : `New reply from ${options.author}${storyContext}`);
     const messages: PushMessage[] = [];
 
     for (const subscription of subscriptions.results) {
-      const url = await pushClickUrl(
-        env,
-        subscription.id,
-        options.storyId,
-        options.commentId,
-        options.now
-      );
+      const url =
+        isTopic && options.digestId
+          ? await pushDigestClickUrl(env, subscription.id, options.digestId, options.now)
+          : await pushClickUrl(
+              env,
+              subscription.id,
+              options.storyId,
+              options.commentId,
+              options.now
+            );
       if (!url) {
         continue;
       }
@@ -108,21 +134,32 @@ export async function enqueuePush(env: Env, options: PushEnqueueOptions): Promis
         title,
         body,
         url,
-        tag: `${options.kind === "watch" ? "w" : "s"}${options.storyId ?? options.notificationId}`,
-        createdAt: options.now
+        tag: isTopic
+          ? `t${options.digestId}`
+          : `${isWatch ? "w" : "s"}${options.storyId ?? options.notificationId}`,
+        createdAt: options.now,
+        kind: options.kind ?? "reply",
+        ...(isTopic ? { digestId: options.digestId } : {})
       });
+    }
+
+    if (messages.length === 0) {
+      return "no_subscriptions";
     }
 
     for (let index = 0; index < messages.length; index += 100) {
       const chunk = messages.slice(index, index + 100);
       await env.PUSH_QUEUE.sendBatch(chunk.map((message) => ({ body: message })));
     }
+
+    return "enqueued";
   } catch (error) {
     log("warn", "push_enqueue_failed", {
       username: options.username,
       notificationId: options.notificationId,
       error: errorMessage(error)
     });
+    return "failed";
   }
 }
 
