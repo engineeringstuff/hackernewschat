@@ -364,9 +364,7 @@ export function renderListPage(options: ListPageOptions): string {
   const heading = options.name === "newest" ? "Newest stories" : "Top stories";
   const paginationBase = options.name === "newest" ? "/newest" : "/news";
   const isHome = options.currentPath === "/" && options.page === 1;
-  const title = isHome
-    ? `${SITE_NAME} — Hacker News replies, without the login`
-    : `${heading} | ${SITE_NAME}`;
+  const title = isHome ? "Hacker News replies by Web Push" : `${heading} | ${SITE_NAME}`;
   const description = isHome
     ? SITE_DESCRIPTION
     : options.name === "newest"
@@ -396,8 +394,8 @@ export function renderListPage(options: ListPageOptions): string {
       showIntro
         ? html`<aside class="home-intro">
             <p>
-              <strong>Your HN replies, without the login.</strong>
-              Private inbox, optional push, story watches, and live threads — no HN password.
+              <strong>Hacker News replies by Web Push.</strong>
+              Private inbox, story watches, and live threads — no HN password.
               <a href="/notifications">Open your inbox</a> ·
               <a href="/claim">Link your username</a> ·
               <a href="/about">How it works</a>

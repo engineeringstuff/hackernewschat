@@ -1,6 +1,6 @@
 export const SITE_NAME = "Hack and Chat";
 export const SITE_DESCRIPTION =
-  "Your Hacker News replies, without the login. Live threads, reply notifications, story watches, and optional push — no HN password.";
+  "Hacker News replies by Web Push. Live threads, reply notifications, story watches, and a private inbox — no HN password.";
 export const APP_DESCRIPTION =
   "Hack and Chat is a free, unofficial Hacker News companion. It links a public Hacker News username without a password and sends reply notifications, watched-thread digests, and optional web push. It never posts, votes, or submits on a user's behalf.";
 export const DEFAULT_OG_IMAGE = "/og-image-v2.png";

@@ -133,7 +133,7 @@ describe("unfurl contract", () => {
     });
 
     for (const tag of [
-      '<meta property="og:title" content="Hack and Chat — Hacker News replies, without the login" />',
+      '<meta property="og:title" content="Hacker News replies by Web Push" />',
       '<meta property="og:description"',
       '<meta property="og:type" content="website" />',
       '<meta property="og:url" content="https://hackandchat.com/" />',

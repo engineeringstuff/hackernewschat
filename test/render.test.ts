@@ -194,11 +194,11 @@ describe("social metadata", () => {
       snapshot: { generatedAt: 1, items: [] }
     });
 
-    expect(html).toContain("<title>Hack and Chat — Hacker News replies, without the login</title>");
+    expect(html).toContain("<title>Hacker News replies by Web Push</title>");
     expect(html).toContain(
-      '<meta property="og:title" content="Hack and Chat — Hacker News replies, without the login" />'
+      '<meta property="og:title" content="Hacker News replies by Web Push" />'
     );
-    expect(html).toContain("Live threads, reply notifications, story watches, and optional push");
+    expect(html).toContain("Live threads, reply notifications, story watches, and a private inbox");
     expect(html).toContain('<link rel="canonical" href="https://hackandchat.com/" />');
     expect(html).toContain('<meta property="og:url" content="https://hackandchat.com/" />');
     expect(html).toContain(
