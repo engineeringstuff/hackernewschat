@@ -5,6 +5,8 @@
 [About](https://hackandchat.com/about) ·
 [Source on GitHub](https://github.com/engineeringstuff/hackernewschat) · MIT
 
+Watch any HN thread and get one digest when it gets busy
+
 An unofficial, open-source Hacker News companion — get notified on comment replies, and more.
 Hacker News does not notify you when someone replies, so Hack and Chat gives you a private inbox
 and optional Web Push instead.
