@@ -85,9 +85,9 @@ Read next:
 - DMCA agent registration/postal/telephone, mailbox aliases, and the public-launch go/no-go are
   outstanding.
 - Topic subscriptions: TypeSafe keys are configured in staging and production; validate real digest
-  push/click, run live calibration (`npm run calibrate`) and review per-topic recommendations,
-  complete the TypeSafe/Jev legal review, make a clean topic-only commit, run the remote Time Travel
-  restore drill, and obtain production approval.
+  push/click, review the completed 102-title calibration and decide on per-topic overrides, complete
+  the TypeSafe/Jev legal review, make a clean topic-only commit, run the remote Time Travel restore
+  drill, and obtain production approval.
 - See [`RELEASE.md`](RELEASE.md) for the full gate and [`docs/05. LEGAL-GATES.md`](docs/05.%20LEGAL-GATES.md)
   for legal context.
 

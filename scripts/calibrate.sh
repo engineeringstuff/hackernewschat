@@ -17,4 +17,4 @@ if [[ -z "${TYPESAFE_API_KEY:-}" ]]; then
   exit 1
 fi
 
-TOPIC_CALIBRATE=1 npx vitest run test/topics-calibrate.test.ts
+TOPIC_CALIBRATE=1 npx vitest run --config vitest.calibrate.config.ts test/topics-calibrate.test.ts

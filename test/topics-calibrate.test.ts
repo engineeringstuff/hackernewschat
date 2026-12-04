@@ -15,6 +15,7 @@ interface Recommendation {
   precision: number;
   recall: number;
   f1: number;
+  positives: number;
 }
 
 interface ScoredSample {
@@ -34,6 +35,7 @@ function recommendThresholds(
   const recommendations = new Map<string, Recommendation>();
 
   for (const topic of topics) {
+    const positives = results.filter(({ sample }) => sample.expected.includes(topic.id)).length;
     let best: Recommendation | null = null;
     for (const threshold of CANDIDATES) {
       let truthPositives = 0;
@@ -68,7 +70,7 @@ function recommendThresholds(
         (f1 === best.f1 && precision > best.precision) ||
         (f1 === best.f1 && precision === best.precision && threshold > best.threshold)
       ) {
-        best = { threshold, precision, recall, f1 };
+        best = { threshold, precision, recall, f1, positives };
       }
     }
     if (best) {
@@ -168,11 +170,11 @@ describe.skipIf(!enabled)("topic calibration", () => {
     const recommendations = recommendThresholds(results, TOPICS);
     for (const [topicId, recommendation] of [...recommendations].sort()) {
       console.log(
-        `topic=${topicId} threshold=${recommendation.threshold.toFixed(2)} precision=${recommendation.precision.toFixed(3)} recall=${recommendation.recall.toFixed(3)} f1=${recommendation.f1.toFixed(3)}`
+        `topic=${topicId} threshold=${recommendation.threshold.toFixed(2)} precision=${recommendation.precision.toFixed(3)} recall=${recommendation.recall.toFixed(3)} f1=${recommendation.f1.toFixed(3)} positives=${recommendation.positives}`
       );
     }
 
     expect(results).toHaveLength(samples.length);
     expect(recommendations.size).toBe(TOPICS.length);
-  }, 120_000);
+  }, 300_000);
 });
