@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import labelsRaw from "./fixtures/topic-eval.json?raw";
 import type { Env } from "../src/shared/env";
+import { TOPIC_KEYWORDS, keywordScores } from "../src/shared/topic-keywords";
 import { TOPIC_CONFIG_DEFAULTS, TOPICS } from "../src/shared/topics";
 import { classifyStory } from "../src/worker/topics/jev";
 
@@ -81,6 +82,33 @@ function recommendThresholds(
   return recommendations;
 }
 
+function globalMetrics(results: readonly ScoredSample[], threshold: number) {
+  let truthPositives = 0;
+  let falsePositives = 0;
+  let falseNegatives = 0;
+
+  for (const { sample, scores } of results) {
+    const expected = new Set(sample.expected);
+    for (const topic of TOPICS) {
+      const predicted = (scores.get(topic.id) ?? 0) >= threshold;
+      const actual = expected.has(topic.id);
+      if (predicted && actual) {
+        truthPositives += 1;
+      } else if (predicted && !actual) {
+        falsePositives += 1;
+      } else if (!predicted && actual) {
+        falseNegatives += 1;
+      }
+    }
+  }
+
+  const precision =
+    truthPositives + falsePositives > 0 ? truthPositives / (truthPositives + falsePositives) : 0;
+  const recall =
+    truthPositives + falseNegatives > 0 ? truthPositives / (truthPositives + falseNegatives) : 0;
+  return { truthPositives, falsePositives, falseNegatives, precision, recall };
+}
+
 describe("calibration fixture", () => {
   it("has a larger, valid labeled set", () => {
     expect(samples.length).toBeGreaterThanOrEqual(100);
@@ -91,6 +119,23 @@ describe("calibration fixture", () => {
       expect(sample.expected.every((id) => topicIds.has(id))).toBe(true);
       expect(new Set(sample.expected).size).toBe(sample.expected.length);
     }
+  });
+
+  it("covers every topic with keyword rules", () => {
+    expect(new Set(Object.keys(TOPIC_KEYWORDS))).toEqual(new Set(TOPICS.map((topic) => topic.id)));
+  });
+
+  it("reports a deterministic keyword baseline", () => {
+    const results = samples.map((sample) => ({
+      sample,
+      scores: keywordScores(sample.title, TOPICS)
+    }));
+    const metrics = globalMetrics(results, 0.5);
+    console.log(
+      `keyword baseline precision=${metrics.precision.toFixed(3)} recall=${metrics.recall.toFixed(3)} tp=${metrics.truthPositives} fp=${metrics.falsePositives} fn=${metrics.falseNegatives}`
+    );
+    expect(results).toHaveLength(samples.length);
+    expect(metrics.truthPositives + metrics.falseNegatives).toBeGreaterThan(0);
   });
 
   it("recommends the best per-topic threshold", () => {
@@ -135,35 +180,24 @@ describe.skipIf(!enabled)("topic calibration", () => {
     expect(scored).toBeGreaterThan(0);
 
     for (const threshold of CANDIDATES) {
-      let truthPositives = 0;
-      let falsePositives = 0;
-      let falseNegatives = 0;
-
-      for (const { sample, scores } of results) {
-        const expected = new Set(sample.expected);
-        for (const topic of TOPICS) {
-          const predicted = (scores.get(topic.id) ?? 0) >= threshold;
-          const actual = expected.has(topic.id);
-          if (predicted && actual) {
-            truthPositives += 1;
-          } else if (predicted && !actual) {
-            falsePositives += 1;
-          } else if (!predicted && actual) {
-            falseNegatives += 1;
-          }
-        }
-      }
-
-      const precision =
-        truthPositives + falsePositives > 0
-          ? truthPositives / (truthPositives + falsePositives)
-          : 0;
-      const recall =
-        truthPositives + falseNegatives > 0
-          ? truthPositives / (truthPositives + falseNegatives)
-          : 0;
+      const metrics = globalMetrics(results, threshold);
       console.log(
-        `threshold=${threshold.toFixed(2)} precision=${precision.toFixed(3)} recall=${recall.toFixed(3)} tp=${truthPositives} fp=${falsePositives} fn=${falseNegatives}`
+        `threshold=${threshold.toFixed(2)} precision=${metrics.precision.toFixed(3)} recall=${metrics.recall.toFixed(3)} tp=${metrics.truthPositives} fp=${metrics.falsePositives} fn=${metrics.falseNegatives}`
+      );
+    }
+
+    const keywordResults = samples.map((sample) => ({
+      sample,
+      scores: keywordScores(sample.title, TOPICS)
+    }));
+    const keywordMetrics = globalMetrics(keywordResults, 0.5);
+    console.log(
+      `keyword baseline precision=${keywordMetrics.precision.toFixed(3)} recall=${keywordMetrics.recall.toFixed(3)} tp=${keywordMetrics.truthPositives} fp=${keywordMetrics.falsePositives} fn=${keywordMetrics.falseNegatives}`
+    );
+    const keywordRecommendations = recommendThresholds(keywordResults, TOPICS);
+    for (const [topicId, recommendation] of [...keywordRecommendations].sort()) {
+      console.log(
+        `keyword-topic=${topicId} precision=${recommendation.precision.toFixed(3)} recall=${recommendation.recall.toFixed(3)} f1=${recommendation.f1.toFixed(3)} positives=${recommendation.positives}`
       );
     }
 

@@ -11,7 +11,7 @@ binding = "ASSETS"
 enabled = true
 
 [vars]
-ALERT_EMAIL_TO = "matt.johnson@mirrexa.ai"
+ALERT_EMAIL_TO = "team@hackandchat.com"
 ALERT_EMAIL_FROM = "alerts@hackandchat.com"
 POSTMARK_MESSAGE_STREAM = "outbound"
 ENVIRONMENT = "production"
@@ -19,6 +19,7 @@ SITE_ORIGIN = "https://hackandchat.com"
 TURNSTILE_SITE_KEY = "0x4AAAAAAGZ20VQ-7kvCQEay"
 REDIRECT_TO = ""
 TOPIC_CLASSIFY_ENABLED = "0"
+TOPIC_CLASSIFIER = "jev"
 TOPIC_BADGE_THRESHOLD = "0.65"
 TOPIC_NOTIFY_THRESHOLD = "0.8"
 TOPIC_DIGEST_WINDOW_SECONDS = "900"

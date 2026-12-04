@@ -39,6 +39,7 @@ beforeEach(async () => {
     env.DB.prepare("DELETE FROM notify_dlq"),
     env.DB.prepare("DELETE FROM push_subs"),
     env.DB.prepare("DELETE FROM cap_seen"),
+    env.DB.prepare("DELETE FROM purged_claims"),
     env.DB.prepare("DELETE FROM cap_counters"),
     env.DB.prepare("DELETE FROM comment_authors"),
     env.DB.prepare("DELETE FROM claimed_comments"),
@@ -1177,5 +1178,702 @@ describe("tick capacity", () => {
       "SELECT comment_id FROM notify_pending WHERE comment_id IN (9101, 9102, 9103) ORDER BY comment_id"
     ).all<{ comment_id: number }>();
     expect(pending.results?.map((row) => row.comment_id)).toEqual([9103]);
+  });
+});
+
+describe("notification ingestion coverage edges", () => {
+  it("marks success without scanning when there are no claims", async () => {
+    const now = Math.floor(Date.now() / 1000);
+    const fetchSpy = vi.fn();
+    vi.stubGlobal("fetch", fetchSpy);
+
+    await runNotificationTick(env);
+
+    const row = await env.DB.prepare(
+      "SELECT value FROM cursor WHERE name = 'notify_last_success'"
+    ).first<{ value: number }>();
+    expect(row?.value).toBeGreaterThanOrEqual(now);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("does not advance the cursor when Algolia fails", async () => {
+    const now = Math.floor(Date.now() / 1000);
+    await env.DB.prepare(
+      "INSERT INTO claims (username, created_at, notify_since) VALUES ('alice', ?, ?)"
+    )
+      .bind(now, now)
+      .run();
+    vi.stubGlobal("fetch", async () => {
+      throw new Error("algolia down");
+    });
+
+    await runNotificationTick(env);
+
+    expect(
+      await env.DB.prepare("SELECT value FROM cursor WHERE name = 'notify_last_success'").first()
+    ).toBeNull();
+  });
+
+  it("does not advance the cursor when a window is incomplete", async () => {
+    const now = Math.floor(Date.now() / 1000);
+    await env.DB.prepare(
+      "INSERT INTO claims (username, created_at, notify_since) VALUES ('alice', ?, ?)"
+    )
+      .bind(now, now)
+      .run();
+    let page = 0;
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      if (urlOf(input).includes("search_by_date")) {
+        const current = page;
+        page += 1;
+        return current === 0
+          ? searchResponse(
+              [
+                {
+                  objectID: "900",
+                  parent_id: 800,
+                  story_id: 700,
+                  author: "bob",
+                  created_at_i: now,
+                  story_title: "Story"
+                }
+              ],
+              { nbHits: 10, page: 0 }
+            )
+          : searchResponse([], { nbHits: 10, page: current });
+      }
+      return new Response("not found", { status: 404 });
+    });
+
+    await runNotificationTick(env);
+
+    expect(
+      await env.DB.prepare("SELECT value FROM cursor WHERE name = 'notify_last_success'").first()
+    ).toBeNull();
+  });
+
+  it("does not cache authors that have been purged", async () => {
+    const now = Math.floor(Date.now() / 1000);
+    await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO claims (username, created_at, notify_since) VALUES ('alice', ?, ?)"
+      ).bind(now, now),
+      env.DB.prepare("INSERT INTO purged_claims (username, purged_at) VALUES ('bob', ?)").bind(now)
+    ]);
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      const url = urlOf(input);
+      if (url.includes("search_by_date")) {
+        return searchResponse([
+          {
+            objectID: "900",
+            parent_id: 800,
+            story_id: 700,
+            author: "carol",
+            created_at_i: now,
+            story_title: "Story"
+          }
+        ]);
+      }
+      if (url.includes("/item/800.json")) {
+        return json({ id: 800, type: "comment", by: "bob", time: now, text: "hi" });
+      }
+      return new Response("not found", { status: 404 });
+    });
+
+    await runNotificationTick(env);
+
+    expect(
+      await env.DB.prepare("SELECT author FROM comment_authors WHERE comment_id = 800").first()
+    ).toBeNull();
+    expect(
+      await env.DB.prepare("SELECT COUNT(*) AS n FROM notifications").first<{ n: number }>()
+    ).toMatchObject({ n: 0 });
+  });
+
+  it("skips missing parents and parents without an author", async () => {
+    const now = Math.floor(Date.now() / 1000);
+    await env.DB.prepare(
+      "INSERT INTO claims (username, created_at, notify_since) VALUES ('alice', ?, ?)"
+    )
+      .bind(now, now)
+      .run();
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      const url = urlOf(input);
+      if (url.includes("search_by_date")) {
+        return searchResponse([
+          {
+            objectID: "900",
+            parent_id: 800,
+            story_id: 700,
+            author: "carol",
+            created_at_i: now,
+            story_title: "Story"
+          },
+          {
+            objectID: "901",
+            parent_id: 801,
+            story_id: 700,
+            author: "dave",
+            created_at_i: now,
+            story_title: "Story"
+          }
+        ]);
+      }
+      if (url.includes("/item/800.json")) {
+        return json(null);
+      }
+      if (url.includes("/item/801.json")) {
+        return json({ id: 801, type: "comment", by: "", time: now, text: "hi" });
+      }
+      return new Response("not found", { status: 404 });
+    });
+
+    await runNotificationTick(env);
+
+    expect(
+      await env.DB.prepare("SELECT COUNT(*) AS n FROM notifications").first<{ n: number }>()
+    ).toMatchObject({ n: 0 });
+  });
+
+  it("skips a cached parent with an empty author", async () => {
+    const now = Math.floor(Date.now() / 1000);
+    await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO claims (username, created_at, notify_since) VALUES ('alice', ?, ?)"
+      ).bind(now, now),
+      env.DB.prepare(
+        "INSERT INTO comment_authors (comment_id, author, checked_at) VALUES (800, '', ?)"
+      ).bind(now)
+    ]);
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      if (urlOf(input).includes("search_by_date")) {
+        return searchResponse([
+          {
+            objectID: "900",
+            parent_id: 800,
+            story_id: 700,
+            author: "carol",
+            created_at_i: now,
+            story_title: "Story"
+          }
+        ]);
+      }
+      return new Response("not found", { status: 404 });
+    });
+
+    await runNotificationTick(env);
+
+    expect(
+      await env.DB.prepare("SELECT COUNT(*) AS n FROM notifications").first<{ n: number }>()
+    ).toMatchObject({ n: 0 });
+  });
+
+  it("skips comments already recorded in cap_seen", async () => {
+    const now = Math.floor(Date.now() / 1000);
+    const day = new Date(now * 1000).toISOString().slice(0, 10);
+    await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO claims (username, created_at, notify_since) VALUES ('alice', ?, ?)"
+      ).bind(now, now),
+      env.DB.prepare(
+        "INSERT INTO claimed_comments (comment_id, username, created_at_i) VALUES (800, 'alice', ?)"
+      ).bind(now - 60),
+      env.DB.prepare(
+        "INSERT INTO cap_seen (username, comment_id, day) VALUES ('alice', 900, ?)"
+      ).bind(day)
+    ]);
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      const url = urlOf(input);
+      if (url.includes("search_by_date")) {
+        return searchResponse([
+          {
+            objectID: "900",
+            parent_id: 800,
+            story_id: 700,
+            author: "bob",
+            created_at_i: now,
+            story_title: "Story"
+          }
+        ]);
+      }
+      if (url.includes("/item/900.json")) {
+        return json({ id: 900, type: "comment", by: "bob", time: now, text: "hi" });
+      }
+      return new Response("not found", { status: 404 });
+    });
+
+    await runNotificationTick(env);
+
+    expect(
+      await env.DB.prepare("SELECT COUNT(*) AS n FROM notifications").first<{ n: number }>()
+    ).toMatchObject({ n: 0 });
+  });
+
+  it("skips own comments, old comments, and disabled story replies", async () => {
+    const now = Math.floor(Date.now() / 1000);
+    await env.DB.batch([
+      env.DB.prepare(
+        `INSERT INTO claims (username, created_at, notify_since, prefs_json)
+         VALUES ('alice', ?, ?, '{"replies":true,"storyReplies":false}')`
+      ).bind(now, now),
+      env.DB.prepare(
+        "INSERT INTO claimed_comments (comment_id, username, created_at_i) VALUES (800, 'alice', ?)"
+      ).bind(now - 60),
+      env.DB.prepare(
+        "INSERT INTO claimed_stories (story_id, username, created_at_i) VALUES (700, 'alice', ?)"
+      ).bind(now - 60)
+    ]);
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      if (urlOf(input).includes("search_by_date")) {
+        return searchResponse([
+          {
+            objectID: "900",
+            parent_id: 800,
+            story_id: 700,
+            author: "alice",
+            created_at_i: now,
+            story_title: "Story"
+          },
+          {
+            objectID: "901",
+            parent_id: 800,
+            story_id: 700,
+            author: "bob",
+            created_at_i: now - 120,
+            story_title: "Story"
+          },
+          {
+            objectID: "902",
+            parent_id: 700,
+            story_id: 700,
+            author: "bob",
+            created_at_i: now,
+            story_title: "Story"
+          }
+        ]);
+      }
+      return new Response("not found", { status: 404 });
+    });
+
+    await runNotificationTick(env);
+
+    expect(
+      await env.DB.prepare("SELECT COUNT(*) AS n FROM notifications").first<{ n: number }>()
+    ).toMatchObject({ n: 0 });
+  });
+
+  it("moves a pending insert to the DLQ when the pending cap is reached", async () => {
+    const now = Math.floor(Date.now() / 1000);
+    await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO claims (username, created_at, notify_since) VALUES ('alice', ?, ?)"
+      ).bind(now, now),
+      env.DB.prepare(
+        `WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM seq WHERE n < 10000)
+         INSERT INTO notify_pending
+           (comment_id, parent_id, story_id, author, created_at, story_title, kind, attempts, next_attempt_at)
+         SELECT 100000 + n, 800, 700, 'bulk', ?, 'Story', 'reply', 0, ?
+           FROM seq`
+      ).bind(now, now + 3600)
+    ]);
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      if (urlOf(input).includes("search_by_date")) {
+        return searchResponse([
+          {
+            objectID: "900",
+            parent_id: 800,
+            story_id: 700,
+            author: "bob",
+            created_at_i: now,
+            story_title: "Story"
+          }
+        ]);
+      }
+      throw new Error("parent unavailable");
+    });
+
+    await runNotificationTick(env);
+
+    const dlq = await env.DB.prepare(
+      "SELECT payload FROM notify_dlq WHERE comment_id = 900"
+    ).first<{ payload: string }>();
+    expect(JSON.parse(dlq?.payload ?? "{}")).toMatchObject({ reason: "pending_cap" });
+  });
+
+  it("defers pending rows beyond the per-author limit", async () => {
+    const now = Math.floor(Date.now() / 1000);
+    const pending = Array.from({ length: 60 }, (_, index) =>
+      env.DB.prepare(
+        `INSERT INTO notify_pending
+           (comment_id, parent_id, story_id, author, created_at, story_title, kind, attempts, next_attempt_at)
+         VALUES (?, 800, 700, 'bob', ?, 'Story', 'reply', 0, 0)`
+      ).bind(200000 + index, now)
+    );
+    await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO claims (username, created_at, notify_since) VALUES ('alice', ?, ?)"
+      ).bind(now, now),
+      env.DB.prepare(
+        "INSERT INTO comment_authors (comment_id, author, checked_at) VALUES (800, 'nobody', ?)"
+      ).bind(now),
+      ...pending
+    ]);
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) =>
+      urlOf(input).includes("search_by_date")
+        ? searchResponse([])
+        : new Response("not found", { status: 404 })
+    );
+
+    await runNotificationTick(env);
+
+    const rows = await env.DB.prepare(
+      "SELECT next_attempt_at FROM notify_pending ORDER BY comment_id"
+    ).all<{ next_attempt_at: number }>();
+    expect(rows.results).toHaveLength(10);
+    expect(rows.results?.every((row) => row.next_attempt_at > now)).toBe(true);
+  });
+});
+
+describe("notification ingestion watch failure paths", () => {
+  function dbThrowingOn(fragment: string): typeof env.DB {
+    return new Proxy(env.DB, {
+      get(target, property, receiver) {
+        if (property === "prepare") {
+          return (sql: string) => {
+            if (sql.includes(fragment)) {
+              throw new Error(`blocked ${fragment}`);
+            }
+            return target.prepare(sql);
+          };
+        }
+        const value = Reflect.get(target, property, receiver);
+        return typeof value === "function" ? value.bind(target) : value;
+      }
+    });
+  }
+
+  async function seedWatch(now: number): Promise<void> {
+    await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO claims (username, created_at, notify_since, verified_at) VALUES ('watcher', ?, ?, ?)"
+      ).bind(now, now, now),
+      env.DB.prepare(
+        `INSERT INTO watched_stories (username, story_id, story_title, created_at, expires_at)
+         VALUES ('watcher', 700, 'Story', ?, ?)`
+      ).bind(now - 60, now + 3600)
+    ]);
+  }
+
+  function stubWatchHit(now: number): void {
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      const url = urlOf(input);
+      if (url.includes("search_by_date")) {
+        return searchResponse([
+          {
+            objectID: "900",
+            parent_id: 700,
+            story_id: 700,
+            author: "bob",
+            created_at_i: now,
+            story_title: "Story",
+            comment_text: "<p>Watch comment</p>"
+          }
+        ]);
+      }
+      if (url.includes("/item/700.json")) {
+        return json({ id: 700, type: "story", by: "someone", time: now - 3600, title: "Story" });
+      }
+      return new Response("not found", { status: 404 });
+    });
+  }
+
+  it("continues when watch_seen cannot be written", async () => {
+    const now = Math.floor(Date.now() / 1000);
+    await seedWatch(now);
+    stubWatchHit(now);
+
+    await runNotificationTick({ ...env, DB: dbThrowingOn("INSERT INTO watch_seen") } as typeof env);
+
+    expect(
+      await env.DB.prepare("SELECT COUNT(*) AS n FROM watch_pending").first<{ n: number }>()
+    ).toMatchObject({ n: 0 });
+  });
+
+  it("rolls back watch_seen when watch_pending cannot be written", async () => {
+    const now = Math.floor(Date.now() / 1000);
+    await seedWatch(now);
+    stubWatchHit(now);
+
+    await runNotificationTick({
+      ...env,
+      DB: dbThrowingOn("INSERT INTO watch_pending")
+    } as typeof env);
+
+    expect(
+      await env.DB.prepare("SELECT COUNT(*) AS n FROM watch_seen").first<{ n: number }>()
+    ).toMatchObject({ n: 0 });
+    expect(
+      await env.DB.prepare("SELECT COUNT(*) AS n FROM watch_pending").first<{ n: number }>()
+    ).toMatchObject({ n: 0 });
+  });
+
+  it("reschedules a watch digest when notification insertion fails", async () => {
+    const now = Math.floor(Date.now() / 1000);
+    await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO claims (username, created_at, notify_since, verified_at) VALUES ('watcher', ?, ?, ?)"
+      ).bind(now, now, now),
+      env.DB.prepare(
+        `INSERT INTO watched_stories (username, story_id, story_title, created_at, expires_at)
+         VALUES ('watcher', 700, 'Story', ?, ?)`
+      ).bind(now - 60, now + 3600),
+      env.DB.prepare(
+        `INSERT INTO watch_pending
+           (username, story_id, story_title, comment_count, latest_comment_id, latest_parent_id,
+            latest_author, latest_snippet, first_at, last_at, due_at)
+         VALUES ('watcher', 700, 'Story', 1, 900, 700, 'bob', 'hi', ?, ?, 0)`
+      ).bind(now - 60, now - 60)
+    ]);
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) =>
+      urlOf(input).includes("search_by_date")
+        ? searchResponse([])
+        : new Response("not found", { status: 404 })
+    );
+
+    await runNotificationTick({
+      ...env,
+      DB: dbThrowingOn("INSERT INTO notifications")
+    } as typeof env);
+
+    const pending = await env.DB.prepare(
+      "SELECT due_at FROM watch_pending WHERE username = 'watcher' AND story_id = 700"
+    ).first<{ due_at: number }>();
+    expect(pending?.due_at).toBeGreaterThan(now);
+  });
+});
+
+describe("notification ingestion resolve/retry paths", () => {
+  function hit(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+    return {
+      objectID: "900",
+      parent_id: 800,
+      story_id: 700,
+      author: "bob",
+      created_at_i: Math.floor(Date.now() / 1000),
+      story_title: "Story",
+      ...overrides
+    };
+  }
+
+  function stubSearch(hits: Array<Record<string, unknown>>, item: (url: string) => Response): void {
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      const url = urlOf(input);
+      if (url.includes("search_by_date")) {
+        return searchResponse(hits);
+      }
+      return item(url);
+    });
+  }
+
+  async function seedClaim(now: number): Promise<void> {
+    await env.DB.prepare(
+      "INSERT INTO claims (username, created_at, notify_since) VALUES ('alice', ?, ?)"
+    )
+      .bind(now, now)
+      .run();
+  }
+
+  it("skips a hit with no parent", async () => {
+    const now = Math.floor(Date.now() / 1000);
+    await seedClaim(now);
+    stubSearch([hit({ parent_id: null })], () => new Response("not found", { status: 404 }));
+
+    await runNotificationTick(env);
+
+    expect(
+      await env.DB.prepare("SELECT COUNT(*) AS n FROM notifications").first<{ n: number }>()
+    ).toMatchObject({ n: 0 });
+  });
+
+  it("skips a claimed story whose claim no longer exists", async () => {
+    const now = Math.floor(Date.now() / 1000);
+    await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO claims (username, created_at, notify_since) VALUES ('alice', ?, ?)"
+      ).bind(now, now),
+      env.DB.prepare(
+        "INSERT INTO claimed_stories (story_id, username, created_at_i) VALUES (700, 'ghost', ?)"
+      ).bind(now)
+    ]);
+    stubSearch([hit({ parent_id: 700 })], () => new Response("not found", { status: 404 }));
+
+    await runNotificationTick(env);
+
+    expect(
+      await env.DB.prepare("SELECT COUNT(*) AS n FROM notifications").first<{ n: number }>()
+    ).toMatchObject({ n: 0 });
+  });
+
+  it("retries when a story lookup fails", async () => {
+    const now = Math.floor(Date.now() / 1000);
+    await seedClaim(now);
+    stubSearch([hit({ parent_id: 700 })], () => {
+      throw new Error("story unavailable");
+    });
+
+    await runNotificationTick(env);
+
+    expect(
+      await env.DB.prepare("SELECT comment_id FROM notify_pending WHERE comment_id = 900").first()
+    ).not.toBeNull();
+  });
+
+  it("skips a dead story", async () => {
+    const now = Math.floor(Date.now() / 1000);
+    await seedClaim(now);
+    stubSearch([hit({ parent_id: 700 })], (url) =>
+      url.includes("/item/700.json")
+        ? json({ id: 700, type: "story", by: "someone", dead: true })
+        : new Response("not found", { status: 404 })
+    );
+
+    await runNotificationTick(env);
+
+    expect(
+      await env.DB.prepare("SELECT COUNT(*) AS n FROM notifications").first<{ n: number }>()
+    ).toMatchObject({ n: 0 });
+  });
+
+  it("skips a claimed comment whose claim no longer exists", async () => {
+    const now = Math.floor(Date.now() / 1000);
+    await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO claims (username, created_at, notify_since) VALUES ('alice', ?, ?)"
+      ).bind(now, now),
+      env.DB.prepare(
+        "INSERT INTO claimed_comments (comment_id, username, created_at_i) VALUES (800, 'ghost', ?)"
+      ).bind(now)
+    ]);
+    stubSearch([hit()], () => new Response("not found", { status: 404 }));
+
+    await runNotificationTick(env);
+
+    expect(
+      await env.DB.prepare("SELECT COUNT(*) AS n FROM notifications").first<{ n: number }>()
+    ).toMatchObject({ n: 0 });
+  });
+
+  it("uses a cached parent author and creates the notification", async () => {
+    const now = Math.floor(Date.now() / 1000);
+    await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO claims (username, created_at, notify_since) VALUES ('alice', ?, ?)"
+      ).bind(now, now),
+      env.DB.prepare(
+        "INSERT INTO comment_authors (comment_id, author, checked_at) VALUES (800, 'alice', ?)"
+      ).bind(now)
+    ]);
+    stubSearch([hit()], (url) =>
+      url.includes("/item/900.json")
+        ? json({ id: 900, type: "comment", by: "bob", time: now, text: "<p>Reply</p>" })
+        : new Response("not found", { status: 404 })
+    );
+
+    await runNotificationTick(env);
+
+    const notification = await env.DB.prepare(
+      "SELECT username, snippet FROM notifications WHERE comment_id = 900"
+    ).first<{ username: string; snippet: string }>();
+    expect(notification).toMatchObject({ username: "alice", snippet: "Reply" });
+    expect(
+      await env.DB.prepare("SELECT username FROM claimed_comments WHERE comment_id = 800").first()
+    ).toMatchObject({ username: "alice" });
+  });
+
+  it("fetches and caches a parent author before creating the notification", async () => {
+    const now = Math.floor(Date.now() / 1000);
+    await seedClaim(now);
+    stubSearch([hit()], (url) => {
+      if (url.includes("/item/800.json")) {
+        return json({ id: 800, type: "comment", by: "alice", time: now - 60, text: "parent" });
+      }
+      if (url.includes("/item/900.json")) {
+        return json({ id: 900, type: "comment", by: "bob", time: now, text: "<p>Reply</p>" });
+      }
+      return new Response("not found", { status: 404 });
+    });
+
+    await runNotificationTick(env);
+
+    expect(
+      await env.DB.prepare("SELECT username FROM claimed_comments WHERE comment_id = 800").first()
+    ).toMatchObject({ username: "alice" });
+    expect(
+      await env.DB.prepare("SELECT COUNT(*) AS n FROM notifications WHERE comment_id = 900").first<{
+        n: number;
+      }>()
+    ).toMatchObject({ n: 1 });
+  });
+
+  it("retries when the reply comment fetch fails", async () => {
+    const now = Math.floor(Date.now() / 1000);
+    await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO claims (username, created_at, notify_since) VALUES ('alice', ?, ?)"
+      ).bind(now, now),
+      env.DB.prepare(
+        "INSERT INTO claimed_comments (comment_id, username, created_at_i) VALUES (800, 'alice', ?)"
+      ).bind(now - 60)
+    ]);
+    stubSearch([hit()], (url) => {
+      if (url.includes("/item/900.json")) {
+        throw new Error("comment unavailable");
+      }
+      return new Response("not found", { status: 404 });
+    });
+
+    await runNotificationTick(env);
+
+    expect(
+      await env.DB.prepare("SELECT comment_id FROM notify_pending WHERE comment_id = 900").first()
+    ).not.toBeNull();
+  });
+
+  it("does not advance the cursor when notification insertion throws", async () => {
+    const now = Math.floor(Date.now() / 1000);
+    await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO claims (username, created_at, notify_since) VALUES ('alice', ?, ?)"
+      ).bind(now, now),
+      env.DB.prepare(
+        "INSERT INTO claimed_comments (comment_id, username, created_at_i) VALUES (800, 'alice', ?)"
+      ).bind(now - 60)
+    ]);
+    stubSearch([hit()], (url) =>
+      url.includes("/item/900.json")
+        ? json({ id: 900, type: "comment", by: "bob", time: now, text: "<p>Reply</p>" })
+        : new Response("not found", { status: 404 })
+    );
+
+    const failingDb = new Proxy(env.DB, {
+      get(target, property, receiver) {
+        if (property === "prepare") {
+          return (sql: string) => {
+            if (sql.includes("INSERT INTO notifications")) {
+              throw new Error("notifications unavailable");
+            }
+            return target.prepare(sql);
+          };
+        }
+        const value = Reflect.get(target, property, receiver);
+        return typeof value === "function" ? value.bind(target) : value;
+      }
+    });
+
+    await runNotificationTick({ ...env, DB: failingDb } as typeof env);
+
+    expect(
+      await env.DB.prepare("SELECT value FROM cursor WHERE name = 'notify_last_success'").first()
+    ).toBeNull();
   });
 });

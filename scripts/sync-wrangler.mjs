@@ -10,6 +10,7 @@ const environments = [
     environment: "development",
     suffix: "",
     databaseId: "00000000-0000-0000-0000-000000000000",
+    alertEmailTo: resources.development?.alertEmailTo ?? "team@hackandchat.com",
     topicClassifyEnabled: "0",
     topicDefaults: topicDefaults
   },
@@ -20,6 +21,7 @@ const environments = [
     suffix: "-staging",
     databaseId: resources.staging.databaseId,
     turnstileSiteKey: resources.staging.turnstileSiteKey ?? "",
+    alertEmailTo: resources.staging.alertEmailTo ?? "team@hackandchat.com",
     topicClassifyEnabled: resources.staging.topicClassifyEnabled ?? "0",
     topicDefaults: topicDefaults,
     customDomain: "test.hackandchat.com"
@@ -31,6 +33,7 @@ const environments = [
     suffix: "-production",
     databaseId: resources.production.databaseId,
     turnstileSiteKey: resources.production.turnstileSiteKey ?? "",
+    alertEmailTo: resources.production.alertEmailTo ?? "team@hackandchat.com",
     topicClassifyEnabled: resources.production.topicClassifyEnabled ?? "0",
     topicDefaults: topicDefaults,
     customDomain: "hackandchat.com",
@@ -44,6 +47,7 @@ function render({
   suffix,
   databaseId,
   turnstileSiteKey,
+  alertEmailTo,
   topicClassifyEnabled,
   topicDefaults = {},
   customDomain,
@@ -71,7 +75,7 @@ binding = "ASSETS"
 enabled = true
 
 [vars]
-ALERT_EMAIL_TO = "matt.johnson@mirrexa.ai"
+ALERT_EMAIL_TO = "${alertEmailTo ?? "team@hackandchat.com"}"
 ALERT_EMAIL_FROM = "alerts@hackandchat.com"
 POSTMARK_MESSAGE_STREAM = "outbound"
 ENVIRONMENT = "${environment}"
@@ -79,6 +83,7 @@ SITE_ORIGIN = "${siteOrigin}"
 TURNSTILE_SITE_KEY = "${turnstileSiteKey ?? ""}"
 REDIRECT_TO = "${redirectTo ?? ""}"
 TOPIC_CLASSIFY_ENABLED = "${topicClassifyEnabled ?? "0"}"
+TOPIC_CLASSIFIER = "jev"
 ${topicVars}
 ALGOLIA_BASE_URL = "https://hn.algolia.com/api/v1"
 FIREBASE_BASE_URL = "https://hacker-news.firebaseio.com/v0"

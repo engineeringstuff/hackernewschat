@@ -11,6 +11,10 @@
 - Harden topic delivery: enforce digest gap/daily limits, defer circuit-open classifications,
   terminalize skipped digest pushes, attribute fan-out DLQ rows, use bounded cache versions, and
   cache/window topic stats.
+- Open-source hygiene: document fork resource setup, calibration key handling, and fixture
+  provenance; add license/repository metadata and a direct-dependency license check.
+- Add a local keyword classifier baseline and `TOPIC_CLASSIFIER=keywords` no-LLM mode; record
+  keyword-vs-Jev calibration results in the README and topic design docs.
 - Add Postmark email alerts with a verified sender and end-to-end delivery coverage.
 - Migrate the operating entity to Mirrexa US LLC under Delaware law and record the legal approvals.
 - Add the About page, maker attribution, updated product copy, and expanded release documentation.

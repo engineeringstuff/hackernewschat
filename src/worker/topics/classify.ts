@@ -7,6 +7,7 @@ import {
   type TopicDefinition
 } from "../../shared/topics";
 import { errorMessage, log } from "../../shared/log";
+import { keywordResult } from "../../shared/topic-keywords";
 import { classifyStory, shardTopics } from "./jev";
 
 interface StoryRow {
@@ -192,7 +193,9 @@ async function classifyOne(
 
   const result =
     topicsToClassify.length > 0
-      ? await classifyStory(env, story.title, topicsToClassify, config)
+      ? env.TOPIC_CLASSIFIER === "keywords"
+        ? keywordResult(story.title, topicsToClassify)
+        : await classifyStory(env, story.title, topicsToClassify, config)
       : {
           model: TOPIC_MODEL,
           scores: new Map<string, number>(),
@@ -305,7 +308,7 @@ async function classifyOne(
       ).bind(day, result.requests, result.usage.input_tokens, result.usage.output_tokens)
     );
   }
-  if (result.success) {
+  if (result.success && result.requests > 0) {
     statements.push(
       env.DB.prepare(
         `INSERT INTO cursor (name, value) VALUES ('topic_jev_last_success_at', ?)

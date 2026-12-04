@@ -1,0 +1,14 @@
+{
+  "staging": {
+    "databaseId": "00000000-0000-0000-0000-000000000001",
+    "turnstileSiteKey": "0x00000000000000000000000000000000",
+    "alertEmailTo": "alerts@example.com",
+    "topicClassifyEnabled": "0"
+  },
+  "production": {
+    "databaseId": "00000000-0000-0000-0000-000000000002",
+    "turnstileSiteKey": "0x00000000000000000000000000000000",
+    "alertEmailTo": "alerts@example.com",
+    "topicClassifyEnabled": "0"
+  }
+}

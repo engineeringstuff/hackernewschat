@@ -8,6 +8,7 @@ npm run version:check
 npm run headers:check
 npm run wrangler:check
 npm run check:resources
+npm run check:licenses
 for script in scripts/*.sh; do bash -n "$script"; done
 npm run paths:check
 npm run lint

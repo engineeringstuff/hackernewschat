@@ -129,6 +129,39 @@ describe("topic classification", () => {
     expect(queue?.next_attempt_at).toBeGreaterThan(Math.floor(Date.now() / 1000));
   });
 
+  it("classifies with keywords without calling Jev", async () => {
+    await env.DB.batch([
+      env.DB.prepare(
+        `INSERT INTO story_page1
+           (story_id, first_page1_at, is_page1, title, suppress_fanout)
+         VALUES (9207, 0, 1, 'AI story', 0)`
+      ),
+      env.DB.prepare(
+        "INSERT INTO topic_classify_queue (story_id, next_attempt_at, created_at) VALUES (9207, 0, 0)"
+      )
+    ]);
+    const fetchSpy = vi.fn();
+    vi.stubGlobal("fetch", fetchSpy);
+
+    await runTopicClassification({ ...env, TOPIC_CLASSIFIER: "keywords" } as typeof env, config, [
+      topic
+    ]);
+
+    const score = await env.DB.prepare(
+      "SELECT score FROM story_topic_scores WHERE story_id = 9207 AND topic_id = 'ai'"
+    ).first<{ score: number }>();
+    expect(score?.score).toBe(1);
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(
+      await env.DB.prepare("SELECT value FROM cursor WHERE name = 'topic_jev_requests'").first()
+    ).toBeNull();
+    expect(
+      await env.DB.prepare(
+        "SELECT story_id, topic_id FROM topic_fanout WHERE story_id = 9207"
+      ).first()
+    ).toMatchObject({ story_id: 9207, topic_id: "ai" });
+  });
+
   it("bumps the badge revision once per classification tick", async () => {
     await env.DB.batch([
       env.DB.prepare(

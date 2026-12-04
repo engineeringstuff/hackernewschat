@@ -21,6 +21,15 @@ action opens Hacker News. Not affiliated with Y Combinator.
 
 ![Hack and Chat item page in reading mode](docs/screenshots/item-reading.png)
 
+## What this is — and isn’t
+
+Hack and Chat is a read-only Hacker News companion for the missing reply loop: a private inbox,
+optional Web Push, watched threads, and live comment updates. The core notifier does not use an LLM.
+
+It is not an official Hacker News client, a posting/voting tool, or a replacement for HN. Every
+reply/vote action opens Hacker News. It is not affiliated with Y Combinator. Topics are an optional,
+experimental layer, disabled by default.
+
 ## Why not just use Hacker News?
 
 Use Hacker News to read and discuss. Use Hack and Chat for the missing reply loop:
@@ -51,6 +60,48 @@ It is deliberately read-only. Posting, voting, favorites, and submitting stay on
 
 The interface calls an internal claim a “linked username” and pairing “adding a device”. Routes,
 schema, and API names retain the shorter claim/pair terms.
+
+## Topics (experimental, off by default)
+
+Topic badges and per-topic digests are a separate experiment. When enabled, the app classifies the
+titles of stories that reach topstories page 1, stores a score per topic, and can show badges and
+send one digest per user/window. The default production flag is `TOPIC_CLASSIFY_ENABLED=0`; staging
+is enabled for validation.
+
+### Why an LLM? Why not Algolia or keywords?
+
+Algolia is a text index. It can retrieve stories matching a query and show query-time highlights, but
+it does not provide a stored topic label or a calibrated per-topic score. The badge/notify path needs
+“which of 17 topics does this title belong to, and how strongly?” for every page-1 story—not a list
+of search hits.
+
+Keywords are a real alternative, so we measured one. On the 102-title labeled fixture:
+
+| Approach                     | Precision | Recall | Trade-off                                      |
+| ---------------------------- | --------- | ------ | ---------------------------------------------- |
+| Keyword rules (any match)    | 0.923     | 0.519  | Free/local, no vendor; misses semantic stories |
+| Jev at 0.65 (badge default)  | 0.830     | 0.753  | Higher recall, lower precision                 |
+| Jev at 0.80 (notify default) | 0.870     | 0.660  | More coverage at the notify threshold          |
+| Jev at 0.95                  | 0.957     | 0.414  | Precision-first, much lower recall             |
+
+This is a small hand-labeled set, not a benchmark. The keyword baseline is competitive on precision
+but misses many open-source, policy, security, and startup stories. Jev is the default because it
+covers more of those semantic cases at the notify threshold. The app also supports
+`TOPIC_CLASSIFIER=keywords` for a no-vendor, no-LLM mode; it uses the same taxonomy and thresholds.
+The classifier is replaceable and the topic feature can be turned off entirely.
+
+### Data and cost
+
+When Jev is enabled, only the **story title** is sent to the vendor; URLs, authors, comments, and
+usernames are not. Scores are stored in D1 and covered by the topic retention windows in
+[`docs/07. OPERATIONS.md`](docs/07.%20OPERATIONS.md). There is no analytics or ad tracking. The core
+reply notifier never calls Jev.
+
+Jev usage is exposed as request/input-output token counters in `/api/health` (with `HEALTH_TOKEN`) and
+`npm run notify:status`. Dollar cost depends on the vendor rate; the app does not hardcode pricing.
+`npm run calibrate` makes real provider calls and may incur cost. See
+[`docs/08. TOPICS-DESIGN.md`](docs/08.%20TOPICS-DESIGN.md) for the classifier design and
+[`docs/05. LEGAL-GATES.md`](docs/05.%20LEGAL-GATES.md) for content/legal context.
 
 ## How it works
 
@@ -186,7 +237,8 @@ validation, and legal sign-off.
 
 See [`CONTRIBUTING.md`](CONTRIBUTING.md), [`SECURITY.md`](SECURITY.md), and
 [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md). Run `npm run ci` before opening a pull request; deploys
-are manual.
+are manual. Forking to your own Cloudflare account requires replacing the resource config, worker
+and domain names, and maintainer checks; do not deploy to the maintainer's account.
 
 ## License
 

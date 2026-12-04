@@ -10,7 +10,7 @@ export async function capturePage1Topics(
   if (!enabled) {
     return;
   }
-  if (!env.TYPESAFE_API_KEY) {
+  if (!env.TYPESAFE_API_KEY && env.TOPIC_CLASSIFIER !== "keywords") {
     log("warn", "topic_capture_missing_key", {});
     return;
   }

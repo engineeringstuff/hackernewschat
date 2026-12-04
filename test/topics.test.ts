@@ -135,6 +135,15 @@ describe("topics", () => {
     ).not.toThrow();
   });
 
+  it("allows the keyword classifier without a Jev key", () => {
+    expect(() =>
+      loadTopicConfig({
+        TOPIC_CLASSIFY_ENABLED: "1",
+        TOPIC_CLASSIFIER: "keywords"
+      } as unknown as Env)
+    ).not.toThrow();
+  });
+
   it("includes env-only overrides in the config revision", () => {
     const base = topicConfigRevision(disabledEnv);
     const overridden = topicConfigRevision({

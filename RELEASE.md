@@ -18,9 +18,9 @@ content re-display; Mirrexa US LLC and Delaware jurisdiction confirmed; real-bro
 completed. DMCA agent registration and mailbox aliases remain.
 
 - [x] Configure Postmark email alerts: server token stored in staging/production, verified sender
-      `alerts@hackandchat.com`, and a delivered test message to `matt.johnson@mirrexa.ai`.
+      `alerts@hackandchat.com`, and a delivered test message to `team@hackandchat.com`.
 - [x] Deploy the email-alert code and trigger an end-to-end alert. The staging alert was delivered
-      to `matt.johnson@mirrexa.ai`; production runs the same build and Postmark configuration.
+      to `team@hackandchat.com`; production runs the same build and Postmark configuration.
 
 ## Domain and mail
 
