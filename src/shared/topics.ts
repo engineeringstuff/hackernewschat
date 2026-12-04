@@ -377,7 +377,7 @@ export function loadTopicConfig(env: Env): TopicConfig {
   if (errors.length > 0) {
     throw new Error(`Invalid topic config: ${errors.join("; ")}`);
   }
-  if (enabled && env.TOPIC_CLASSIFIER !== "keywords" && !env.TYPESAFE_API_KEY) {
+  if (enabled && !env.TYPESAFE_API_KEY) {
     throw new Error("TYPESAFE_API_KEY is required when TOPIC_CLASSIFY_ENABLED=1");
   }
 

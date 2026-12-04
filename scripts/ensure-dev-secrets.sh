@@ -51,7 +51,6 @@ ensure_var TOKEN_HMAC_SECRET "dev-only-token-secret-change-me"
 ensure_var PAIRING_HMAC_SECRET "dev-only-pairing-secret-change-me"
 ensure_var CLICK_HMAC_SECRET "dev-only-click-secret-change-me"
 ensure_var TOPIC_CLASSIFY_ENABLED "0"
-ensure_var TOPIC_CLASSIFIER "jev"
 ensure_vapid
 ensure_var VAPID_SUBJECT "mailto:test@example.com"
 

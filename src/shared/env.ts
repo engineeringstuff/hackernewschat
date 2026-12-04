@@ -28,7 +28,6 @@ export interface Env {
   TICK_HIT_CAP?: string;
   PUSH_TEST_DELAY_MS?: string;
   TOPIC_CLASSIFY_ENABLED?: string;
-  TOPIC_CLASSIFIER?: string;
   TYPESAFE_API_KEY?: string;
   HEALTH_TOKEN?: string;
   ITEM_RATE_LIMITER?: RateLimit;

@@ -1,4 +1,4 @@
-import type { TopicDefinition } from "./topics";
+import type { TopicDefinition } from "../src/shared/topics";
 
 export const TOPIC_KEYWORDS: Record<string, readonly string[]> = {
   ai: [
@@ -263,15 +263,6 @@ export const TOPIC_KEYWORDS: Record<string, readonly string[]> = {
   ]
 };
 
-export interface KeywordResult {
-  model: string;
-  scores: Map<string, number>;
-  failures: Map<string, string>;
-  usage: { input_tokens: number; output_tokens: number };
-  requests: number;
-  success: boolean;
-}
-
 function escape(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
@@ -290,18 +281,4 @@ export function keywordScores(
     scores.set(topic.id, keywords.some((keyword) => matches(title, keyword)) ? 1 : 0);
   }
   return scores;
-}
-
-export function keywordResult(
-  title: string,
-  topics: readonly Pick<TopicDefinition, "id">[]
-): KeywordResult {
-  return {
-    model: "keywords",
-    scores: keywordScores(title, topics),
-    failures: new Map(),
-    usage: { input_tokens: 0, output_tokens: 0 },
-    requests: 0,
-    success: true
-  };
 }

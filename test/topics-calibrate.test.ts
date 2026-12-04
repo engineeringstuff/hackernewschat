@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import labelsRaw from "./fixtures/topic-eval.json?raw";
 import type { Env } from "../src/shared/env";
-import { TOPIC_KEYWORDS, keywordScores } from "../src/shared/topic-keywords";
+import { TOPIC_KEYWORDS, keywordScores } from "./topic-keywords";
 import { TOPIC_CONFIG_DEFAULTS, TOPICS } from "../src/shared/topics";
 import { classifyStory } from "../src/worker/topics/jev";
 

@@ -46,7 +46,6 @@ api.get("/health", rateLimit("health", 120, 60_000), async (c) => {
     },
     topics: {
       enabled: c.env.TOPIC_CLASSIFY_ENABLED === "1",
-      classifier: c.env.TOPIC_CLASSIFIER === "keywords" ? "keywords" : "jev",
       keyPresent: Boolean(c.env.TYPESAFE_API_KEY),
       taxonomy: TOPICS.length,
       ...(showDetails && topicMetrics

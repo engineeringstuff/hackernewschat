@@ -7,8 +7,6 @@ VAPID_PRIVATE_KEY=
 VAPID_SUBJECT=mailto:security@example.com
 ALERT_WEBHOOK_URL=
 TOPIC_CLASSIFY_ENABLED=0
-# jev (default) or keywords (no vendor key; lower accuracy)
-TOPIC_CLASSIFIER=jev
 # Optional: enables detailed /api/health topic/Jev metrics via x-health-token.
 HEALTH_TOKEN=
 TYPESAFE_API_KEY=

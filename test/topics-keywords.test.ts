@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { TOPIC_KEYWORDS, keywordResult, keywordScores } from "../src/shared/topic-keywords";
+import { TOPIC_KEYWORDS, keywordScores } from "./topic-keywords";
 import { TOPICS } from "../src/shared/topics";
 
 describe("keyword classifier", () => {
@@ -12,11 +12,6 @@ describe("keyword classifier", () => {
     expect(scores.size).toBe(TOPICS.length);
     expect(scores.get("databases")).toBe(1);
     expect(scores.get("ai")).toBe(0);
-
-    const result = keywordResult("Postgres 18 adds asynchronous I/O", TOPICS);
-    expect(result).toMatchObject({ model: "keywords", requests: 0, success: true });
-    expect(result.scores.get("databases")).toBe(1);
-    expect(result.failures.size).toBe(0);
   });
 
   it("uses word boundaries for short keywords", () => {

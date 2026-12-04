@@ -85,10 +85,10 @@ Keywords are a real alternative, so we measured one. On the 102-title labeled fi
 | Jev at 0.95                  | 0.957     | 0.414  | Precision-first, much lower recall             |
 
 This is a small hand-labeled set, not a benchmark. The keyword baseline is competitive on precision
-but misses many open-source, policy, security, and startup stories. Jev is the default because it
-covers more of those semantic cases at the notify threshold. The app also supports
-`TOPIC_CLASSIFIER=keywords` for a no-vendor, no-LLM mode; it uses the same taxonomy and thresholds.
-The classifier is replaceable and the topic feature can be turned off entirely.
+but misses many open-source, policy, security, and startup stories. Jev is the chosen classifier
+because it covers more of those semantic cases at the notify threshold. The keyword rules live only
+in the calibration tests now—there is no shipped keyword classifier. The topic feature can be turned
+off entirely with `TOPIC_CLASSIFY_ENABLED=0`.
 
 ### Data and cost
 

@@ -67,7 +67,6 @@ for (const environment of targets) {
   const name = read(/^name\s*=\s*"([^"]+)"/m);
   const environmentValue = read(/^ENVIRONMENT\s*=\s*"([^"]+)"/m);
   const alertEmailTo = read(/^ALERT_EMAIL_TO\s*=\s*"([^"]+)"/m);
-  const topicClassifier = read(/^TOPIC_CLASSIFIER\s*=\s*"([^"]+)"/m);
   const siteOrigin = read(/^SITE_ORIGIN\s*=\s*"([^"]+)"/m);
   const databaseId = read(/^\s*database_id\s*=\s*"([^"]+)"/m);
   const databaseName = read(/^\s*database_name\s*=\s*"([^"]+)"/m);
@@ -84,9 +83,6 @@ for (const environment of targets) {
   }
   if (!alertEmailTo || !alertEmailTo.includes("@")) {
     fail(file, "missing a valid ALERT_EMAIL_TO.");
-  }
-  if (topicClassifier && topicClassifier !== "jev" && topicClassifier !== "keywords") {
-    fail(file, `expected TOPIC_CLASSIFIER "jev" or "keywords", found "${topicClassifier}".`);
   }
 
   const serveDomain = [...text.matchAll(/^pattern\s*=\s*"([^"]+)"/gm)]

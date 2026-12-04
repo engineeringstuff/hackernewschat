@@ -35,8 +35,7 @@ for environment in staging production; do
   if grep -Eq "^[[:space:]]*ALERT_EMAIL_TO[[:space:]]*=" "$config"; then
     npx wrangler secret put POSTMARK_TOKEN --config "$config"
   fi
-  if grep -Eq '^[[:space:]]*TOPIC_CLASSIFY_ENABLED[[:space:]]*=[[:space:]]*"1"' "$config" &&
-    ! grep -Eq '^[[:space:]]*TOPIC_CLASSIFIER[[:space:]]*=[[:space:]]*"keywords"' "$config"; then
+  if grep -Eq '^[[:space:]]*TOPIC_CLASSIFY_ENABLED[[:space:]]*=[[:space:]]*"1"' "$config"; then
     npx wrangler secret put TYPESAFE_API_KEY --config "$config"
   fi
 done
