@@ -6,7 +6,7 @@ import type { AppEnv, Env } from "../../shared/env";
 import { fetchItem, fetchTree, TreeTooLargeError } from "../../shared/hn";
 import { parsePositiveInt } from "../../shared/ids";
 import { MAX_PAGE, PAGE_SIZE } from "../../shared/lists";
-import type { ListSnapshot } from "../../shared/lists";
+import type { ListName, ListSnapshot } from "../../shared/lists";
 import { errorMessage, log } from "../../shared/log";
 import { RENDER_VERSION, SANITIZER_VERSION } from "../../shared/version";
 import { clearSessionCookies, constantTimeEqual, csrfCookieName, getSession } from "../identity";
@@ -73,15 +73,21 @@ function parsePage(value: string | undefined): number | null {
   return parsePositiveInt(value);
 }
 
-function listVariant(path: string, name: "topstories" | "newest"): string {
+function listVariant(path: string, name: ListName): string {
   if (name === "newest") {
     return "newest";
+  }
+  if (name === "askstories") {
+    return "ask";
+  }
+  if (name === "showstories") {
+    return "show";
   }
 
   return path === "/" ? "home" : "news";
 }
 
-async function loadSnapshot(env: Env, name: "topstories" | "newest"): Promise<ListSnapshot | null> {
+async function loadSnapshot(env: Env, name: ListName): Promise<ListSnapshot | null> {
   const object = await env.LISTS.get(`lists/${name}.json`);
   if (!object) {
     return null;
@@ -132,7 +138,7 @@ async function readStoryTopicVersion(env: Env, storyId: number): Promise<string>
 
 async function loadTopicLabels(
   env: Env,
-  name: "topstories" | "newest",
+  name: ListName,
   page: number,
   snapshot: ListSnapshot
 ): Promise<Map<number, TopicBadge[]>> {
@@ -191,7 +197,7 @@ async function loadItemTopicLabels(env: Env, storyId: number): Promise<TopicBadg
   }
 }
 
-async function handleList(c: Context<AppEnv>, name: "topstories" | "newest"): Promise<Response> {
+async function handleList(c: Context<AppEnv>, name: ListName): Promise<Response> {
   const page = parsePage(c.req.query("p"));
   if (page === null) {
     return c.text("Invalid page", 400);
@@ -452,6 +458,8 @@ pages.get("/llms.txt", (c) =>
 
 pages.get("/news", (c) => handleList(c, "topstories"));
 pages.get("/newest", (c) => handleList(c, "newest"));
+pages.get("/ask", (c) => handleList(c, "askstories"));
+pages.get("/show", (c) => handleList(c, "showstories"));
 
 pages.get(
   "/item",

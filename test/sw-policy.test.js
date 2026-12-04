@@ -22,6 +22,8 @@ describe("service worker cache policy", () => {
   it("allows only explicit public paths", () => {
     expect(isPublicRequest("/")).toBe(true);
     expect(isPublicRequest("/news")).toBe(true);
+    expect(isPublicRequest("/ask")).toBe(true);
+    expect(isPublicRequest("/show")).toBe(true);
     expect(isPublicRequest("/waitlist")).toBe(false);
     expect(isPublicRequest("/item")).toBe(true);
     expect(isPublicRequest("/notifications")).toBe(false);

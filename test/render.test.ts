@@ -109,6 +109,30 @@ describe("renderListPage", () => {
     expect(html).toContain('src="/home-intro-init.js?v=');
   });
 
+  it("renders Ask and Show lists with their own navigation and canonicals", () => {
+    const ask = renderListPage({
+      name: "askstories",
+      page: 1,
+      currentPath: "/ask",
+      siteOrigin: SITE_ORIGIN,
+      snapshot: { generatedAt: 1, items: [] }
+    });
+    expect(ask).toContain('href="/ask"');
+    expect(ask).toContain('href="/show"');
+    expect(ask).toContain('<h1 class="sr-only">Ask HN</h1>');
+    expect(ask).toContain('<link rel="canonical" href="https://hackandchat.com/ask"');
+
+    const show = renderListPage({
+      name: "showstories",
+      page: 1,
+      currentPath: "/show",
+      siteOrigin: SITE_ORIGIN,
+      snapshot: { generatedAt: 1, items: [] }
+    });
+    expect(show).toContain('<h1 class="sr-only">Show HN</h1>');
+    expect(show).toContain('<link rel="canonical" href="https://hackandchat.com/show"');
+  });
+
   it("renders a dismissible iOS install hint", () => {
     const html = renderListPage({
       name: "topstories",

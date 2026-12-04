@@ -24,7 +24,9 @@ export const LIST_REFRESH_DEADLINE_MS = 45_000;
 export const LIST_SNAPSHOT_LEASE_SECONDS = 120;
 export const LIST_REFRESH_INTERVALS = {
   topstories: 55,
-  newest: 300
+  newest: 300,
+  askstories: 300,
+  showstories: 300
 } as const;
 
 export const DAILY_LIMITS = {

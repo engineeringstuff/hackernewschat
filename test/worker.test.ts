@@ -200,6 +200,16 @@ describe("worker", () => {
     expect(response.headers.get("cache-control")).toBe("no-store");
   });
 
+  it("serves the Ask and Show list pages", async () => {
+    const expected = { "/ask": "Ask HN", "/show": "Show HN" };
+
+    for (const [path, heading] of Object.entries(expected)) {
+      const response = await SELF.fetch(`https://example.com${path}`);
+      expect(response.status).toBe(200);
+      expect(await response.text()).toContain(`<h1 class="sr-only">${heading}</h1>`);
+    }
+  });
+
   it("marks the comments API noindex", async () => {
     stubCommentTree();
     const response = await SELF.fetch("https://example.com/api/story/9001/comments");

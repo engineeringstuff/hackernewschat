@@ -1,13 +1,33 @@
 import { LIST_FETCH_CONCURRENCY, LIST_REFRESH_DEADLINE_MS } from "../shared/config";
 import { sha256Hex } from "../shared/crypto";
 import type { Env } from "../shared/env";
-import { fetchItem, fetchNewStories, fetchTopStories } from "../shared/hn";
+import {
+  fetchAskStories,
+  fetchItem,
+  fetchNewStories,
+  fetchShowStories,
+  fetchTopStories
+} from "../shared/hn";
 import { FetchBudget } from "../shared/http";
-import { MAX_LIST_ITEMS } from "../shared/lists";
-import type { ListSnapshot, StorySummary } from "../shared/lists";
+import { LIST_NAMES, MAX_LIST_ITEMS } from "../shared/lists";
+import type { ListName, ListSnapshot, StorySummary } from "../shared/lists";
 import { errorMessage, log } from "../shared/log";
 
-export type ListName = "topstories" | "newest";
+export type { ListName } from "../shared/lists";
+
+type ItemPromise = ReturnType<typeof fetchItem>;
+type ItemLoader = (id: number) => ItemPromise;
+
+const LIST_FETCHERS: Record<ListName, (env: Env) => Promise<number[]>> = {
+  topstories: fetchTopStories,
+  newest: fetchNewStories,
+  askstories: fetchAskStories,
+  showstories: fetchShowStories
+};
+
+async function fetchListIds(env: Env, name: ListName): Promise<number[]> {
+  return LIST_FETCHERS[name](env);
+}
 
 function toSummary(item: Awaited<ReturnType<typeof fetchItem>>): StorySummary | null {
   if (!item || !item.title || item.dead || item.deleted) {
@@ -33,12 +53,10 @@ async function buildListSnapshot(
   env: Env,
   name: ListName,
   limit: number,
-  deadline: number
+  deadline: number,
+  loadItem: ItemLoader
 ): Promise<ListSnapshot> {
-  const ids = (name === "newest" ? await fetchNewStories(env) : await fetchTopStories(env)).slice(
-    0,
-    limit
-  );
+  const ids = (await fetchListIds(env, name)).slice(0, limit);
   const budget = new FetchBudget(limit + 2);
   const items: StorySummary[] = [];
 
@@ -59,7 +77,7 @@ async function buildListSnapshot(
         }
 
         try {
-          return toSummary(await fetchItem(env, id));
+          return toSummary(await loadItem(id));
         } catch {
           return null;
         }
@@ -82,12 +100,21 @@ async function buildListSnapshot(
 export async function refreshListSnapshots(
   env: Env,
   limit = MAX_LIST_ITEMS,
-  names: readonly ListName[] = ["topstories", "newest"],
+  names: readonly ListName[] = LIST_NAMES,
   onSnapshot?: (name: ListName, snapshot: ListSnapshot) => Promise<void> | void
 ): Promise<Record<ListName, number>> {
-  const counts: Record<ListName, number> = {
-    topstories: 0,
-    newest: 0
+  const counts = Object.fromEntries(LIST_NAMES.map((name) => [name, 0])) as Record<
+    ListName,
+    number
+  >;
+  const itemCache = new Map<number, ItemPromise>();
+  const loadItem: ItemLoader = (id) => {
+    let item = itemCache.get(id);
+    if (!item) {
+      item = fetchItem(env, id);
+      itemCache.set(id, item);
+    }
+    return item;
   };
 
   for (const name of names) {
@@ -96,7 +123,8 @@ export async function refreshListSnapshots(
         env,
         name,
         limit,
-        Date.now() + LIST_REFRESH_DEADLINE_MS
+        Date.now() + LIST_REFRESH_DEADLINE_MS,
+        loadItem
       );
       if (snapshot.items.length === 0) {
         continue;

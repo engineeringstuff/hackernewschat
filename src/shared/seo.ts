@@ -14,6 +14,16 @@ export const PUBLIC_PAGES: PublicPage[] = [
     detail: "The newest Hacker News stories with live comment threads."
   },
   {
+    path: "/ask",
+    label: "Ask HN",
+    detail: "Ask HN stories with live comment threads."
+  },
+  {
+    path: "/show",
+    label: "Show HN",
+    detail: "Show HN stories with live comment threads."
+  },
+  {
     path: "/about",
     label: "About",
     detail: "How username linking works and what notifications it sends."

@@ -13,7 +13,7 @@ import {
 import { compactRelativeTime, relativeTime } from "../shared/time";
 import { RENDER_VERSION } from "../shared/version";
 import { PAGE_SIZE } from "../shared/lists";
-import type { ListSnapshot, StorySummary } from "../shared/lists";
+import type { ListName, ListSnapshot, StorySummary } from "../shared/lists";
 import type { TopicBadge } from "../shared/topics";
 import type { AlgoliaItem, HnItem } from "../shared/hn";
 import type { CommentNode, CommentTree } from "./comments";
@@ -123,6 +123,8 @@ export function documentShell(options: DocumentOptions): string {
           <nav aria-label="Primary">
             ${raw(navLink("/news", "Top", currentPath))}
             ${raw(navLink("/newest", "Newest", currentPath))}
+            ${raw(navLink("/ask", "Ask", currentPath))}
+            ${raw(navLink("/show", "Show", currentPath))}
             ${options.topicsEnabled ? raw(navLink("/topics", "Topics", currentPath)) : ""}
             ${raw(navLink("/notifications", "Inbox", currentPath, false, true))}
             <a
@@ -339,13 +341,55 @@ function renderPagination(page: number, totalPages: number, basePath: string): s
 }
 
 export interface ListPageOptions {
-  name: "topstories" | "newest";
+  name: ListName;
   page: number;
   snapshot: ListSnapshot | null;
   currentPath: string;
   siteOrigin: string;
   topicsEnabled?: boolean;
   topicLabels?: ReadonlyMap<number, readonly TopicBadge[]>;
+}
+
+interface ListPageMeta {
+  heading: string;
+  paginationBase: string;
+  canonical: string;
+  description: string;
+}
+
+const LIST_PAGE_META: Record<ListName, ListPageMeta> = {
+  topstories: {
+    heading: "Top stories",
+    paginationBase: "/news",
+    canonical: "/",
+    description:
+      "Top Hacker News stories with live, collapsible comment threads and reply notifications. Open discussions on Hack and Chat without an HN login."
+  },
+  newest: {
+    heading: "Newest stories",
+    paginationBase: "/newest",
+    canonical: "/newest",
+    description:
+      "The newest Hacker News stories with live comment threads and reply notifications. Open discussions on Hack and Chat without an HN login."
+  },
+  askstories: {
+    heading: "Ask HN",
+    paginationBase: "/ask",
+    canonical: "/ask",
+    description:
+      "Ask HN stories with live comment threads and reply notifications. Open discussions on Hack and Chat without an HN login."
+  },
+  showstories: {
+    heading: "Show HN",
+    paginationBase: "/show",
+    canonical: "/show",
+    description:
+      "Show HN stories with live comment threads and reply notifications. Open discussions on Hack and Chat without an HN login."
+  }
+};
+
+function listPageMeta(name: ListName): ListPageMeta {
+  return LIST_PAGE_META[name];
 }
 
 export function renderAboutPage(siteOrigin: string, topicsEnabled = false): string {
@@ -444,21 +488,13 @@ export function renderAboutPage(siteOrigin: string, topicsEnabled = false): stri
 }
 
 export function renderListPage(options: ListPageOptions): string {
-  const heading = options.name === "newest" ? "Newest stories" : "Top stories";
-  const paginationBase = options.name === "newest" ? "/newest" : "/news";
+  const meta = listPageMeta(options.name);
+  const heading = meta.heading;
+  const paginationBase = meta.paginationBase;
   const isHome = options.currentPath === "/" && options.page === 1;
   const title = isHome ? "Hacker News replies by Web Push" : `${heading} | ${SITE_NAME}`;
-  const description = isHome
-    ? SITE_DESCRIPTION
-    : options.name === "newest"
-      ? "The newest Hacker News stories with live comment threads and reply notifications. Open discussions on Hack and Chat without an HN login."
-      : "Top Hacker News stories with live, collapsible comment threads and reply notifications. Open discussions on Hack and Chat without an HN login.";
-  const canonicalPath =
-    options.page === 1
-      ? options.name === "newest"
-        ? "/newest"
-        : "/"
-      : `${paginationBase}?p=${options.page}`;
+  const description = isHome ? SITE_DESCRIPTION : meta.description;
+  const canonicalPath = options.page === 1 ? meta.canonical : `${paginationBase}?p=${options.page}`;
   const start = (options.page - 1) * PAGE_SIZE;
   const items = options.snapshot?.items.slice(start, start + PAGE_SIZE) ?? [];
   const totalPages = options.snapshot

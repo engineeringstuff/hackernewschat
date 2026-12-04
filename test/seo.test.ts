@@ -51,6 +51,8 @@ describe("sitemap.xml", () => {
     expect(SITEMAP_PATHS).toEqual([
       "/",
       "/newest",
+      "/ask",
+      "/show",
       "/about",
       "/privacy",
       "/terms",
@@ -96,6 +98,8 @@ describe("llms.txt", () => {
     expect(text).toContain(`[About](${SITE_ORIGIN}/about)`);
     expect(text).toContain("never posts, votes, or submits");
     expect(text).toContain(`[Newest stories](${SITE_ORIGIN}/newest)`);
+    expect(text).toContain(`[Ask HN](${SITE_ORIGIN}/ask)`);
+    expect(text).toContain(`[Show HN](${SITE_ORIGIN}/show)`);
     expect(text).toContain(CONTACT_EMAIL);
   });
 

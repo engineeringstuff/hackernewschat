@@ -156,32 +156,37 @@ export async function fetchUser(env: Env, username: string): Promise<HnUser | nu
   return data as unknown as HnUser;
 }
 
-export async function fetchTopStories(env: Env): Promise<number[]> {
-  const result = await fetchText(firebaseEndpoint(env, "topstories.json"), FETCH_OPTIONS);
+async function fetchStoryIds(
+  env: Env,
+  path: "topstories" | "newstories" | "askstories" | "showstories"
+): Promise<number[]> {
+  const result = await fetchText(firebaseEndpoint(env, `${path}.json`), FETCH_OPTIONS);
   if (!result) {
     return [];
   }
 
   const data = JSON.parse(result.text) as unknown;
   if (!isNumberArray(data)) {
-    throw new Error("invalid_topstories_response");
+    throw new Error(`invalid_${path}_response`);
   }
 
   return data;
 }
 
-export async function fetchNewStories(env: Env): Promise<number[]> {
-  const result = await fetchText(firebaseEndpoint(env, "newstories.json"), FETCH_OPTIONS);
-  if (!result) {
-    return [];
-  }
+export function fetchTopStories(env: Env): Promise<number[]> {
+  return fetchStoryIds(env, "topstories");
+}
 
-  const data = JSON.parse(result.text) as unknown;
-  if (!isNumberArray(data)) {
-    throw new Error("invalid_newstories_response");
-  }
+export function fetchNewStories(env: Env): Promise<number[]> {
+  return fetchStoryIds(env, "newstories");
+}
 
-  return data;
+export function fetchAskStories(env: Env): Promise<number[]> {
+  return fetchStoryIds(env, "askstories");
+}
+
+export function fetchShowStories(env: Env): Promise<number[]> {
+  return fetchStoryIds(env, "showstories");
 }
 
 export async function fetchTree(env: Env, id: number): Promise<AlgoliaItem | null> {

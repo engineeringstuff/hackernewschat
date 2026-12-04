@@ -5,6 +5,7 @@ import {
   waitOnExecutionContext
 } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { LIST_NAMES } from "../src/shared/lists";
 import {
   checkHeartbeat,
   checkNotificationHealth,
@@ -38,35 +39,32 @@ describe("cron", () => {
 
   it("does not refresh lists while another cron holds the lease", async () => {
     const now = Math.floor(Date.now() / 1000);
-    await env.DB.batch([
-      env.DB.prepare(
-        "INSERT INTO cursor (name, value) VALUES ('list_snapshot_at:topstories', ?) ON CONFLICT(name) DO UPDATE SET value = excluded.value"
-      ).bind(now + 120),
-      env.DB.prepare(
-        "INSERT INTO cursor (name, value) VALUES ('list_snapshot_at:newest', ?) ON CONFLICT(name) DO UPDATE SET value = excluded.value"
-      ).bind(now + 120)
-    ]);
+    await env.DB.batch(
+      LIST_NAMES.map((name) =>
+        env.DB.prepare(
+          "INSERT INTO cursor (name, value) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET value = excluded.value"
+        ).bind(`list_snapshot_at:${name}`, now + 120)
+      )
+    );
 
     await refreshLists(env);
 
     const rows = await env.DB.prepare(
       "SELECT name, value FROM cursor WHERE name LIKE 'list_snapshot_at:%' ORDER BY name"
     ).all<{ name: string; value: number }>();
-    expect(rows.results).toEqual([
-      { name: "list_snapshot_at:newest", value: now + 120 },
-      { name: "list_snapshot_at:topstories", value: now + 120 }
-    ]);
+    expect(rows.results).toEqual(
+      [...LIST_NAMES].sort().map((name) => ({ name: `list_snapshot_at:${name}`, value: now + 120 }))
+    );
   });
 
   it("runs the scheduled jobs and ensures the ticker", async () => {
     const now = Math.floor(Date.now() / 1000);
     await env.DB.batch([
-      env.DB.prepare(
-        "INSERT INTO cursor (name, value) VALUES ('list_snapshot_at:topstories', ?) ON CONFLICT(name) DO UPDATE SET value = excluded.value"
-      ).bind(now + 3600),
-      env.DB.prepare(
-        "INSERT INTO cursor (name, value) VALUES ('list_snapshot_at:newest', ?) ON CONFLICT(name) DO UPDATE SET value = excluded.value"
-      ).bind(now + 3600),
+      ...LIST_NAMES.map((name) =>
+        env.DB.prepare(
+          "INSERT INTO cursor (name, value) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET value = excluded.value"
+        ).bind(`list_snapshot_at:${name}`, now + 3600)
+      ),
       env.DB.prepare(
         "INSERT INTO cursor (name, value) VALUES ('notify_last_success', ?) ON CONFLICT(name) DO UPDATE SET value = excluded.value"
       ).bind(now),
@@ -81,9 +79,9 @@ describe("cron", () => {
     await waitOnExecutionContext(ctx);
 
     const lists = await env.DB.prepare(
-      "SELECT name, value FROM cursor WHERE name IN ('list_snapshot_at:topstories','list_snapshot_at:newest') ORDER BY name"
+      "SELECT name, value FROM cursor WHERE name LIKE 'list_snapshot_at:%' ORDER BY name"
     ).all<{ name: string; value: number }>();
-    expect(lists.results).toHaveLength(2);
+    expect(lists.results).toHaveLength(LIST_NAMES.length);
     expect(lists.results?.every((row) => row.value === now + 3600)).toBe(true);
 
     const stub = env.TICKER.get(env.TICKER.idFromName("global"));

@@ -4,6 +4,7 @@ import thresholds from "../../config/health-thresholds.json";
 import { errorMessage, log } from "../shared/log";
 import { LIST_REFRESH_INTERVALS, LIST_SNAPSHOT_LEASE_SECONDS } from "../shared/config";
 import { searchStoriesByAuthor } from "../shared/hn";
+import { LIST_NAMES } from "../shared/lists";
 import { refreshListSnapshots } from "./lists";
 import { pruneJob } from "./prune";
 import { capturePage1Topics } from "./topics/capture";
@@ -174,7 +175,7 @@ export async function refreshLists(env: Env): Promise<void> {
     const now = Math.floor(Date.now() / 1000);
     const due: ListName[] = [];
 
-    for (const name of ["topstories", "newest"] as const) {
+    for (const name of LIST_NAMES) {
       const row = await env.DB.prepare("SELECT value FROM cursor WHERE name = ?")
         .bind(`list_snapshot_at:${name}`)
         .first<{ value: number }>();

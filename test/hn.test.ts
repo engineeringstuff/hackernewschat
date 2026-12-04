@@ -1,7 +1,9 @@
 import { env } from "cloudflare:test";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  fetchAskStories,
   fetchItem,
+  fetchShowStories,
   fetchTopStories,
   fetchTree,
   searchCommentsByDate,
@@ -141,6 +143,22 @@ describe("hn adapters", () => {
 
     vi.stubGlobal("fetch", async () => jsonResponse({ nope: true }));
     await expect(fetchTopStories(env)).rejects.toThrow("invalid_topstories_response");
+  });
+
+  it("validates Ask and Show list responses", async () => {
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("askstories.json")) {
+        return jsonResponse([4, 5]);
+      }
+      if (url.includes("showstories.json")) {
+        return jsonResponse([6]);
+      }
+      return new Response("not found", { status: 404 });
+    });
+
+    await expect(fetchAskStories(env)).resolves.toEqual([4, 5]);
+    await expect(fetchShowStories(env)).resolves.toEqual([6]);
   });
 
   it("normalizes missing tree children", async () => {
