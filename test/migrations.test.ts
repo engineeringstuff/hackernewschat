@@ -23,6 +23,7 @@ const expectedTables = [
   "push_dlq",
   "push_subs",
   "rate_events",
+  "saved_stories",
   "security_alerts",
   "story_page1",
   "story_topic_scores",
@@ -112,6 +113,18 @@ describe("d1 migrations", () => {
       "SELECT name FROM sqlite_master WHERE type = 'index' AND name LIKE 'idx_%' ORDER BY name"
     ).all<{ name: string }>();
     expect(indexes.results?.map((row) => row.name).sort()).toEqual(expectedIndexes);
+  });
+
+  it("stores saved stories separately", async () => {
+    await env.DB.prepare(
+      `INSERT INTO saved_stories (username, story_id, story_title, created_at)
+       VALUES ('saver', 1, 'Story', 123)`
+    ).run();
+
+    const row = await env.DB.prepare(
+      "SELECT story_id, story_title, created_at FROM saved_stories WHERE username = 'saver'"
+    ).first<{ story_id: number; story_title: string; created_at: number }>();
+    expect(row).toEqual({ story_id: 1, story_title: "Story", created_at: 123 });
   });
 
   it("seeds the cursor rows", async () => {

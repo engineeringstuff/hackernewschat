@@ -32,6 +32,10 @@ async function reset(): Promise<void> {
       username,
       otherUsername
     ),
+    env.DB.prepare("DELETE FROM saved_stories WHERE username IN (?, ?)").bind(
+      username,
+      otherUsername
+    ),
     env.DB.prepare("DELETE FROM push_subs WHERE username IN (?, ?)").bind(username, otherUsername),
     env.DB.prepare("DELETE FROM claim_tokens WHERE username IN (?, ?)").bind(
       username,

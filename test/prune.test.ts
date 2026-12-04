@@ -14,6 +14,7 @@ beforeEach(async () => {
     env.DB.prepare("DELETE FROM claimed_comments"),
     env.DB.prepare("DELETE FROM claimed_stories"),
     env.DB.prepare("DELETE FROM watched_stories"),
+    env.DB.prepare("DELETE FROM saved_stories"),
     env.DB.prepare("DELETE FROM watch_pending"),
     env.DB.prepare("DELETE FROM watch_seen"),
     env.DB.prepare("DELETE FROM claim_proofs"),
@@ -40,8 +41,14 @@ describe("prune", () => {
 
     await env.DB.batch([
       env.DB.prepare(
+        "INSERT INTO claims (username, created_at, notify_since, verified_at) VALUES ('u', ?, ?, ?)"
+      ).bind(now - 10 * DAY, now - 10 * DAY, now - 10 * DAY),
+      env.DB.prepare(
         "INSERT INTO watched_stories (username, story_id, story_title, created_at, expires_at) VALUES ('u', 1, 'Story', ?, ?)"
       ).bind(now - 10 * DAY, now - 1),
+      env.DB.prepare(
+        "INSERT INTO saved_stories (username, story_id, story_title, created_at) VALUES ('u', 3, 'Saved', ?)"
+      ).bind(now - 10 * DAY),
       env.DB.prepare(
         `INSERT INTO watch_pending
            (username, story_id, story_title, comment_count, latest_comment_id, latest_parent_id,
@@ -61,6 +68,9 @@ describe("prune", () => {
     const watch = await env.DB.prepare(
       "SELECT story_id FROM watched_stories WHERE username = 'u'"
     ).first();
+    const saved = await env.DB.prepare(
+      "SELECT story_id FROM saved_stories WHERE username = 'u'"
+    ).first<{ story_id: number }>();
     const pending = await env.DB.prepare(
       "SELECT story_id FROM watch_pending WHERE username = 'u'"
     ).first();
@@ -69,6 +79,7 @@ describe("prune", () => {
     ).all<{ comment_id: number }>();
 
     expect(watch).toBeNull();
+    expect(saved?.story_id).toBe(3);
     expect(pending).toBeNull();
     expect(seen.results).toEqual([{ comment_id: 21 }]);
   });
@@ -92,6 +103,15 @@ describe("prune", () => {
       env.DB.prepare(
         "INSERT INTO claimed_comments (comment_id, username, created_at_i) VALUES (100, 'old', ?)"
       ).bind(now - 100 * DAY),
+      env.DB.prepare(
+        "INSERT INTO saved_stories (username, story_id, story_title, created_at) VALUES ('old', 1, 'Saved', ?)"
+      ).bind(now - 40 * DAY),
+      env.DB.prepare(
+        "INSERT INTO saved_stories (username, story_id, story_title, created_at) VALUES ('active', 2, 'Saved', ?)"
+      ).bind(now),
+      env.DB.prepare(
+        "INSERT INTO saved_stories (username, story_id, story_title, created_at) VALUES ('verified', 3, 'Saved', ?)"
+      ).bind(now - 40 * DAY),
       env.DB.prepare(
         "INSERT INTO claims (username, created_at, notify_since, last_seen_at) VALUES ('active', ?, ?, ?)"
       ).bind(now, now, now),
@@ -123,6 +143,15 @@ describe("prune", () => {
     const verifiedClaim = await env.DB.prepare(
       "SELECT username FROM claims WHERE username = 'verified'"
     ).first();
+    const oldSaved = await env.DB.prepare(
+      "SELECT story_id FROM saved_stories WHERE username = 'old'"
+    ).first();
+    const activeSaved = await env.DB.prepare(
+      "SELECT story_id FROM saved_stories WHERE username = 'active'"
+    ).first();
+    const verifiedSaved = await env.DB.prepare(
+      "SELECT story_id FROM saved_stories WHERE username = 'verified'"
+    ).first();
 
     expect(oldClaim).toBeNull();
     expect(activeClaim).not.toBeNull();
@@ -130,6 +159,9 @@ describe("prune", () => {
     expect(oldAuthor).toBeNull();
     expect(oldClaimed).toBeNull();
     expect(verifiedClaim).not.toBeNull();
+    expect(oldSaved).toBeNull();
+    expect(activeSaved).not.toBeNull();
+    expect(verifiedSaved).not.toBeNull();
   });
 
   it("applies each retention window independently", async () => {

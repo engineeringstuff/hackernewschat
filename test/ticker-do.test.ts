@@ -26,6 +26,7 @@ beforeEach(async () => {
     env.DB.prepare("DELETE FROM claimed_comments"),
     env.DB.prepare("DELETE FROM claimed_stories"),
     env.DB.prepare("DELETE FROM watched_stories"),
+    env.DB.prepare("DELETE FROM saved_stories"),
     env.DB.prepare("DELETE FROM watch_pending"),
     env.DB.prepare("DELETE FROM watch_seen"),
     env.DB.prepare("DELETE FROM claims"),

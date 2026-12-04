@@ -359,24 +359,74 @@ function invalidateSessionUser() {
 }
 
 const watchToggle = document.querySelector("#watch-toggle");
+const saveToggle = document.querySelector("#save-toggle");
 
-if (watchToggle) {
-  const storyId = Number(watchToggle.dataset.storyId);
+if (watchToggle || saveToggle) {
+  const storyId = Number((watchToggle ?? saveToggle).dataset.storyId);
   const watchStatus = document.querySelector("#watch-status");
-  const setWatchState = (watching) => {
-    watchToggle.textContent = watching ? "Watching thread" : "Watch thread";
-    watchToggle.setAttribute("aria-pressed", String(watching));
+  const threadAuthDialog = document.querySelector("#thread-auth-dialog");
+  const threadToggles = [watchToggle, saveToggle].filter(Boolean);
+  let signedIn = false;
+  let verified = false;
+
+  const setToggleState = (toggle, active, activeLabel, idleLabel) => {
+    if (!toggle) {
+      return;
+    }
+    toggle.textContent = active ? activeLabel : idleLabel;
+    toggle.setAttribute("aria-pressed", String(active));
   };
+  const setWatchState = (watching) =>
+    setToggleState(watchToggle, watching, "Watching thread", "Watch thread");
+  const setSavedState = (saved) => setToggleState(saveToggle, saved, "Saved", "Save for later");
   const setWatchStatus = (text) => {
     if (watchStatus) {
       watchStatus.textContent = text;
     }
   };
+  const setTogglesHidden = (hidden) => {
+    for (const toggle of threadToggles) {
+      toggle.hidden = hidden;
+    }
+  };
+
+  const openThreadAuthDialog = () => {
+    if (threadAuthDialog && typeof threadAuthDialog.showModal === "function") {
+      threadAuthDialog.showModal();
+      return;
+    }
+    window.location.assign("/claim");
+  };
+
+  if (threadAuthDialog) {
+    threadAuthDialog
+      .querySelector("[data-close-dialog]")
+      ?.addEventListener("click", () => threadAuthDialog.close());
+    threadAuthDialog.addEventListener("click", (event) => {
+      if (event.target !== threadAuthDialog) {
+        return;
+      }
+      const bounds = threadAuthDialog.getBoundingClientRect();
+      const outside =
+        event.clientX < bounds.left ||
+        event.clientX > bounds.right ||
+        event.clientY < bounds.top ||
+        event.clientY > bounds.bottom;
+      if (outside) {
+        threadAuthDialog.close();
+      }
+    });
+  }
 
   const loadWatchState = async () => {
     const user = await getSessionUser();
-    if (!user?.verified) {
-      watchToggle.hidden = true;
+    signedIn = Boolean(user);
+    verified = Boolean(user?.verified);
+    setTogglesHidden(false);
+
+    if (!signedIn || !verified) {
+      setWatchState(false);
+      setSavedState(false);
       return;
     }
 
@@ -389,44 +439,94 @@ if (watchToggle) {
       }
       const data = await response.json();
       if (!data.verified) {
-        watchToggle.hidden = true;
+        setWatchState(false);
+        setSavedState(false);
         return;
       }
-      watchToggle.hidden = false;
       setWatchState(Boolean(data.watching));
+      setSavedState(Boolean(data.saved));
     } catch {
-      // Leave the toggle hidden when the status probe fails.
+      // Keep the default state when the status probe fails.
+    }
+  };
+
+  const updateThread = async (kind) => {
+    const toggle = kind === "saved" ? saveToggle : watchToggle;
+    if (!toggle) {
+      return;
+    }
+    if (!signedIn) {
+      openThreadAuthDialog();
+      return;
+    }
+    if (!verified) {
+      window.location.assign("/claim");
+      return;
+    }
+    const active = toggle.getAttribute("aria-pressed") === "true";
+    for (const item of threadToggles) {
+      item.disabled = true;
+    }
+    setWatchStatus("");
+    try {
+      const response = await postJson(
+        active ? "/api/watch/remove" : "/api/watch",
+        active ? { storyId } : { storyId, mode: kind }
+      );
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        if (response.status === 401) {
+          signedIn = false;
+          setWatchState(false);
+          setSavedState(false);
+          openThreadAuthDialog();
+          return;
+        }
+        if (data.error === "verification_required") {
+          window.location.assign("/claim");
+          return;
+        }
+        let message = "Could not update this thread.";
+        if (data.error === "watch_limit") {
+          message = "You are watching the maximum number of threads.";
+        } else if (data.error === "saved_limit") {
+          message = "You have saved the maximum number of stories.";
+        }
+        setWatchStatus(message);
+        return;
+      }
+
+      if (active) {
+        setWatchState(false);
+        setSavedState(false);
+        setWatchStatus(
+          kind === "saved" ? "Removed from saved stories." : "Stopped watching this thread."
+        );
+      } else if (kind === "saved") {
+        setWatchState(false);
+        setSavedState(true);
+        setWatchStatus("Saved for later.");
+      } else {
+        setSavedState(false);
+        setWatchState(true);
+        setWatchStatus("Watching this thread.");
+      }
+    } catch {
+      setWatchStatus("Could not update this thread.");
+    } finally {
+      for (const item of threadToggles) {
+        item.disabled = false;
+      }
     }
   };
 
   loadWatchState();
-  watchToggle.addEventListener("click", async () => {
-    const watching = watchToggle.getAttribute("aria-pressed") === "true";
-    watchToggle.disabled = true;
-    setWatchStatus("");
-    try {
-      const response = await postJson(watching ? "/api/watch/remove" : "/api/watch", {
-        storyId
-      });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        const message =
-          data.error === "watch_limit"
-            ? "You are watching the maximum number of threads."
-            : "Could not update the watch.";
-        setWatchStatus(message);
-        return;
-      }
-      const message = watching ? "Stopped watching this thread." : "Watching this thread.";
-      setWatchState(!watching);
-      setWatchStatus(message);
-    } catch {
-      const message = "Could not update the watch.";
-      setWatchStatus(message);
-    } finally {
-      watchToggle.disabled = false;
-    }
-  });
+  if (watchToggle) {
+    watchToggle.addEventListener("click", () => updateThread("watch"));
+  }
+  if (saveToggle) {
+    saveToggle.addEventListener("click", () => updateThread("saved"));
+  }
 }
 
 const topicFollow = document.querySelector("#topic-follow");

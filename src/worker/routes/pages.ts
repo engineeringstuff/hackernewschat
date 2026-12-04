@@ -644,43 +644,56 @@ pages.get("/settings", noindex, privateNoStore, async (c) => {
   }
 
   const now = Math.floor(Date.now() / 1000);
-  const [claim, devices, pushDevices, unread, pushSubscription, securityAlerts, watches] =
-    await Promise.all([
-      c.env.DB.prepare("SELECT prefs_json FROM claims WHERE username = ?")
-        .bind(session.username)
-        .first<{ prefs_json: string }>(),
-      c.env.DB.prepare(
-        "SELECT device_id, label, created_at, last_seen_at FROM claim_tokens WHERE username = ? ORDER BY created_at DESC"
-      )
-        .bind(session.username)
-        .all<{
-          device_id: string;
-          label: string | null;
-          created_at: number;
-          last_seen_at: number | null;
-        }>(),
-      c.env.DB.prepare(
-        "SELECT DISTINCT device_id FROM push_subs WHERE username = ? AND disabled_at IS NULL"
-      )
-        .bind(session.username)
-        .all<{ device_id: string }>(),
-      getUnreadCount(c.env, session.username),
-      c.env.DB.prepare(
-        "SELECT id FROM push_subs WHERE username = ? AND device_id = ? AND disabled_at IS NULL LIMIT 1"
-      )
-        .bind(session.username, session.deviceId)
-        .first<{ id: number }>(),
-      c.env.DB.prepare(
-        "SELECT kind, created_at FROM security_alerts WHERE username = ? ORDER BY created_at DESC LIMIT 5"
-      )
-        .bind(session.username)
-        .all<{ kind: string; created_at: number }>(),
-      c.env.DB.prepare(
-        "SELECT story_id, story_title, expires_at FROM watched_stories WHERE username = ? AND expires_at > ? ORDER BY created_at DESC"
-      )
-        .bind(session.username, now)
-        .all<{ story_id: number; story_title: string | null; expires_at: number }>()
-    ]);
+  const [
+    claim,
+    devices,
+    pushDevices,
+    unread,
+    pushSubscription,
+    securityAlerts,
+    watches,
+    savedStories
+  ] = await Promise.all([
+    c.env.DB.prepare("SELECT prefs_json FROM claims WHERE username = ?")
+      .bind(session.username)
+      .first<{ prefs_json: string }>(),
+    c.env.DB.prepare(
+      "SELECT device_id, label, created_at, last_seen_at FROM claim_tokens WHERE username = ? ORDER BY created_at DESC"
+    )
+      .bind(session.username)
+      .all<{
+        device_id: string;
+        label: string | null;
+        created_at: number;
+        last_seen_at: number | null;
+      }>(),
+    c.env.DB.prepare(
+      "SELECT DISTINCT device_id FROM push_subs WHERE username = ? AND disabled_at IS NULL"
+    )
+      .bind(session.username)
+      .all<{ device_id: string }>(),
+    getUnreadCount(c.env, session.username),
+    c.env.DB.prepare(
+      "SELECT id FROM push_subs WHERE username = ? AND device_id = ? AND disabled_at IS NULL LIMIT 1"
+    )
+      .bind(session.username, session.deviceId)
+      .first<{ id: number }>(),
+    c.env.DB.prepare(
+      "SELECT kind, created_at FROM security_alerts WHERE username = ? ORDER BY created_at DESC LIMIT 5"
+    )
+      .bind(session.username)
+      .all<{ kind: string; created_at: number }>(),
+    c.env.DB.prepare(
+      "SELECT story_id, story_title, expires_at FROM watched_stories WHERE username = ? AND expires_at > ? ORDER BY created_at DESC"
+    )
+      .bind(session.username, now)
+      .all<{ story_id: number; story_title: string | null; expires_at: number }>(),
+    c.env.DB.prepare(
+      "SELECT story_id, story_title FROM saved_stories WHERE username = ? ORDER BY created_at DESC"
+    )
+      .bind(session.username)
+      .all<{ story_id: number; story_title: string | null }>()
+  ]);
   const topicSubscriptions =
     c.env.TOPIC_CLASSIFY_ENABLED === "1"
       ? await c.env.DB.prepare("SELECT topic_id FROM topic_subscriptions WHERE username = ?")
@@ -703,11 +716,20 @@ pages.get("/settings", noindex, privateNoStore, async (c) => {
           (pushDevice) => pushDevice.device_id === device.device_id
         )
       })),
-      watches: (watches.results ?? []).map((watch) => ({
-        storyId: watch.story_id,
-        storyTitle: watch.story_title,
-        expiresAt: watch.expires_at
-      })),
+      watches: [
+        ...(watches.results ?? []).map((watch) => ({
+          storyId: watch.story_id,
+          storyTitle: watch.story_title,
+          kind: "watch" as const,
+          expiresAt: watch.expires_at
+        })),
+        ...(savedStories.results ?? []).map((saved) => ({
+          storyId: saved.story_id,
+          storyTitle: saved.story_title,
+          kind: "saved" as const,
+          expiresAt: 0
+        }))
+      ],
       unread,
       csrfToken: session.csrf,
       pushPublicKey:
@@ -743,9 +765,14 @@ pages.post("/watch/remove", noindex, privateNoStore, csrfGuard, async (c) => {
   }
 
   const storyId = parsePositiveInt(typeof form.storyId === "string" ? form.storyId : undefined);
+  const section = form.kind === "saved" ? "saved-threads" : "watched-threads";
   if (storyId) {
     await c.env.DB.batch([
       c.env.DB.prepare("DELETE FROM watched_stories WHERE username = ? AND story_id = ?").bind(
+        session.username,
+        storyId
+      ),
+      c.env.DB.prepare("DELETE FROM saved_stories WHERE username = ? AND story_id = ?").bind(
         session.username,
         storyId
       ),
@@ -756,7 +783,7 @@ pages.post("/watch/remove", noindex, privateNoStore, csrfGuard, async (c) => {
     ]);
   }
 
-  return c.redirect("/settings#watched-threads", 303);
+  return c.redirect(`/settings#${section}`, 303);
 });
 
 pages.post("/settings/topics", noindex, privateNoStore, csrfGuard, async (c) => {

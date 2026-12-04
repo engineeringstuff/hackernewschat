@@ -44,6 +44,10 @@ export const WATCH = {
   flushLimit: 50
 } as const;
 
+export const SAVED = {
+  maxPerUser: 200
+} as const;
+
 export const TOPIC = topicDefaults;
 
 export const RATE_LIMITS = {

@@ -1,5 +1,5 @@
 import { html, raw } from "hono/html";
-import { HN_ORIGIN } from "../shared/config";
+import { HN_ORIGIN, SAVED } from "../shared/config";
 import { webApplicationJsonLd, websiteJsonLd } from "../shared/seo";
 import {
   absoluteUrl,
@@ -866,6 +866,16 @@ export function renderItemPage(options: ItemPageOptions): string {
               >
                 Watch thread
               </button>
+              <button
+                type="button"
+                id="save-toggle"
+                class="text-button"
+                data-story-id="${options.storyId}"
+                aria-pressed="false"
+                hidden
+              >
+                Save for later
+              </button>
               <span
                 id="watch-status"
                 class="watch-status muted"
@@ -968,6 +978,59 @@ export function renderItemPage(options: ItemPageOptions): string {
           : ""
       }
     </section>
+    ${
+      isStoryPage
+        ? html`<dialog
+            id="thread-auth-dialog"
+            class="confirm-dialog topic-follow-dialog"
+            aria-labelledby="thread-auth-dialog-title"
+            aria-describedby="thread-auth-dialog-description"
+          >
+            <div class="home-intro-top">
+              <div>
+                <h2 id="thread-auth-dialog-title">Link your username</h2>
+              </div>
+              <button
+                type="button"
+                class="home-intro-dismiss"
+                data-close-dialog
+                aria-label="Close"
+                title="Close"
+              >
+                <span aria-hidden="true">×</span>
+              </button>
+            </div>
+            <p id="thread-auth-dialog-description" class="topic-follow-dialog-lede">
+              Link a username to watch threads and save stories for later.
+            </p>
+            <ul class="home-intro-benefits">
+              <li>
+                <strong>Watch threads</strong>
+                <span>One batched notification for new comments.</span>
+              </li>
+              <li>
+                <strong>Saved stories</strong>
+                <span>Keep up to ${SAVED.maxPerUser} stories for later.</span>
+              </li>
+              <li>
+                <strong>Private inbox</strong>
+                <span>Replies and watch updates in one place.</span>
+              </li>
+              <li>
+                <strong>Optional push</strong>
+                <span>Desktop and installed mobile apps.</span>
+              </li>
+            </ul>
+            <p class="home-intro-note">
+              No password, ads, or third-party analytics — replies and votes stay on HN.
+            </p>
+            <p class="home-intro-actions">
+              <a class="button-link" href="/claim">Link your username</a>
+              <a class="button-link secondary" href="/about">How it works</a>
+            </p>
+          </dialog>`
+        : ""
+    }
   </article>`.toString();
 
   const description = `${title} — ${points} point${points === 1 ? "" : "s"}, ${descendants} comment${descendants === 1 ? "" : "s"}, by ${author} on Hacker News.`;

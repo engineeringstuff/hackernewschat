@@ -45,6 +45,7 @@ beforeEach(async () => {
     env.DB.prepare("DELETE FROM claimed_comments"),
     env.DB.prepare("DELETE FROM claimed_stories"),
     env.DB.prepare("DELETE FROM watched_stories"),
+    env.DB.prepare("DELETE FROM saved_stories"),
     env.DB.prepare("DELETE FROM watch_pending"),
     env.DB.prepare("DELETE FROM watch_seen"),
     env.DB.prepare("DELETE FROM claims"),
@@ -87,6 +88,15 @@ describe("notification ingestion", () => {
     expect(await isTickerIdle(env)).toBe(false);
 
     await env.DB.prepare("DELETE FROM watched_stories").run();
+    await env.DB.prepare(
+      `INSERT INTO saved_stories (username, story_id, story_title, created_at)
+       VALUES (?, ?, ?, ?)`
+    )
+      .bind("idle-user", 2, "Saved", now)
+      .run();
+    expect(await isTickerIdle(env)).toBe(true);
+
+    await env.DB.prepare("DELETE FROM saved_stories").run();
     await env.DB.prepare(
       `INSERT INTO notifications
          (username, comment_id, story_id, parent_id, author, story_title, snippet, created_at)
@@ -279,6 +289,55 @@ describe("notification ingestion", () => {
     expect(digest).toMatchObject({ kind: "watch", comment_id: 902, author: "carol" });
     expect(digest?.snippet).toContain("2 new comments in this thread");
     expect(digest?.snippet).toContain("Latest from carol: Newest comment");
+  });
+
+  it("does not notify for saved stories", async () => {
+    const now = Math.floor(Date.now() / 1000);
+
+    await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO claims (username, created_at, notify_since, verified_at) VALUES (?, ?, ?, ?)"
+      ).bind("saver", now, now, now),
+      env.DB.prepare(
+        `INSERT INTO saved_stories (username, story_id, story_title, created_at)
+         VALUES (?, ?, ?, ?)`
+      ).bind("saver", 710, "Saved story", now - 60)
+    ]);
+
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      const url = urlOf(input);
+      if (url.includes("search_by_date")) {
+        return searchResponse([
+          {
+            objectID: "910",
+            parent_id: 710,
+            story_id: 710,
+            author: "carol",
+            created_at_i: now,
+            story_title: "Saved story",
+            comment_text: "<p>Ignored</p>"
+          }
+        ]);
+      }
+      return new Response("not found", { status: 404 });
+    });
+
+    await runNotificationTick(env);
+
+    const [pending, notifications, seen] = await Promise.all([
+      env.DB.prepare("SELECT COUNT(*) AS n FROM watch_pending WHERE username = ?")
+        .bind("saver")
+        .first<{ n: number }>(),
+      env.DB.prepare("SELECT COUNT(*) AS n FROM notifications WHERE username = ?")
+        .bind("saver")
+        .first<{ n: number }>(),
+      env.DB.prepare("SELECT COUNT(*) AS n FROM watch_seen WHERE username = ?")
+        .bind("saver")
+        .first<{ n: number }>()
+    ]);
+    expect(pending?.n).toBe(0);
+    expect(notifications?.n).toBe(0);
+    expect(seen?.n).toBe(0);
   });
 
   it("does not batch own, muted, or expired watch hits", async () => {

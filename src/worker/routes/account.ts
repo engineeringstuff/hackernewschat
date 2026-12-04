@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import type { Context } from "hono";
-import { RATE_LIMITS, TOPIC, WATCH } from "../../shared/config";
+import { RATE_LIMITS, SAVED, TOPIC, WATCH } from "../../shared/config";
 import type { AppEnv } from "../../shared/env";
 import { fetchItem } from "../../shared/hn";
 import { loadTopicConfig, TOPICS } from "../../shared/topics";
@@ -83,17 +83,26 @@ account.get("/watch/status", async (c) => {
 
   const session = await getSession(c);
   if (!session || session.verifiedAt === null) {
-    return c.json({ verified: false, watching: false });
+    return c.json({ verified: false, watching: false, saved: false });
   }
 
   const now = Math.floor(Date.now() / 1000);
-  const watching = await c.env.DB.prepare(
-    "SELECT 1 AS watching FROM watched_stories WHERE username = ? AND story_id = ? AND expires_at > ?"
-  )
-    .bind(session.username, storyId, now)
-    .first<{ watching: number }>();
+  const [watching, saved] = await Promise.all([
+    c.env.DB.prepare(
+      "SELECT 1 AS present FROM watched_stories WHERE username = ? AND story_id = ? AND expires_at > ?"
+    )
+      .bind(session.username, storyId, now)
+      .first<{ present: number }>(),
+    c.env.DB.prepare("SELECT 1 AS present FROM saved_stories WHERE username = ? AND story_id = ?")
+      .bind(session.username, storyId)
+      .first<{ present: number }>()
+  ]);
 
-  return c.json({ verified: true, watching: Boolean(watching) });
+  return c.json({
+    verified: true,
+    watching: Boolean(watching),
+    saved: Boolean(saved)
+  });
 });
 
 account.post(
@@ -108,13 +117,17 @@ account.post(
       return c.json({ error: "verification_required" }, 403);
     }
 
-    const body = await c.req.json<{ storyId?: unknown }>().catch(() => null);
+    const body = await c.req.json<{ storyId?: unknown; mode?: unknown }>().catch(() => null);
     const storyId =
       typeof body?.storyId === "number" && Number.isSafeInteger(body.storyId) && body.storyId > 0
         ? body.storyId
         : null;
     if (!storyId) {
       return c.json({ error: "invalid_story" }, 400);
+    }
+    const mode = body?.mode === undefined ? "watch" : body.mode;
+    if (mode !== "watch" && mode !== "saved") {
+      return c.json({ error: "invalid_mode" }, 400);
     }
 
     const now = Math.floor(Date.now() / 1000);
@@ -127,6 +140,49 @@ account.post(
     }
     if (!story || story.dead || story.deleted) {
       return c.json({ error: "story_unavailable" }, 404);
+    }
+
+    if (mode === "saved") {
+      const results = await c.env.DB.batch([
+        c.env.DB.prepare(
+          `INSERT INTO saved_stories (username, story_id, story_title, created_at)
+           SELECT ?, ?, ?, ?
+            WHERE EXISTS (
+                    SELECT 1 FROM saved_stories WHERE username = ? AND story_id = ?
+                  )
+               OR (
+                    SELECT COUNT(*) FROM saved_stories WHERE username = ?
+                  ) < ?
+           ON CONFLICT(username, story_id) DO UPDATE SET
+             story_title = COALESCE(excluded.story_title, saved_stories.story_title)
+           RETURNING story_id`
+        ).bind(
+          session.username,
+          storyId,
+          story.title ?? null,
+          now,
+          session.username,
+          storyId,
+          session.username,
+          SAVED.maxPerUser
+        ),
+        c.env.DB.prepare(
+          `DELETE FROM watched_stories
+            WHERE username = ? AND story_id = ?
+              AND EXISTS (SELECT 1 FROM saved_stories WHERE username = ? AND story_id = ?)`
+        ).bind(session.username, storyId, session.username, storyId),
+        c.env.DB.prepare(
+          `DELETE FROM watch_pending
+            WHERE username = ? AND story_id = ?
+              AND EXISTS (SELECT 1 FROM saved_stories WHERE username = ? AND story_id = ?)`
+        ).bind(session.username, storyId, session.username, storyId)
+      ]);
+
+      if (!results[0]?.results?.length) {
+        return c.json({ error: "saved_limit" }, 409);
+      }
+
+      return c.json({ ok: true, watching: false, saved: true });
     }
 
     const results = await c.env.DB.batch([
@@ -157,17 +213,23 @@ account.post(
         now,
         WATCH.maxPerUser
       ),
-      c.env.DB.prepare("DELETE FROM watch_pending WHERE username = ? AND story_id = ?").bind(
-        session.username,
-        storyId
-      )
+      c.env.DB.prepare(
+        `DELETE FROM saved_stories
+          WHERE username = ? AND story_id = ?
+            AND EXISTS (SELECT 1 FROM watched_stories WHERE username = ? AND story_id = ?)`
+      ).bind(session.username, storyId, session.username, storyId),
+      c.env.DB.prepare(
+        `DELETE FROM watch_pending
+          WHERE username = ? AND story_id = ?
+            AND EXISTS (SELECT 1 FROM watched_stories WHERE username = ? AND story_id = ?)`
+      ).bind(session.username, storyId, session.username, storyId)
     ]);
 
     if (!results[0]?.results?.length) {
       return c.json({ error: "watch_limit" }, 409);
     }
 
-    return c.json({ ok: true, watching: true });
+    return c.json({ ok: true, watching: true, saved: false });
   }
 );
 
@@ -194,13 +256,17 @@ account.post(
         session.username,
         storyId
       ),
+      c.env.DB.prepare("DELETE FROM saved_stories WHERE username = ? AND story_id = ?").bind(
+        session.username,
+        storyId
+      ),
       c.env.DB.prepare("DELETE FROM watch_pending WHERE username = ? AND story_id = ?").bind(
         session.username,
         storyId
       )
     ]);
 
-    return c.json({ ok: true, watching: false });
+    return c.json({ ok: true, watching: false, saved: false });
   }
 );
 
@@ -626,6 +692,7 @@ account.get("/account/export", async (c) => {
     pushDlq,
     pushClicks,
     watchedStories,
+    savedStories,
     topicSubscriptions,
     topicPending,
     topicNotified,
@@ -693,6 +760,11 @@ account.get("/account/export", async (c) => {
       .all(),
     c.env.DB.prepare(
       "SELECT story_id, story_title, created_at, expires_at FROM watched_stories WHERE username = ?"
+    )
+      .bind(session.username)
+      .all(),
+    c.env.DB.prepare(
+      "SELECT story_id, story_title, created_at FROM saved_stories WHERE username = ?"
     )
       .bind(session.username)
       .all(),
@@ -777,6 +849,7 @@ account.get("/account/export", async (c) => {
     pushDlq: pushDlq.results ?? [],
     pushClicks: pushClicks.results ?? [],
     watchedStories: watchedStories.results ?? [],
+    savedStories: savedStories.results ?? [],
     topicSubscriptions: topicSubscriptionsExport.rows,
     topicPending: topicPendingExport.rows,
     topicNotified: topicNotifiedExport.rows,
@@ -818,6 +891,7 @@ account.post("/account/purge", async (c) => {
     "claim_tokens",
     "security_alerts",
     "watched_stories",
+    "saved_stories",
     "watch_pending",
     "watch_seen",
     "topic_digest_items",

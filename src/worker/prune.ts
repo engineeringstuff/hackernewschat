@@ -18,6 +18,7 @@ const USER_TABLES = [
   "claimed_stories",
   "claim_tokens",
   "watched_stories",
+  "saved_stories",
   "watch_pending",
   "watch_seen",
   "topic_digest_items",

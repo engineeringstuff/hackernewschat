@@ -511,7 +511,26 @@ test("refresh comments does not record a new-comment marker", async ({ browser }
   await context.close();
 });
 
-test("unverified users do not see the watch toggle", async ({ context, page }) => {
+test("signed-out users see thread controls and the link prompt", async ({ context, page }) => {
+  const item = await context.request.post("/api/dev/seed-item");
+  expect(item.ok()).toBeTruthy();
+
+  await page.goto("/item?id=4242");
+  const watchToggle = page.locator("#watch-toggle");
+  const saveToggle = page.locator("#save-toggle");
+  await expect(watchToggle).toBeVisible();
+  await expect(saveToggle).toBeVisible();
+
+  await saveToggle.click();
+  const dialog = page.locator("#thread-auth-dialog");
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText("Link your username");
+
+  await dialog.getByRole("link", { name: "Link your username" }).click();
+  await expect(page).toHaveURL(/\/claim/);
+});
+
+test("unverified users are sent to the link flow", async ({ context, page }) => {
   const username = `watchun-${crypto.randomUUID().slice(0, 8)}`;
   const seed = await context.request.post(`/api/dev/seed-session?username=${username}`);
   expect(seed.ok()).toBeTruthy();
@@ -519,10 +538,13 @@ test("unverified users do not see the watch toggle", async ({ context, page }) =
   expect(item.ok()).toBeTruthy();
 
   await page.goto("/item?id=4242");
-  await expect(page.locator("#watch-toggle")).toBeHidden();
+  const watchToggle = page.locator("#watch-toggle");
+  await expect(watchToggle).toBeVisible();
+  await watchToggle.click();
+  await expect(page).toHaveURL(/\/claim/);
 });
 
-test("watching a thread toggles and appears in settings", async ({ context, page }) => {
+test("watching and saving a thread toggles and appears in settings", async ({ context, page }) => {
   const username = `watchui-${crypto.randomUUID().slice(0, 8)}`;
   const seed = await context.request.post(`/api/dev/seed-session?username=${username}&verified=1`);
   expect(seed.ok()).toBeTruthy();
@@ -548,7 +570,58 @@ test("watching a thread toggles and appears in settings", async ({ context, page
   await expect(section).toContainText("You are not watching any threads");
 
   await page.goto("/item?id=4242");
-  await expect(page.locator("#watch-toggle")).toHaveText("Watch thread");
+  const watchToggle = page.locator("#watch-toggle");
+  const saveToggle = page.locator("#save-toggle");
+  await expect(watchToggle).toHaveText("Watch thread");
+  await expect(saveToggle).toHaveText("Save for later");
+
+  await saveToggle.click();
+  await expect(saveToggle).toHaveText("Saved");
+  await expect(saveToggle).toHaveAttribute("aria-pressed", "true");
+
+  await page.goto("/settings");
+  const savedSection = page.locator("#saved-threads");
+  await expect(savedSection).toContainText("Saved for later");
+  await expect(savedSection.locator('a[href="/item?id=4242"]')).toBeVisible();
+
+  await savedSection.getByRole("button", { name: "Remove" }).click();
+  await expect(page).toHaveURL(/\/settings#saved-threads/);
+  await expect(savedSection).toContainText("You have no saved stories");
+
+  await page.goto("/item?id=4242");
+  await expect(page.locator("#save-toggle")).toHaveText("Save for later");
+});
+
+test("switching between watch and save persists across reloads", async ({ context, page }) => {
+  const username = `watchconvert-${crypto.randomUUID().slice(0, 8)}`;
+  const seed = await context.request.post(`/api/dev/seed-session?username=${username}&verified=1`);
+  expect(seed.ok()).toBeTruthy();
+  const item = await context.request.post("/api/dev/seed-item");
+  expect(item.ok()).toBeTruthy();
+
+  await page.goto("/item?id=4242");
+  const watchToggle = page.locator("#watch-toggle");
+  const saveToggle = page.locator("#save-toggle");
+  await expect(watchToggle).toHaveText("Watch thread");
+
+  await watchToggle.click();
+  await expect(watchToggle).toHaveText("Watching thread");
+
+  await saveToggle.click();
+  await expect(saveToggle).toHaveText("Saved");
+  await expect(watchToggle).toHaveText("Watch thread");
+
+  await page.reload();
+  await expect(saveToggle).toHaveText("Saved");
+  await expect(watchToggle).toHaveText("Watch thread");
+
+  await watchToggle.click();
+  await expect(watchToggle).toHaveText("Watching thread");
+  await expect(saveToggle).toHaveText("Save for later");
+
+  await page.reload();
+  await expect(watchToggle).toHaveText("Watching thread");
+  await expect(saveToggle).toHaveText("Save for later");
 });
 
 test("claiming replaces the form with the verification card", async ({ page }) => {

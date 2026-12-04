@@ -15,7 +15,7 @@ https://github.com/engineeringstuff/hackernewschat.
 - Staging: `https://test.hackandchat.com`, with its own D1/R2/queues/DO, Turnstile, and secrets,
   separate from production. Deploy tooling requires `CLOUDFLARE_ACCOUNT_ID` and
   `HACKANDCHAT_ACCOUNT_ID` to match before touching remote resources.
-- Release: tag `v0.3.5`; current code is `v126`. Production is live at
+- Release: tag `v0.3.5`; current code is `v128`. Production is live at
   `https://hackandchat.com` and reports its exact `buildSha` at `/api/health`.
 - Production: `https://hackandchat.com`, with its own D1/R2/queues and Turnstile configuration.
 - CI runs locally (`npm run ci`); GitHub Actions is manual-only while hosted billing is unresolved.
@@ -52,6 +52,9 @@ Read next:
 - Watched threads: verified users can watch up to 10 stories for 7 days. New comments are aggregated
   into one digest notification every 15 minutes; reply notifications remain immediate, and watch
   pushes have a separate hourly budget.
+- Saved stories: verified users can save up to 200 stories for later without notifications. Saved
+  entries persist until removed or the account is purged and are stored in `saved_stories`,
+  separate from watch rows.
 - Live polling: implemented (90-second meta and 10-minute summary checks, incremental refresh,
   inactivity pause with refresh on focus, longer hidden-tab backoff, load-new affordance). HTML,
   item, and tree caches are 120 seconds; meta is 90 seconds.
@@ -180,8 +183,8 @@ D1 tables are defined in `migrations/`:
 - Identity: `claims`, `claim_tokens`, `claim_proofs`, `claim_recoveries`, `pair_codes`.
 - Activity: `claimed_comments`, `claimed_stories`, `comment_authors`.
 - Inbox: `notifications` (`kind` = `reply`, `story`, or `watch`), `notify_pending`, `notify_dlq`.
-- Watch: `watched_stories` (per-user story watch and expiry), `watch_pending` (15-minute digest
-  aggregation), `watch_seen` (comment deduplication).
+- Watch: `watched_stories` (per-user story watch and expiry), `saved_stories` (per-user story
+  saves), `watch_pending` (15-minute digest aggregation), `watch_seen` (comment deduplication).
 - Push: `push_subs` (VAPID version/fingerprint, last click, disabled state), `push_clicks`
   (single-use signature hashes and `kind`), `push_dlq` (terminal delivery failures).
 - Topics: `story_page1`, `story_topic_scores`, `topic_classification_failures`,
@@ -212,6 +215,10 @@ Important semantics:
   the user's own comments and muted authors. `watch_pending` batches a story's comments into one
   digest after 15 minutes; the digest is deferred while a reply is pending and skipped if a reply
   notification for the latest comment already exists.
+- Saved stories live in a separate `saved_stories` table with a 200-per-user cap and no expiry.
+  Saving or watching deletes the other row, so a story is either watched or saved, not both. Saved
+  rows never enter the ticker or digest paths; they are deleted on removal, account purge, or claim
+  release.
 - Muted authors are stored in `claims.prefs_json` and applied during notification ingestion.
 - Topic classification is page-1-only and forward-only for new topics. Scores are stored per
   `(story_id, topic_id)` for the current model/revision; per-topic thresholds override the global
@@ -314,7 +321,8 @@ apply remote migrations before deployment.
   approval remain external. The waitlist is retired; staging entries were exported and purged
   manually during removal, and the KV binding and tooling were removed from the repository.
 - Watched threads are story-level only, not arbitrary comment subtrees. Digests are capped at four
-  pushes per hour; excess digests remain in the inbox but do not push.
+  pushes per hour; excess digests remain in the inbox but do not push. Saved stories are listed only
+  in Settings and are not part of watch digests.
 - Topics are classified on page 1 only; topic pages show current page-1 matches. Per-topic delivery
   modes (digest/off/immediate) and taxonomy admin editing are deferred; only per-topic subscriptions
   and read-only `/topics/stats` exist. Live calibration and per-topic threshold review are pending a
