@@ -113,7 +113,7 @@ describe("item route", () => {
     expect(response.status).toBe(200);
     const html = await response.text();
     expect(html).toContain('href="/topic/ai"');
-    expect(html).toContain('title="AI: 91% match"');
+    expect(html).toContain('title="Hack and Chat topic: AI (91% match)"');
   });
 
   it("invalidates comment-page badges when the root story's topic scores change", async () => {

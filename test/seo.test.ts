@@ -154,7 +154,7 @@ describe("unfurl contract", () => {
       '<meta property="og:description"',
       '<meta property="og:type" content="website" />',
       '<meta property="og:url" content="https://hackandchat.com/" />',
-      '<meta property="og:image" content="https://hackandchat.com/og-image-v2.png" />',
+      '<meta property="og:image" content="https://hackandchat.com/og-image-v3.png" />',
       '<meta name="twitter:card" content="summary_large_image" />'
     ]) {
       expect(html).toContain(tag);

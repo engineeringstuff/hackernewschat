@@ -534,13 +534,13 @@ export function renderClaimPage(
   const body = html`<div class="claim-page">
     <section class="page-heading">
       <p class="eyebrow" id="claim-eyebrow">${signedIn ? "Account" : "No password required"}</p>
-      <h1 id="claim-title">${signedIn ? "Your linked username" : "Claim your username"}</h1>
+      <h1 id="claim-title">${signedIn ? "Your linked username" : "Link your username"}</h1>
       <p class="muted" id="claim-lede">
         ${
           signedIn
             ? html`Signed in as <strong>${options.username}</strong>.`
-            : html`Link your public Hacker News username to create a private inbox for replies to
-              your comments. We never ask for your password.`
+            : html`Link your public Hacker News username. No password, and we never post or vote on
+              your behalf.`
         }
       </p>
     </section>
@@ -552,7 +552,27 @@ export function renderClaimPage(
         ? html`<p id="backfill-status" class="muted claim-note" role="status" aria-live="polite">
             History is loading…
           </p>`
-        : ""
+        : html`<section class="claim-benefits" aria-labelledby="claim-benefits-title">
+            <h2 id="claim-benefits-title">What you get</h2>
+            <ul class="claim-benefit-grid">
+              <li>
+                <strong>Reply inbox</strong>
+                <span>Replies to your comments in one private place.</span>
+              </li>
+              <li>
+                <strong>Story watches</strong>
+                <span>One digest when a watched thread gets new comments.</span>
+              </li>
+              <li>
+                <strong>Optional push</strong>
+                <span>Desktop and installed mobile apps.</span>
+              </li>
+              <li>
+                <strong>No ads</strong>
+                <span>No third-party analytics.</span>
+              </li>
+            </ul>
+          </section>`
     }
     ${
       signedIn
@@ -579,7 +599,7 @@ export function renderClaimPage(
                       ></script>`
                   : ""
               }
-              <button type="submit" class="button-link">Claim username</button>
+              <button type="submit" class="button-link">Link username</button>
             </form>
             <p class="claim-help">
               Already linked on another device? <a href="/pair">Add this device</a> · Lost access?
@@ -602,7 +622,7 @@ export function renderClaimPage(
   </div>`.toString();
 
   return documentShell({
-    title: "Claim username | Hack and Chat",
+    title: "Link username | Hack and Chat",
     body,
     currentPath: "/claim",
     noindex: true

@@ -86,7 +86,7 @@ case "$home_html" in
     ;;
 esac
 case "$home_html" in
-  *"content=\"${site_origin}/og-image-v2.png\""*) ;;
+  *"content=\"${site_origin}/og-image-v3.png\""*) ;;
   *)
     echo "home og:image is missing or not absolute for ${site_origin}" >&2
     exit 1
@@ -100,7 +100,7 @@ case "$home_html" in
     ;;
 esac
 
-for asset in og-image-v2.png favicon.ico; do
+for asset in og-image-v3.png favicon.ico; do
   asset_status="$(curl --max-time 30 -sS -o /dev/null -w '%{http_code}' "${BASE_URL}/${asset}")"
   if [[ "$asset_status" != "200" ]]; then
     echo "expected /${asset} to return 200, got ${asset_status}" >&2

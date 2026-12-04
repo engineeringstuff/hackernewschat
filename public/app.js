@@ -429,6 +429,142 @@ if (watchToggle) {
   });
 }
 
+const topicFollow = document.querySelector("#topic-follow");
+
+if (topicFollow) {
+  const topicId = topicFollow.dataset.topicId ?? "";
+  const topicLabel = topicFollow.dataset.topicLabel ?? "this topic";
+  const topicFollowStatus = document.querySelector("#topic-follow-status");
+  const topicFollowDialog = document.querySelector("#topic-follow-dialog");
+  let signedIn = false;
+  let verified = false;
+  let following = false;
+  let topicFollowStatusTimer = 0;
+
+  const setTopicFollowStatus = (text, clearAfter = 0) => {
+    window.clearTimeout(topicFollowStatusTimer);
+    if (topicFollowStatus) {
+      topicFollowStatus.textContent = text;
+    }
+    if (clearAfter > 0) {
+      topicFollowStatusTimer = window.setTimeout(() => {
+        if (topicFollowStatus) {
+          topicFollowStatus.textContent = "";
+        }
+      }, clearAfter);
+    }
+  };
+
+  const setTopicFollowState = (next) => {
+    following = next;
+    topicFollow.textContent = next ? "Following" : "Follow";
+    topicFollow.setAttribute(
+      "aria-label",
+      next ? `Following ${topicLabel} topic` : `Follow ${topicLabel} topic`
+    );
+    topicFollow.setAttribute("aria-pressed", String(next));
+    topicFollow.classList.toggle("is-following", next);
+  };
+
+  const openTopicFollowDialog = () => {
+    if (topicFollowDialog && typeof topicFollowDialog.showModal === "function") {
+      topicFollowDialog.showModal();
+      return;
+    }
+    window.location.assign("/claim");
+  };
+
+  if (topicFollowDialog) {
+    topicFollowDialog
+      .querySelector("[data-close-dialog]")
+      ?.addEventListener("click", () => topicFollowDialog.close());
+    topicFollowDialog.addEventListener("click", (event) => {
+      if (event.target !== topicFollowDialog) {
+        return;
+      }
+      const bounds = topicFollowDialog.getBoundingClientRect();
+      const outside =
+        event.clientX < bounds.left ||
+        event.clientX > bounds.right ||
+        event.clientY < bounds.top ||
+        event.clientY > bounds.bottom;
+      if (outside) {
+        topicFollowDialog.close();
+      }
+    });
+  }
+
+  const loadTopicFollowState = async () => {
+    try {
+      const response = await fetch(`/api/topics/follow?topic=${encodeURIComponent(topicId)}`, {
+        credentials: "same-origin"
+      });
+      if (!response.ok) {
+        return;
+      }
+      const data = await response.json();
+      if (!data.enabled) {
+        topicFollow.hidden = true;
+        return;
+      }
+      signedIn = Boolean(data.signedIn);
+      verified = Boolean(data.verified);
+      setTopicFollowState(Boolean(data.following));
+      topicFollow.hidden = false;
+    } catch {
+      // Leave the follow control hidden when the status probe fails.
+    }
+  };
+
+  loadTopicFollowState();
+  topicFollow.addEventListener("click", async () => {
+    if (!signedIn) {
+      openTopicFollowDialog();
+      return;
+    }
+    if (!verified) {
+      window.location.assign("/claim");
+      return;
+    }
+
+    topicFollow.disabled = true;
+    setTopicFollowStatus("");
+    try {
+      const response = await postJson("/api/topics/follow", {
+        topic: topicId,
+        follow: !following
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        if (data.error === "verification_required") {
+          window.location.assign("/claim");
+          return;
+        }
+        if (response.status === 401) {
+          signedIn = false;
+          openTopicFollowDialog();
+          return;
+        }
+        setTopicFollowStatus(
+          data.error === "subscription_limit"
+            ? "You are following the maximum number of topics."
+            : "Could not update this topic."
+        );
+        return;
+      }
+      setTopicFollowState(Boolean(data.following));
+      setTopicFollowStatus(
+        data.following ? `Following ${topicLabel}.` : `Unfollowed ${topicLabel}.`,
+        4000
+      );
+    } catch {
+      setTopicFollowStatus("Could not update this topic.");
+    } finally {
+      topicFollow.disabled = false;
+    }
+  });
+}
+
 if ("serviceWorker" in navigator) {
   let reloadOnControllerChange = false;
   let pendingUpdateWorker = null;

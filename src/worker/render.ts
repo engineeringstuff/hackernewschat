@@ -3,7 +3,6 @@ import { HN_ORIGIN } from "../shared/config";
 import { webApplicationJsonLd, websiteJsonLd } from "../shared/seo";
 import {
   absoluteUrl,
-  APP_DESCRIPTION,
   DEFAULT_OG_IMAGE,
   OG_IMAGE_ALT,
   OG_IMAGE_HEIGHT,
@@ -257,7 +256,9 @@ function storyHref(item: StorySummary): { href: string; external: boolean } {
 
 function topicBadgeLink(badge: TopicBadge): string {
   const match = badge.score !== undefined ? `${Math.round(badge.score * 100)}% match` : "";
-  const label = match ? `${badge.label}: ${match}` : `${badge.label} topic`;
+  const label = match
+    ? `Hack and Chat topic: ${badge.label} (${match})`
+    : `Hack and Chat topic: ${badge.label}`;
   return html`<a
     class="topic-badge"
     href="/topic/${badge.id}"
@@ -347,11 +348,63 @@ export interface ListPageOptions {
   topicLabels?: ReadonlyMap<number, readonly TopicBadge[]>;
 }
 
-export function renderAboutPage(siteOrigin: string): string {
+export function renderAboutPage(siteOrigin: string, topicsEnabled = false): string {
   const body = html`<div class="about-page">
     <section class="page-heading">
       <p class="eyebrow">About</p>
-      <p class="muted">${APP_DESCRIPTION}</p>
+      <h1>Hacker News, with notifications.</h1>
+      <p class="muted">
+        A free, unofficial Hacker News companion. Link your public HN username to get replies and
+        watched-thread updates in one inbox, plus optional push.
+      </p>
+    </section>
+    <p class="about-actions">
+      <a class="button-link" href="/claim">Link your username</a>
+      <a class="button-link secondary" href="/notifications">Open inbox</a>
+    </p>
+    <section class="about-features">
+      <h2>What you get</h2>
+      <ul class="about-benefits">
+        <li>
+          <strong>Reply inbox</strong>
+          <span>HN replies in one private place.</span>
+        </li>
+        ${
+          topicsEnabled
+            ? html`<li>
+                <strong>Topic follows</strong>
+                <span>One digest when a page-1 story matches.</span>
+              </li>`
+            : ""
+        }
+        <li>
+          <strong>Story watches</strong>
+          <span>Batched updates for up to 10 stories at a time.</span>
+        </li>
+        <li>
+          <strong>Web push</strong>
+          <span>Desktop and installed mobile apps.</span>
+        </li>
+        <li>
+          <strong>Live threads</strong>
+          <span>Collapsible comments, new highlights.</span>
+        </li>
+        <li>
+          <strong>Share &amp; mute</strong>
+          <span>Share links; mute authors privately.</span>
+        </li>
+        <li>
+          <strong>No password</strong>
+          <span>Verify with your HN profile.</span>
+        </li>
+      </ul>
+      ${
+        topicsEnabled
+          ? html`<p class="muted about-topic-note">
+              Topics are matched from page-1 story titles; they are not an HN feature.
+            </p>`
+          : ""
+      }
     </section>
     <div class="about-sections">
       <section>
@@ -361,40 +414,20 @@ export function renderAboutPage(siteOrigin: string): string {
           <li>Paste the short code into your HN profile’s “about” field.</li>
           <li>Remove it once verified.</li>
         </ol>
-        <p>
-          No password. No posting, voting, or submitting. Replies and voting stay on HN — we’re not
-          a replacement.
-        </p>
-      </section>
-      <section>
-        <h2>What you get</h2>
-        <ul>
-          <li>An inbox for comment replies, with optional Web Push for notifications.</li>
-          <li>One batched update when a watched story gets new comments.</li>
-          <li>Live, collapsible comment-threads; share links and comment-author muting.</li>
-        </ul>
+        <p>No password. No posting, voting, or submitting. Replies and voting stay on HN.</p>
       </section>
       <section>
         <h2>Under the hood</h2>
-        <p>
-          Cloudflare Worker, D1, R2, and a Durable Object that scans HN’s public comment feed and
-          queues push. No analytics or ads.
-        </p>
-      </section>
-      <section>
-        <h2>Source and status</h2>
-        <p>
+        <p>Cloudflare Workers, D1, R2, and a Durable Object. No ads or third-party analytics.</p>
+        <p class="about-links">
+          Push requires browser permission; iOS/iPadOS requires installing the PWA.
           <a href="/privacy">Privacy</a> ·
           <a href="https://github.com/engineeringstuff/hackernewschat" rel="noreferrer"
             >MIT-licensed source</a
-          >. Push still needs real-browser checks; iOS/iPadOS push requires installing the PWA.
+          >.
         </p>
       </section>
     </div>
-    <p class="about-actions">
-      <a class="button-link" href="/claim">Link your username</a>
-      <a class="button-link secondary" href="/notifications">Open inbox</a>
-    </p>
   </div>`.toString();
 
   return documentShell({
@@ -405,6 +438,7 @@ export function renderAboutPage(siteOrigin: string): string {
     currentPath: "/about",
     canonicalPath: "/about",
     siteOrigin,
+    topicsEnabled,
     jsonLd: webApplicationJsonLd(siteOrigin)
   });
 }
@@ -443,7 +477,7 @@ export function renderListPage(options: ListPageOptions): string {
         ? html`<aside class="home-intro" aria-labelledby="home-intro-title">
             <div class="home-intro-top">
               <div>
-                <h2 id="home-intro-title">Your HN replies, without the login.</h2>
+                <h2 id="home-intro-title">Your HN replies, without a password.</h2>
               </div>
               <button
                 type="button"
@@ -466,7 +500,7 @@ export function renderListPage(options: ListPageOptions): string {
               </li>
               <li>
                 <strong>Story watches</strong>
-                <span>Digests for up to 10 stories.</span>
+                <span>Digests for up to 10 stories at a time.</span>
               </li>
               <li>
                 <strong>Live threads</strong>
@@ -474,7 +508,7 @@ export function renderListPage(options: ListPageOptions): string {
               </li>
             </ul>
             <p class="home-intro-note">
-              No password, ads, or tracking — replies and votes stay on HN.
+              No password, ads, or third-party analytics — replies and votes stay on HN.
             </p>
             <p class="home-intro-actions">
               <a class="button-link" href="/claim">Link your username</a>
@@ -532,12 +566,20 @@ export function renderTopicsIndexPage(options: TopicsIndexPageOptions): string {
 
   const body = html`<div class="topic-page">
     <section class="page-heading">
-      <p class="eyebrow">Topics</p>
+      <p class="eyebrow">Topics <span class="beta-badge">Beta</span></p>
       <h1>Browse by topic</h1>
       <p class="muted">
-        Stories are classified when they reach topstories page 1. Topic pages show the current
-        page-1 matches.
+        Topics are a Hack and Chat filter matched from page-1 story titles. They are not an HN
+        feature.
       </p>
+      <details class="topic-method">
+        <summary>How topics work</summary>
+        <p>
+          An automatic classifier assigns topics from page-1 story titles. Only public story titles
+          are sent; comments, usernames, and URLs are not. Matching is imperfect, so topic pages are
+          a convenience filter, not an HN feature or a summary.
+        </p>
+      </details>
     </section>
     ${
       options.topics.length > 0
@@ -579,9 +621,29 @@ export function renderTopicPage(options: TopicPageOptions): string {
   const body = html`<div class="topic-page">
     <p class="breadcrumb"><a href="/topics">← All topics</a> · <a href="/news">Top stories</a></p>
     <section class="page-heading">
-      <p class="eyebrow">Topic</p>
-      <h1>${options.topic.label}</h1>
-      <p class="muted">Page-1 stories matched to ${options.topic.label}.</p>
+      <p class="eyebrow">Topic <span class="beta-badge">Beta</span></p>
+      <div class="topic-heading-row">
+        <h1>${options.topic.label}</h1>
+        <button
+          type="button"
+          id="topic-follow"
+          class="text-button"
+          data-topic-id="${options.topic.id}"
+          data-topic-label="${options.topic.label}"
+          aria-label="Follow ${options.topic.label} topic"
+          aria-pressed="false"
+          hidden
+        >
+          Follow
+        </button>
+      </div>
+      <p class="muted">Page-1 stories matched to ${options.topic.label} by Hack and Chat.</p>
+      <p
+        id="topic-follow-status"
+        class="muted topic-follow-status"
+        role="status"
+        aria-live="polite"
+      ></p>
     </section>
     ${
       options.items.length > 0
@@ -590,6 +652,56 @@ export function renderTopicPage(options: TopicPageOptions): string {
           </ol>`
         : html`<p class="notice">No page-1 stories match this topic right now.</p>`
     }
+    <dialog
+      id="topic-follow-dialog"
+      class="confirm-dialog topic-follow-dialog"
+      aria-labelledby="topic-follow-dialog-title"
+      aria-describedby="topic-follow-dialog-description"
+    >
+      <div class="home-intro-top">
+        <div>
+          <h2 id="topic-follow-dialog-title">Follow ${options.topic.label}</h2>
+        </div>
+        <button
+          type="button"
+          class="home-intro-dismiss"
+          data-close-dialog
+          aria-label="Close"
+          title="Close"
+        >
+          <span aria-hidden="true">×</span>
+        </button>
+      </div>
+      <p id="topic-follow-dialog-description" class="topic-follow-dialog-lede">
+        Link a username to follow ${options.topic.label} and get a single digest when matching
+        stories hit page 1.
+      </p>
+      <ul class="home-intro-benefits">
+        <li>
+          <strong>Topic digest</strong>
+          <span>Batched, not one push per story.</span>
+        </li>
+        <li>
+          <strong>Private inbox</strong>
+          <span>Replies and watched stories in one place.</span>
+        </li>
+        <li>
+          <strong>Optional push</strong>
+          <span>Desktop and installed mobile apps.</span>
+        </li>
+        <li>
+          <strong>Story watches</strong>
+          <span>Digests for up to 10 stories at a time.</span>
+        </li>
+      </ul>
+      <p class="home-intro-note">
+        No password, ads, or third-party analytics — replies and votes stay on HN.
+      </p>
+      <p class="home-intro-actions">
+        <a class="button-link" href="/claim">Link your username</a>
+        <a class="button-link secondary" href="/about">How it works</a>
+      </p>
+    </dialog>
   </div>`.toString();
 
   return documentShell({

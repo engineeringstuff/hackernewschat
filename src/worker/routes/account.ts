@@ -1,8 +1,9 @@
 import { Hono } from "hono";
 import type { Context } from "hono";
-import { RATE_LIMITS, WATCH } from "../../shared/config";
+import { RATE_LIMITS, TOPIC, WATCH } from "../../shared/config";
 import type { AppEnv } from "../../shared/env";
 import { fetchItem } from "../../shared/hn";
+import { loadTopicConfig, TOPICS } from "../../shared/topics";
 import { normalizeMuteAuthor, parsePreferences, serializePreferences } from "../../shared/prefs";
 import {
   PUSH_MAX_SUBSCRIPTIONS_PER_USER,
@@ -200,6 +201,115 @@ account.post(
     ]);
 
     return c.json({ ok: true, watching: false });
+  }
+);
+
+account.get("/topics/follow", async (c) => {
+  const topicId = c.req.query("topic") ?? "";
+  if (!TOPICS.some((topic) => topic.id === topicId)) {
+    return c.json({ error: "invalid_topic" }, 400);
+  }
+
+  if (c.env.TOPIC_CLASSIFY_ENABLED !== "1") {
+    return c.json({ enabled: false, signedIn: false, verified: false, following: false });
+  }
+
+  const session = await getSession(c);
+  if (!session) {
+    return c.json({ enabled: true, signedIn: false, verified: false, following: false });
+  }
+
+  const following =
+    session.verifiedAt === null
+      ? false
+      : Boolean(
+          await c.env.DB.prepare(
+            "SELECT 1 AS following FROM topic_subscriptions WHERE username = ? AND topic_id = ?"
+          )
+            .bind(session.username, topicId)
+            .first()
+        );
+
+  return c.json({
+    enabled: true,
+    signedIn: true,
+    verified: session.verifiedAt !== null,
+    following
+  });
+});
+
+account.post(
+  "/topics/follow",
+  rateLimit("account", RATE_LIMITS.account.limit, RATE_LIMITS.account.windowMs),
+  async (c) => {
+    if (c.env.TOPIC_CLASSIFY_ENABLED !== "1") {
+      return c.json({ error: "not_found" }, 404);
+    }
+
+    const session = await withSession(c);
+    if (session instanceof Response) {
+      return session;
+    }
+
+    const body = await c.req.json<{ topic?: unknown; follow?: unknown }>().catch(() => null);
+    const topicId =
+      typeof body?.topic === "string" && TOPICS.some((topic) => topic.id === body.topic)
+        ? body.topic
+        : null;
+    if (!topicId) {
+      return c.json({ error: "invalid_topic" }, 400);
+    }
+    if (typeof body?.follow !== "boolean") {
+      return c.json({ error: "invalid_request" }, 400);
+    }
+
+    if (!body.follow) {
+      await c.env.DB.prepare("DELETE FROM topic_subscriptions WHERE username = ? AND topic_id = ?")
+        .bind(session.username, topicId)
+        .run();
+      return c.json({ ok: true, following: false });
+    }
+
+    if (session.verifiedAt === null) {
+      return c.json({ error: "verification_required" }, 403);
+    }
+
+    let maxSubscriptions: number;
+    try {
+      maxSubscriptions = loadTopicConfig(c.env).maxSubscriptionsPerUser;
+    } catch {
+      maxSubscriptions = TOPIC.maxSubscriptionsPerUser;
+    }
+
+    const existing = await c.env.DB.prepare(
+      "SELECT 1 AS following FROM topic_subscriptions WHERE username = ? AND topic_id = ?"
+    )
+      .bind(session.username, topicId)
+      .first<{ following: number }>();
+
+    if (!existing) {
+      const inserted = await c.env.DB.prepare(
+        `INSERT OR IGNORE INTO topic_subscriptions (username, topic_id)
+         SELECT ?, ?
+          WHERE (SELECT COUNT(*) FROM topic_subscriptions WHERE username = ?) < ?
+         RETURNING topic_id`
+      )
+        .bind(session.username, topicId, session.username, maxSubscriptions)
+        .first<{ topic_id: string }>();
+
+      if (!inserted) {
+        const nowFollowing = await c.env.DB.prepare(
+          "SELECT 1 AS following FROM topic_subscriptions WHERE username = ? AND topic_id = ?"
+        )
+          .bind(session.username, topicId)
+          .first<{ following: number }>();
+        if (!nowFollowing) {
+          return c.json({ error: "subscription_limit" }, 409);
+        }
+      }
+    }
+
+    return c.json({ ok: true, following: true });
   }
 );
 

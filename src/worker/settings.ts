@@ -181,7 +181,7 @@ ${options.prefs.mutes.join("\n")}</textarea>
     ${
       options.verified && options.topicsEnabled
         ? html`<section class="settings-section" id="topic-subscriptions">
-            <h2>Topics</h2>
+            <h2>Topics <span class="beta-badge">Beta</span></h2>
             <p class="muted">
               Get one digest when a story on page 1 matches a topic. Unsubscribe at any time.
             </p>

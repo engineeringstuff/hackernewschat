@@ -276,7 +276,9 @@ async function handleList(c: Context<AppEnv>, name: "topstories" | "newest"): Pr
 }
 
 pages.get("/", (c) => handleList(c, "topstories"));
-pages.get("/about", (c) => c.html(renderAboutPage(siteOrigin(c))));
+pages.get("/about", (c) =>
+  c.html(renderAboutPage(siteOrigin(c), c.env.TOPIC_CLASSIFY_ENABLED === "1"))
+);
 
 pages.get("/topics", noindex, async (c) => {
   if (c.env.TOPIC_CLASSIFY_ENABLED !== "1") {

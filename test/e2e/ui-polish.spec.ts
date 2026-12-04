@@ -16,8 +16,8 @@ test("home explains the inbox", async ({ page }) => {
   await page.goto("/");
 
   const intro = page.locator(".home-intro");
-  await expect(intro).toContainText("Your HN replies, without the login.");
-  await expect(intro).toContainText("No password, ads, or tracking");
+  await expect(intro).toContainText("Your HN replies, without a password.");
+  await expect(intro).toContainText("No password, ads, or third-party analytics");
   await expect(intro.getByRole("link", { name: "Link your username" })).toHaveAttribute(
     "href",
     "/claim"
@@ -569,7 +569,7 @@ test("claiming replaces the form with the verification card", async ({ page }) =
 
   await page.goto("/claim");
   await page.locator("#claim-username").fill("alice");
-  await page.getByRole("button", { name: "Claim username" }).click();
+  await page.getByRole("button", { name: "Link username" }).click();
 
   await expect(page.locator("#claim-form")).toBeHidden();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Verify your profile");
@@ -600,7 +600,7 @@ test("failed verification stays visible and retryable", async ({ page }) => {
 
   await page.goto("/claim");
   await page.locator("#claim-username").fill("alice");
-  await page.getByRole("button", { name: "Claim username" }).click();
+  await page.getByRole("button", { name: "Link username" }).click();
   await page.locator("#verify-check").click();
 
   await expect(page.locator(".verify-error")).toHaveText(
@@ -621,7 +621,7 @@ test("claim failures show the specific reason", async ({ page }) => {
 
   await page.goto("/claim");
   await page.locator("#claim-username").fill("gringofyx");
-  await page.getByRole("button", { name: "Claim username" }).click();
+  await page.getByRole("button", { name: "Link username" }).click();
 
   await expect(page.locator("#claim-result")).toContainText("Complete the human check");
   await expect(page.locator("#claim-result")).toContainText("human check did not complete");

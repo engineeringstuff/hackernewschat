@@ -15,7 +15,7 @@ https://github.com/engineeringstuff/hackernewschat.
 - Staging: `https://test.hackandchat.com`, with its own D1/R2/queues/DO, Turnstile, and secrets,
   separate from production. Deploy tooling requires `CLOUDFLARE_ACCOUNT_ID` and
   `HACKANDCHAT_ACCOUNT_ID` to match before touching remote resources.
-- Release: tag `v0.3.5`; current code is `v114`. Production is live at
+- Release: tag `v0.3.5`; current code is `v126`. Production is live at
   `https://hackandchat.com` and reports its exact `buildSha` at `/api/health`.
 - Production: `https://hackandchat.com`, with its own D1/R2/queues and Turnstile configuration.
 - CI runs locally (`npm run ci`); GitHub Actions is manual-only while hosted billing is unresolved.
@@ -65,8 +65,11 @@ Read next:
 - Topic subscriptions: implemented (17 topics, page-1 classification, per-topic thresholds,
   clickable badges, topic index and filtered pages, item/thread badges, digest inbox, push/click
   attribution, read-only topic stats, account export/purge, retention, and Jev usage/last-success
-  health metrics). Jev is the shipped classifier; a keyword baseline is kept in the calibration
-  tests for comparison. Staging is enabled; production is disabled pending launch gates.
+  health metrics). Topic pages have a Follow toggle backed by `/api/topics/follow`; signed-out
+  readers get a benefits prompt, and `/claim` explains account benefits. Jev is the shipped
+  classifier; a keyword baseline is kept in the calibration tests for comparison. Topic pages,
+  settings, and badges are labeled beta pending calibration and per-topic threshold review.
+  Staging is enabled; production is disabled pending launch gates.
 - Public launch: not cleared. Counsel approved the legal pages and content re-display; Mirrexa US
   LLC and Delaware jurisdiction are confirmed; real-browser Turnstile is complete. Trademark, DMCA
   agent registration, mailbox aliases, real-provider push, and the launch go/no-go remain.

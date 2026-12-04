@@ -81,11 +81,11 @@ describe("renderListPage", () => {
     });
 
     expect(html).toContain('class="home-intro"');
-    expect(html).toContain("Your HN replies, without the login.");
+    expect(html).toContain("Your HN replies, without a password.");
     expect(html).toContain("data-dismiss-home-intro");
     expect(html).toContain("home-intro-benefits");
     expect(html).toContain("Replies and watched stories in one place.");
-    expect(html).toContain("No password, ads, or tracking");
+    expect(html).toContain("No password, ads, or third-party analytics");
     expect(html).toContain("Already linked? Open your inbox");
     expect(html).toContain('href="https://github.com/engineeringstuff/hackernewschat"');
     expect(html).toContain("Source on GitHub");
@@ -307,11 +307,19 @@ describe("renderAboutPage", () => {
   it("explains the no-password flow and links to the source", () => {
     const html = renderAboutPage(SITE_ORIGIN);
 
+    expect(html).toContain("Hacker News, with notifications.");
     expect(html).toContain("How linking works");
     expect(html).toContain("No password. No posting, voting, or submitting.");
     expect(html).toContain("Replies and voting stay on HN");
+    expect(html).toContain("Reply inbox");
+    expect(html).toContain("Story watches");
     expect(html).toContain("https://github.com/engineeringstuff/hackernewschat");
     expect(html).toContain('href="/privacy"');
+    expect(html).not.toContain("Topic follows");
+  });
+
+  it("lists topic follows only when topics are enabled", () => {
+    expect(renderAboutPage(SITE_ORIGIN, true)).toContain("Topic follows");
   });
 });
 
@@ -333,13 +341,13 @@ describe("social metadata", () => {
     expect(html).toContain('<link rel="canonical" href="https://hackandchat.com/" />');
     expect(html).toContain('<meta property="og:url" content="https://hackandchat.com/" />');
     expect(html).toContain(
-      '<meta property="og:image" content="https://hackandchat.com/og-image-v2.png" />'
+      '<meta property="og:image" content="https://hackandchat.com/og-image-v3.png" />'
     );
     expect(html).toContain('<meta property="og:image:width" content="1200" />');
     expect(html).toContain('<meta property="og:image:height" content="630" />');
     expect(html).toContain('<meta property="og:image:alt"');
     expect(html).toContain(
-      '<meta name="twitter:image" content="https://hackandchat.com/og-image-v2.png" />'
+      '<meta name="twitter:image" content="https://hackandchat.com/og-image-v3.png" />'
     );
     expect(html).toContain('<meta name="twitter:card" content="summary_large_image" />');
     expect(html).toContain('<meta property="og:locale" content="en_US" />');
@@ -445,7 +453,7 @@ describe("social metadata", () => {
     });
 
     expect(html).toContain('href="/topic/ai"');
-    expect(html).toContain('title="AI: 90% match"');
+    expect(html).toContain('title="Hack and Chat topic: AI (90% match)"');
     expect(html).toContain('href="/topics"');
   });
 
@@ -474,7 +482,7 @@ describe("social metadata", () => {
     expect(html).toContain('aria-label="Topics"');
     expect(html).toContain('class="topic-badge"');
     expect(html).toContain('href="/topic/ai"');
-    expect(html).toContain('title="AI: 93% match"');
+    expect(html).toContain('title="Hack and Chat topic: AI (93% match)"');
     expect(html).toContain(">AI</a");
     expect(html).toContain(">Security</a");
     expect(html).toContain('href="/topics"');
@@ -492,6 +500,9 @@ describe("social metadata", () => {
     expect(index).toContain('href="/topic/ai"');
     expect(index).toContain('href="/topic/security"');
     expect(index).toContain("2 page-1 stories");
+    expect(index).toContain("How topics work");
+    expect(index).toContain("public story titles");
+    expect(index).toContain("beta-badge");
 
     const page = renderTopicPage({
       topic: { id: "ai", label: "AI" },
@@ -504,5 +515,16 @@ describe("social metadata", () => {
     expect(page).toContain('class="rank">12.</span>');
     expect(page).toContain('href="/topic/ai"');
     expect(page).toContain('href="/topics"');
+    expect(page).toContain("Page-1 stories matched to AI by Hack and Chat.");
+    expect(page).toContain("beta-badge");
+    expect(page).toContain('id="topic-follow"');
+    expect(page).toContain('data-topic-id="ai"');
+    expect(page).toContain('aria-label="Follow AI topic"');
+    expect(page).toMatch(/>\s*Follow\s*<\/button>/);
+    expect(page).toMatch(/id="topic-follow"[\s\S]{0,300}hidden/);
+    expect(page).toContain('id="topic-follow-dialog"');
+    expect(page).toContain("Topic digest");
+    expect(page).toContain("Link your username");
+    expect(page).toContain('href="/claim"');
   });
 });

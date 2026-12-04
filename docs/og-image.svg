@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630" role="img" aria-label="Hack and Chat — Hacker News reply notifications, without a password.">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0e2530" />
+      <stop offset="0.55" stop-color="#0f2d32" />
+      <stop offset="1" stop-color="#0c1b23" />
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="30%" r="55%">
+      <stop offset="0" stop-color="#2dd4bf" stop-opacity="0.1" />
+      <stop offset="1" stop-color="#2dd4bf" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+  <rect width="1200" height="630" fill="url(#bg)" />
+  <rect width="1200" height="630" fill="url(#glow)" />
+  <g transform="translate(552 58) scale(1.5)">
+    <rect width="64" height="64" rx="14" fill="#2dd4bf" />
+    <path d="M13 16h38a6 6 0 0 1 6 6v20a6 6 0 0 1-6 6H32l-9 7v-7h-9a6 6 0 0 1-6-6V22a6 6 0 0 1 6-6z" fill="#0f2f2c" />
+    <path d="M26 28l-6 6 6 6M38 28l6 6-6 6M35 23l-6 20" fill="none" stroke="#2dd4bf" stroke-linecap="round" stroke-linejoin="round" stroke-width="4" />
+  </g>
+  <g font-family="Helvetica Neue, Helvetica, Arial, sans-serif" text-anchor="middle">
+    <text x="600" y="262" fill="#ffffff" font-size="96" font-weight="700">Hack and Chat</text>
+    <text x="600" y="352" fill="#b9f4ec" font-size="40">Your Hacker News replies,</text>
+    <text x="600" y="406" fill="#b9f4ec" font-size="40">without a password.</text>
+    <rect x="552" y="456" width="96" height="8" rx="4" fill="#2dd4bf" />
+    <text x="600" y="542" fill="#6f8f8d" font-size="28">hackandchat.com</text>
+  </g>
+</svg>

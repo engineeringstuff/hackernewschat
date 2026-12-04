@@ -1542,6 +1542,35 @@ html[data-reading="on"] .comment-text {
   margin-top: 1.25rem;
 }
 
+.topic-follow-dialog:not([open]) {
+  display: none;
+}
+
+.topic-follow-dialog {
+  border-left: 4px solid var(--accent);
+  padding: 1.1rem 1.2rem;
+}
+
+.topic-follow-dialog h2 {
+  font-size: clamp(1.25rem, 4vw, 1.5rem);
+  line-height: 1.2;
+  margin: 0;
+}
+
+.topic-follow-dialog .topic-follow-dialog-lede {
+  color: var(--muted);
+  margin: 0.9rem 0 0;
+}
+
+.topic-follow-dialog .home-intro-note {
+  margin: 0.8rem 0 0;
+}
+
+.topic-follow-dialog .home-intro-actions {
+  color: inherit;
+  margin: 0.9rem 0 0;
+}
+
 .github-link svg {
   display: block;
   fill: currentColor;
@@ -1564,13 +1593,49 @@ html[data-reading="on"] .comment-text {
 
 .about-sections {
   display: grid;
-  gap: 1.5rem;
+  gap: 1.25rem 2rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: 1.5rem;
   max-width: var(--reading-width);
 }
 
-.about-sections h2 {
+.about-features {
+  margin-top: 1.5rem;
+  max-width: var(--reading-width);
+}
+
+.about-sections h2,
+.about-features h2 {
   font-size: 1.15rem;
   margin: 0 0 0.35rem;
+}
+
+.about-benefits {
+  display: grid;
+  gap: 0.75rem 1.5rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  list-style: none;
+  margin: 0.75rem 0 0;
+  padding: 0;
+}
+
+.about-benefits li {
+  display: grid;
+  gap: 0.1rem;
+}
+
+.about-benefits strong {
+  font-size: 0.95rem;
+}
+
+.about-benefits span {
+  color: var(--muted);
+  font-size: 0.875rem;
+  line-height: 1.35;
+}
+
+.about-sections .about-links {
+  margin-top: 0.5rem;
 }
 
 .about-sections p,
@@ -1595,6 +1660,12 @@ html[data-reading="on"] .comment-text {
   flex-wrap: wrap;
   gap: 0.75rem;
   margin-top: 1.5rem;
+}
+
+@media (max-width: 640px) {
+  .about-sections {
+    grid-template-columns: 1fr;
+  }
 }
 
 .maker-credit {
@@ -1674,6 +1745,102 @@ a.topic-badge:focus-visible {
 .topic-index-link:hover,
 .topic-index-link:focus-visible {
   border-color: var(--accent);
+}
+
+.beta-badge {
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 0.65rem;
+  letter-spacing: 0.08em;
+  padding: 0.1rem 0.4rem;
+  text-transform: uppercase;
+  vertical-align: middle;
+}
+
+.topic-method {
+  margin: 1rem 0;
+}
+
+.topic-method summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.topic-method p {
+  color: var(--muted);
+  margin: 0.5rem 0 0;
+  max-width: var(--reading-width);
+}
+
+.topic-heading-row {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.9rem;
+}
+
+.topic-heading-row h1 {
+  margin: 0;
+}
+
+.topic-heading-row .text-button {
+  flex: 0 0 auto;
+}
+
+.topic-heading-row .text-button[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--link-hover);
+}
+
+.topic-follow-status {
+  margin: 0.5rem 0 0;
+}
+
+.topic-follow-status:empty {
+  border: 0;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  padding: 0;
+  position: absolute;
+  white-space: nowrap;
+  width: 1px;
+}
+
+.claim-benefits {
+  margin: 1rem 0;
+}
+
+.claim-benefits h2 {
+  font-size: 1.05rem;
+  margin: 0 0 0.5rem;
+}
+
+.claim-benefit-grid {
+  display: grid;
+  gap: 0.6rem 1.25rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.claim-benefit-grid li {
+  display: grid;
+  gap: 0.1rem;
+}
+
+.claim-benefit-grid strong {
+  font-size: 0.9rem;
+}
+
+.claim-benefit-grid span {
+  color: var(--muted);
+  font-size: 0.85rem;
+  line-height: 1.35;
 }
 
 .stats-table {

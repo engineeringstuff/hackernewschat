@@ -27,8 +27,8 @@ Hack and Chat is a read-only Hacker News companion for the missing reply loop: a
 optional Web Push, watched threads, and live comment updates. The core notifier does not use an LLM.
 
 It is not an official Hacker News client, a posting/voting tool, or a replacement for HN. Every
-reply/vote action opens Hacker News. It is not affiliated with Y Combinator. Topics are an optional,
-experimental layer, disabled by default.
+reply/vote action opens Hacker News. It is not affiliated with Y Combinator. Topics are an
+optional beta layer, disabled by default.
 
 ## Why not just use Hacker News?
 
@@ -45,28 +45,34 @@ It is deliberately read-only. Posting, voting, favorites, and submitting stay on
 ## What it adds
 
 - Server-rendered lists and comment trees with explicit cache/ETag handling.
-- A no-login claim flow: prove control of an HN profile, then receive replies in a private inbox.
+- A no-login username link flow: prove control of an HN profile, then receive replies in a private
+  inbox.
 - Per-device sessions, pairing codes, recovery, export, and account deletion.
 - Optional Web Push with title-only defaults, opt-in snippets, per-device revoke, and signed
   one-time click attribution.
 - Watch a story for 7 days and get one digest every 15 minutes when it has new comments; reply
   notifications stay immediate. Unwatch from the story or Settings.
+- Follow a topic from its page for a batched digest when a page-1 story matches. Follows require a
+  verified linked username and can be removed from the topic page.
 - Live comment updates by polling, with a “new comments” affordance instead of forced scrolling.
 - Collapsible comments and Replies sections, remembered locally in your browser.
 - Native share with a copy-link fallback for stories and comments; mute noisy authors from the inbox
   (unmute in Settings).
-- No third-party analytics, advertising, or tracking. First-party live-polling timings are stored as
-  aggregate buckets with no identifiers.
+- No ads or third-party analytics. First-party live-polling timings are stored as aggregate buckets
+  with no identifiers.
 
 The interface calls an internal claim a “linked username” and pairing “adding a device”. Routes,
 schema, and API names retain the shorter claim/pair terms.
 
-## Topics (experimental, off by default)
+## Topics (beta, off by default)
 
-Topic badges and per-topic digests are a separate experiment. When enabled, the app classifies the
-titles of stories that reach topstories page 1, stores a score per topic, and can show badges and
-send one digest per user/window. The default production flag is `TOPIC_CLASSIFY_ENABLED=0`; staging
-is enabled for validation.
+Topic badges and per-topic digests are a separate beta experiment. When enabled, the app classifies
+the titles of stories that reach topstories page 1, stores a score per topic, and can show badges and
+send one digest per user/window. Verified users can follow a topic from its page; signed-out readers
+get a benefits prompt. The default production flag is `TOPIC_CLASSIFY_ENABLED=0`; staging is enabled
+for validation.
+
+![Topic page with a Follow control](docs/screenshots/topic-follow.png)
 
 ### Why an LLM? Why not Algolia or keywords?
 
@@ -94,7 +100,7 @@ off entirely with `TOPIC_CLASSIFY_ENABLED=0`.
 
 When Jev is enabled, only the **story title** is sent to the vendor; URLs, authors, comments, and
 usernames are not. Scores are stored in D1 and covered by the topic retention windows in
-[`docs/07. OPERATIONS.md`](docs/07.%20OPERATIONS.md). There is no analytics or ad tracking. The core
+[`docs/07. OPERATIONS.md`](docs/07.%20OPERATIONS.md). There are no ads or third-party analytics. The core
 reply notifier never calls Jev.
 
 Jev usage is exposed as request/input-output token counters in `/api/health` (with `HEALTH_TOKEN`) and
@@ -133,7 +139,7 @@ Requirements:
 - npm 11+
 - A Cloudflare account with a Workers Paid plan for remote deployment; no account is needed for
   local development
-- `rsvg-convert` only for regenerating PNG icons
+- `rsvg-convert` only for regenerating PNG icons and the social preview image
 
 ```sh
 npm install
